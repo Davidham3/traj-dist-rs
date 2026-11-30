@@ -9,6 +9,63 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.0.0-rc.6] - 2026-11-30
+
+### Changed
+
+#### SSPD Spherical Semantics Fix
+- `sspd()` with `type_d="spherical"` now returns the **mean** of the two directional
+  spd-distances, consistently with the Euclidean branch, the algorithm docstrings,
+  and the original SSPD definition (Besse et al. 2015, Definition 15)
+  - Previous behavior returned the **sum** of the two directional distances, i.e.
+    exactly 2x the mean convention; results are therefore halved in this release
+  - This was a bug inherited from the original traj-dist library, where the
+    geographical `_g_sspd` forgot the `/2` used by the Euclidean `_e_sspd`
+    (see upstream bguillouet/traj-dist PR #23, closed unmerged; the upstream
+    docstrings always described SSPD as the mean)
+  - **Intentional divergence**: traj-dist-rs no longer reproduces this upstream bug;
+    spherical SSPD values are 2x smaller than those from the unpatched traj-dist
+  - Fixed at the root in our traj-dist fork (cydist `sspd.pyx` and pydist `sspd.py`)
+    and regenerated the Cython correctness samples (`py_tests/data/cython_samples/`)
+  - Added regression test `test_sspd_spherical_is_mean_of_directional_spd` asserting
+    spherical SSPD equals the mean of the two directional spd values
+  - Symmetry, boundary behaviors, and all other algorithms are unaffected
+
+### Fixed
+
+#### ERP Standard (rolling mode) Boundary Initialization
+- Fixed an off-by-one in the column-0 cumulative boundary of the rolling-array
+  implementation of `erp_standard`: the sum was assigned before being accumulated,
+  making `C[i][0]` lag one row behind and systematically under-estimating results.
+  The rolling and full-matrix modes now always agree (verified by a new regression
+  test on a path that runs along the boundary)
+- This bug affected the default Python API (`erp_standard` with the default
+  `use_full_matrix=False`) and batch computation via `Metric.erp()` / `pdist()` /
+  `cdist()`; sample data showed up to ~35% relative deviation. `erp_compat_traj_dist`
+  (the traj-dist-compatible variant) is unaffected
+
+#### Batch API Validation
+- `Metric.discret_frechet(type_d="spherical")` now raises `ValueError` instead of
+  silently running the DP over haversine distances, consistent with the single-pair
+  API which already rejected spherical distance for this algorithm
+
+#### Documentation Accuracy
+- `DpResult.matrix` docstrings (dtw/lcss/edr/erp/discret_frechet/edwp) no longer
+  claim a 2-D shape: the returned array is flat row-major
+- Frechet docstrings no longer claim an "exact solution" or a guaranteed
+  "<= Discrete Frechet" bound: the ported algorithm's critical-value set and
+  free-space decision procedure are simplified relative to the exact
+  Eiter-Mannila algorithm and may deviate in both directions
+- Frechet short-trajectory note corrected: returns the `f64::MAX` sentinel,
+  not `float('inf')`
+- sspd binding docstring documents the mean semantics and the intentional
+  divergence from unpatched traj-dist
+- Private spherical directed-Hausdorff helper documented with its actual
+  direction (it mirrors the reversed direction of the upstream `_g_directed_hausdorff`;
+  symmetric results are unaffected)
+
+---
+
 ## [1.0.0-rc.5] - 2026-04-20
 
 ### Added
@@ -765,7 +822,9 @@ print(f"DTW distance: {result.distance}")
 
 ---
 
-[Unreleased]: https://github.com/Davidham3/traj-dist-rs/compare/v1.0.0-rc.4...HEAD
+[Unreleased]: https://github.com/Davidham3/traj-dist-rs/compare/v1.0.0-rc.6...HEAD
+[1.0.0-rc.6]: https://github.com/Davidham3/traj-dist-rs/compare/v1.0.0-rc.5...v1.0.0-rc.6
+[1.0.0-rc.5]: https://github.com/Davidham3/traj-dist-rs/compare/v1.0.0-rc.4...v1.0.0-rc.5
 [1.0.0-rc.4]: https://github.com/Davidham3/traj-dist-rs/compare/v1.0.0-rc.3...v1.0.0-rc.4
 [1.0.0-rc.3]: https://github.com/Davidham3/traj-dist-rs/releases/tag/v1.0.0-rc.3
 [1.0.0-rc.2]: https://github.com/Davidham3/traj-dist-rs/releases/tag/v1.0.0-rc.2
