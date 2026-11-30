@@ -419,7 +419,7 @@ fn test_all_algorithms_same_pair() {
 
     // LCSS
     let dist_lcss = lcss(&calc, 0.1, false).distance;
-    assert!(dist_lcss >= 0.0 && dist_lcss <= 1.0);
+    assert!((0.0..=1.0).contains(&dist_lcss));
 
     // EDR
     let dist_edr = edr(&calc, 0.1, false).distance;
@@ -571,4 +571,63 @@ fn test_edwp_consistency_between_modes() {
 
     // Rolling array should not return a matrix
     assert!(result_rolling.matrix.is_none());
+}
+
+/// P2: EDR dual conventions — paper and traj-dist-compat diverge on the prefix
+/// fixture, and the batch Metric paths must agree with the pairwise functions.
+#[test]
+fn test_edr_dual_convention_pairwise_vs_batch() {
+    use traj_dist_rs::distance::batch::{DistanceAlgorithm, Metric, pdist};
+    use traj_dist_rs::distance::edr::edr_compat_traj_dist;
+
+    let t0: Vec<[f64; 2]> = vec![[0.0, 0.0], [10.0, 0.0], [11.0, 0.0], [12.0, 0.0]];
+    let t1: Vec<[f64; 2]> = vec![[10.0, 0.0], [11.0, 0.0], [12.0, 0.0]];
+
+    let calc = TrajectoryCalculator::new(&t0, &t1, DistanceType::Euclidean);
+    let paper_pair = edr(&calc, 0.5, false).distance;
+    let compat_pair = edr_compat_traj_dist(&calc, 0.5, false).distance;
+
+    // Conventions diverge: dropping the leading point costs one edit (paper)
+    // versus being free (traj-dist compat).
+    assert!(
+        (paper_pair - 0.25).abs() < 1e-12,
+        "paper EDR prefix = {}, expected 0.25",
+        paper_pair
+    );
+    assert!(
+        compat_pair.abs() < 1e-12,
+        "compat EDR prefix = {}, expected 0.0",
+        compat_pair
+    );
+
+    // Batch computation must match the pairwise results for both conventions.
+    let extra: Vec<[f64; 2]> = vec![[5.0, 5.0], [6.0, 6.0]];
+    let trajs: Vec<Vec<[f64; 2]>> = vec![t0.clone(), t1.clone(), extra.clone()];
+    let paper_metric = Metric::new(DistanceAlgorithm::EDR { eps: 0.5 }, DistanceType::Euclidean);
+    let compat_metric = Metric::new(
+        DistanceAlgorithm::EDRCompatTrajDist { eps: 0.5 },
+        DistanceType::Euclidean,
+    );
+
+    let d_paper = pdist(&trajs, &paper_metric, false, false).unwrap();
+    let d_compat = pdist(&trajs, &compat_metric, false, false).unwrap();
+
+    // compressed index of (0,1) in a 3-element pdist is position 0
+    assert!((d_paper[0] - paper_pair).abs() < 1e-12);
+    assert!((d_compat[0] - compat_pair).abs() < 1e-12);
+
+    // Cross-check all pairs pairwise vs batch for both conventions.
+    for (idx, (i, j)) in [(0usize, 1usize), (0, 2), (1, 2)].iter().enumerate() {
+        let c = TrajectoryCalculator::new(&trajs[*i], &trajs[*j], DistanceType::Euclidean);
+        let p = edr(&c, 0.5, false).distance;
+        let q = edr_compat_traj_dist(&c, 0.5, false).distance;
+        assert!(
+            (d_paper[idx] - p).abs() < 1e-12,
+            "paper batch/pairwise mismatch"
+        );
+        assert!(
+            (d_compat[idx] - q).abs() < 1e-12,
+            "compat batch/pairwise mismatch"
+        );
+    }
 }

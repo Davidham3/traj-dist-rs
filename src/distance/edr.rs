@@ -8,17 +8,20 @@
 //! ## Algorithm Description
 //!
 //! EDR measures the number of edit operations (insertions, deletions, substitutions)
-//! needed to transform one trajectory into another, where two points are considered matching
-//! if their distance is less than a given threshold (epsilon).
+//! needed to transform one trajectory into another, where two points are considered
+//! matching if their distance is within a given threshold (epsilon).
 //!
-//! Note: for compatibility with the original traj-dist implementation, the first row
-//! and column of the DP matrix are initialized to 0 rather than to the index values
-//! prescribed by the formal definition (Chen et al., SIGMOD 2005, π[i][0]=i, π[0][j]=j).
-//! As a result, skipping leading points of a trajectory is free, and the returned
-//! distance may be smaller than the paper-faithful EDR for trajectories of unequal
-//! length or misaligned prefixes.
+//! This module provides two conventions (mirroring the `erp_standard` /
+//! `erp_compat_traj_dist` precedent):
 //!
-//! The distance is normalized by the maximum length of the two trajectories.
+//! - [`edr`]: paper-faithful EDR (Chen et al., SIGMOD 2005, Definition 2).
+//!   The DP base case is `pi[i][0] = i`, `pi[0][j] = j` (dropping leading
+//!   points costs one edit each), points match when `dist <= eps`, and the
+//!   raw edit count is normalized by `max(n, m)`.
+//! - [`edr_compat_traj_dist`]: bug-for-bug compatible with the original
+//!   traj-dist library: the first row and column are initialized to 0
+//!   (skipping leading points is free) and points match with strict `<`.
+//!   Values may be smaller than the paper-faithful EDR.
 //!
 //! ## Complexity
 //!
@@ -29,24 +32,127 @@
 
 use crate::distance::base::DistanceCalculator;
 
-/// EDR (Edit Distance on Real sequence) distance using a distance calculator
+/// Base-case convention of the EDR dynamic program.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BaseInit {
+    /// traj-dist compatible: first row and column are all 0, so skipping
+    /// leading points of a trajectory is free.
+    Zero,
+    /// Paper Definition 2 base case: `pi[i][0] = i`, `pi[0][j] = j`.
+    Index,
+}
+
+/// Shared EDR dynamic program behind the two public conventions.
 ///
-/// EDR is a distance measure for trajectories that allows for gaps in the matching.
-/// It uses a threshold `eps` to determine if two points match.
+/// * `base` - boundary initialization convention (see [`BaseInit`]).
+/// * `match_lte` - match predicate: `dist <= eps` (paper Definition 1)
+///   or `dist < eps` (traj-dist compatible).
+// The DP addresses the flat row-major matrix via row offsets, so iterator
+// rewriting of the column loop would be less readable than the index loop.
+#[allow(clippy::needless_range_loop)]
+fn edr_dp<D: DistanceCalculator>(
+    calculator: &D,
+    eps: f64,
+    use_full_matrix: bool,
+    base: BaseInit,
+    match_lte: bool,
+) -> crate::distance::DpResult {
+    let n0 = calculator.len_seq1();
+    let n1 = calculator.len_seq2();
+
+    if n0 == 0 || n1 == 0 {
+        return crate::distance::DpResult::new(1.0);
+    }
+
+    let max_len = n0.max(n1);
+    let subcost = |dist: f64| -> f64 {
+        let matched = if match_lte { dist <= eps } else { dist < eps };
+        if matched { 0.0 } else { 1.0 }
+    };
+
+    if use_full_matrix {
+        let width = n1 + 1;
+        let mut c = vec![0.0; (n0 + 1) * width];
+        if base == BaseInit::Index {
+            for i in 1..=n0 {
+                c[i * width] = i as f64;
+            }
+            for j in 1..=n1 {
+                c[j] = j as f64;
+            }
+        }
+
+        for i in 1..=n0 {
+            let row_offset = i * width;
+            let prev_row_offset = (i - 1) * width;
+
+            for j in 1..=n1 {
+                let dist = calculator.dis_between(i - 1, j - 1);
+                let subcost = subcost(dist);
+
+                // 1. Insert: c[i][j-1] + 1
+                // 2. Delete: c[i-1][j] + 1
+                // 3. Match/Substitute: c[i-1][j-1] + subcost
+                let insert_cost: f64 = c[row_offset + (j - 1)] + 1.0;
+                let delete_cost: f64 = c[prev_row_offset + j] + 1.0;
+                let match_cost: f64 = c[prev_row_offset + (j - 1)] + subcost;
+
+                c[row_offset + j] = insert_cost.min(delete_cost).min(match_cost);
+            }
+        }
+
+        let distance = c[n0 * width + n1] / max_len as f64;
+        crate::distance::DpResult::with_matrix(distance, c)
+    } else {
+        // Optimized version: use only 2 rows
+        let mut prev_row: Vec<f64> = if base == BaseInit::Index {
+            (0..=n1).map(|j| j as f64).collect()
+        } else {
+            vec![0.0; n1 + 1]
+        };
+        let mut curr_row = vec![0.0; n1 + 1];
+
+        for i in 1..=n0 {
+            curr_row[0] = if base == BaseInit::Index {
+                i as f64
+            } else {
+                0.0
+            };
+            for j in 1..=n1 {
+                let dist = calculator.dis_between(i - 1, j - 1);
+                let subcost = subcost(dist);
+
+                let insert_cost: f64 = curr_row[j - 1] + 1.0;
+                let delete_cost: f64 = prev_row[j] + 1.0;
+                let match_cost: f64 = prev_row[j - 1] + subcost;
+
+                curr_row[j] = insert_cost.min(delete_cost).min(match_cost);
+            }
+            std::mem::swap(&mut prev_row, &mut curr_row);
+        }
+
+        let distance = prev_row[n1] / max_len as f64;
+        crate::distance::DpResult::new(distance)
+    }
+}
+
+/// Paper-faithful EDR (Edit Distance on Real sequence) distance
 ///
-/// Note: This implementation follows the original traj-dist Python implementation,
-/// which initializes the first row and column to 0 (not to the index values).
+/// Implements Chen et al. (SIGMOD 2005, Definition 2): the DP base case is
+/// `pi[i][0] = i`, `pi[0][j] = j`, two points match when their distance is
+/// `<= eps`, and the raw edit count is normalized by `max(n, m)`.
 ///
-/// # Arguments
+/// Note: the original traj-dist library uses a different convention
+/// (zero-initialized boundaries and strict `<` matching), which makes
+/// skipping leading points free and can return smaller values. Use
+/// [`edr_compat_traj_dist`] to reproduce that behavior exactly.
+///
+/// # Arguments:
 ///
 /// * `calculator` - A distance calculator that implements the `DistanceCalculator` trait
 /// * `eps` - The distance threshold for considering two points as matching
 /// * `use_full_matrix` - If true, compute and return the full DP matrix;
 ///   if false (default), return None for the matrix to save space
-///
-/// # Type Parameters
-///
-/// * `D` - A type that implements the `DistanceCalculator` trait
 ///
 /// # Returns
 ///
@@ -72,73 +178,49 @@ pub fn edr<D: DistanceCalculator>(
     eps: f64,
     use_full_matrix: bool,
 ) -> crate::distance::DpResult {
-    let n0 = calculator.len_seq1();
-    let n1 = calculator.len_seq2();
+    edr_dp(calculator, eps, use_full_matrix, BaseInit::Index, true)
+}
 
-    if n0 == 0 || n1 == 0 {
-        return crate::distance::DpResult::new(1.0);
-    }
-
-    let max_len = n0.max(n1);
-
-    if use_full_matrix {
-        let width = n1 + 1;
-        // Create cost matrix (n0 + 1) x (n1 + 1)
-        // All values are initialized to 0 (following traj-dist implementation)
-        let mut c = vec![0.0; (n0 + 1) * width];
-
-        for i in 1..=n0 {
-            let row_offset = i * width;
-            let prev_row_offset = (i - 1) * width;
-
-            for j in 1..=n1 {
-                let dist = calculator.dis_between(i - 1, j - 1);
-
-                // If distance is less than eps, points match (subcost = 0), otherwise subcost = 1
-                let subcost = if dist < eps { 0.0 } else { 1.0 };
-
-                // Find minimum of three possible operations:
-                // 1. Insert: c[i][j-1] + 1
-                // 2. Delete: c[i-1][j] + 1
-                // 3. Match/Substitute: c[i-1][j-1] + subcost
-                let insert_cost: f64 = c[row_offset + (j - 1)] + 1.0;
-                let delete_cost: f64 = c[prev_row_offset + j] + 1.0;
-                let match_cost: f64 = c[prev_row_offset + (j - 1)] + subcost;
-
-                c[row_offset + j] = insert_cost.min(delete_cost).min(match_cost);
-            }
-        }
-
-        // Normalize by the maximum length
-        let distance = c[n0 * width + n1] / max_len as f64;
-        crate::distance::DpResult::with_matrix(distance, c)
-    } else {
-        // Optimized version: use only 2 rows
-        let mut prev_row = vec![0.0; n1 + 1];
-        let mut curr_row = vec![0.0; n1 + 1];
-
-        for i in 1..=n0 {
-            curr_row[0] = 0.0;
-            for j in 1..=n1 {
-                let dist = calculator.dis_between(i - 1, j - 1);
-
-                // If distance is less than eps, points match (subcost = 0), otherwise subcost = 1
-                let subcost = if dist < eps { 0.0 } else { 1.0 };
-
-                // Find minimum of three possible operations
-                let insert_cost: f64 = curr_row[j - 1] + 1.0;
-                let delete_cost: f64 = prev_row[j] + 1.0;
-                let match_cost: f64 = prev_row[j - 1] + subcost;
-
-                curr_row[j] = insert_cost.min(delete_cost).min(match_cost);
-            }
-            std::mem::swap(&mut prev_row, &mut curr_row);
-        }
-
-        // Normalize by the maximum length
-        let distance = prev_row[n1] / max_len as f64;
-        crate::distance::DpResult::new(distance)
-    }
+/// traj-dist compatible EDR distance (zero-initialized boundary, strict `<`)
+///
+/// Bug-for-bug compatible with the original traj-dist implementation: the
+/// first row and column of the DP matrix are initialized to 0 (so dropping
+/// leading points costs nothing) and two points match only when their
+/// distance is strictly less than `eps`. Values may be smaller than the
+/// paper-faithful [`edr`].
+///
+/// # Arguments
+///
+/// * `calculator` - A distance calculator that implements the `DistanceCalculator` trait
+/// * `eps` - The distance threshold for considering two points as matching
+/// * `use_full_matrix` - If true, compute and return the full DP matrix;
+///   if false (default), return None for the matrix to save space
+///
+/// # Returns
+///
+/// Returns a `DpResult` containing the EDR distance (value between 0 and 1) and optionally the full DP matrix.
+/// If either trajectory is empty, returns `DpResult` with 1.0 as distance and `None` as matrix.
+///
+/// # Example
+///
+/// ```rust
+/// use traj_dist_rs::distance::edr::edr_compat_traj_dist;
+/// use traj_dist_rs::distance::base::{DistanceCalculator, TrajectoryCalculator};
+/// use traj_dist_rs::distance::distance_type::DistanceType;
+///
+/// let traj1 = vec![[0.0, 0.0], [10.0, 0.0], [11.0, 0.0]];
+/// let traj2 = vec![[10.0, 0.0], [11.0, 0.0]];
+///
+/// let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
+/// let result = edr_compat_traj_dist(&calculator, 0.5, false);
+/// println!("compat EDR distance (leading point is free): {}", result.distance);
+/// ```
+pub fn edr_compat_traj_dist<D: DistanceCalculator>(
+    calculator: &D,
+    eps: f64,
+    use_full_matrix: bool,
+) -> crate::distance::DpResult {
+    edr_dp(calculator, eps, use_full_matrix, BaseInit::Zero, false)
 }
 
 #[cfg(test)]
@@ -146,6 +228,104 @@ mod tests {
     use super::*;
     use crate::distance::base::TrajectoryCalculator;
     use crate::distance::distance_type::DistanceType;
+
+    // ---- P2: dual-convention tests ----
+
+    #[test]
+    fn test_edr_paper_prefix_counts_prefix_removal() {
+        // Definition 2 base case (pi[i][0]=i, pi[0][j]=j): dropping the leading
+        // point of t0 costs one substitution -> raw 1, normalized 1/4 = 0.25.
+        // (traj-dist's zero initialization made this free: 0.0.)
+        let t0: Vec<[f64; 2]> = vec![[0.0, 0.0], [10.0, 0.0], [11.0, 0.0], [12.0, 0.0]];
+        let t1: Vec<[f64; 2]> = vec![[10.0, 0.0], [11.0, 0.0], [12.0, 0.0]];
+        let calculator = TrajectoryCalculator::new(&t0, &t1, DistanceType::Euclidean);
+
+        let full = edr(&calculator, 0.5, true);
+        let rolling = edr(&calculator, 0.5, false);
+        assert!(
+            (full.distance - 0.25).abs() < 1e-12,
+            "paper EDR (full) = {}, expected 0.25",
+            full.distance
+        );
+        assert!(
+            (rolling.distance - 0.25).abs() < 1e-12,
+            "paper EDR (rolling) = {}, expected 0.25",
+            rolling.distance
+        );
+    }
+
+    #[test]
+    fn test_edr_compat_prefix_is_free() {
+        // The compat variant must keep the legacy traj-dist behavior bit-exact.
+        let t0: Vec<[f64; 2]> = vec![[0.0, 0.0], [10.0, 0.0], [11.0, 0.0], [12.0, 0.0]];
+        let t1: Vec<[f64; 2]> = vec![[10.0, 0.0], [11.0, 0.0], [12.0, 0.0]];
+        let calculator = TrajectoryCalculator::new(&t0, &t1, DistanceType::Euclidean);
+
+        let full = edr_compat_traj_dist(&calculator, 0.5, true);
+        let rolling = edr_compat_traj_dist(&calculator, 0.5, false);
+        assert_eq!(full.distance, 0.0);
+        assert_eq!(rolling.distance, 0.0);
+    }
+
+    #[test]
+    fn test_edr_paper_boundary_uses_lte() {
+        // Deliberate divergence at dist == eps: paper Definition 1 matches with
+        // "<=", the compat (traj-dist) variant uses strict "<".
+        let t0: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 0.0]];
+        let t1: Vec<[f64; 2]> = vec![[0.0, 0.0], [2.0, 0.0]];
+        let calculator = TrajectoryCalculator::new(&t0, &t1, DistanceType::Euclidean);
+
+        // Paper: point pair (1,0)-(2,0) is exactly eps apart -> match -> 0/2 = 0
+        let paper = edr(&calculator, 1.0, false);
+        assert!(
+            (paper.distance - 0.0).abs() < 1e-12,
+            "paper EDR at boundary = {}, expected 0.0 (<= matches)",
+            paper.distance
+        );
+        // Compat: strict "<" rejects the boundary match -> one substitution -> 1/2
+        let compat = edr_compat_traj_dist(&calculator, 1.0, false);
+        assert!(
+            (compat.distance - 0.5).abs() < 1e-12,
+            "compat EDR at boundary = {}, expected 0.5 (strict < rejects)",
+            compat.distance
+        );
+    }
+
+    #[test]
+    fn test_edr_paper_modes_consistent() {
+        let t0: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]];
+        let t1: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0], [2.0, 3.0]];
+        let calculator = TrajectoryCalculator::new(&t0, &t1, DistanceType::Euclidean);
+
+        let rolling = edr(&calculator, 1.0, false);
+        let full = edr(&calculator, 1.0, true);
+        assert!((rolling.distance - full.distance).abs() < 1e-10);
+        assert!(rolling.matrix.is_none());
+        assert!(full.matrix.is_some());
+    }
+
+    #[test]
+    fn test_edr_paper_empty_returns_one() {
+        let t0: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
+        let t1: Vec<[f64; 2]> = vec![];
+        let calculator = TrajectoryCalculator::new(&t0, &t1, DistanceType::Euclidean);
+        let result = edr(&calculator, 1.0, false);
+        assert_eq!(result.distance, 1.0);
+    }
+
+    #[test]
+    fn test_edr_paper_identical_is_zero_and_symmetric() {
+        let t0: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0], [3.0, 1.0]];
+        let t1: Vec<[f64; 2]> = vec![[0.0, 0.5], [1.0, 1.5], [3.0, 1.5]];
+        let calc = TrajectoryCalculator::new(&t0, &t1, DistanceType::Euclidean);
+        let rev = TrajectoryCalculator::new(&t1, &t0, DistanceType::Euclidean);
+        let ab = edr(&calc, 1.0, false);
+        let ba = edr(&rev, 1.0, false);
+        assert!((ab.distance - ba.distance).abs() < 1e-12);
+
+        let same = TrajectoryCalculator::new(&t0, &t0, DistanceType::Euclidean);
+        assert!(edr(&same, 1e-6, false).distance < 1e-12);
+    }
 
     #[test]
     fn test_edr_euclidean_simple() {

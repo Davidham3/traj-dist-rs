@@ -96,11 +96,21 @@ impl PyMetric {
         Ok(Self { inner: calculator })
     }
 
-    /// Edit Distance on Real sequence.
+    /// Edit Distance on Real sequence (paper-faithful: index base case,
+    /// `<= eps` matching; may return larger values than traj-dist).
     #[staticmethod]
     #[pyo3(signature = (eps, type_d = "euclidean"))]
     fn edr(eps: f64, type_d: &str) -> PyResult<Self> {
         let calculator = build_calculator(DistanceAlgorithm::EDR { eps }, type_d)?;
+        Ok(Self { inner: calculator })
+    }
+
+    /// EDR compatible with the original traj-dist library (zero-initialized
+    /// boundary, strict `<` matching; can be smaller than the paper EDR).
+    #[staticmethod]
+    #[pyo3(signature = (eps, type_d = "euclidean"))]
+    fn edr_compat_traj_dist(eps: f64, type_d: &str) -> PyResult<Self> {
+        let calculator = build_calculator(DistanceAlgorithm::EDRCompatTrajDist { eps }, type_d)?;
         Ok(Self { inner: calculator })
     }
 

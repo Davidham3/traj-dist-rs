@@ -128,6 +128,14 @@ fn _lib(_py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
         m
     )?)?;
     m.add_function(wrap_pyfunction!(
+        crate::binding::distance::edr::edr_compat_traj_dist,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        crate::binding::distance::edr::edr_compat_traj_dist_with_matrix,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
         crate::binding::distance::discret_frechet::discret_frechet,
         m
     )?)?;

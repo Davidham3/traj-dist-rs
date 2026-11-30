@@ -205,8 +205,11 @@ pub enum DistanceAlgorithm {
     Hausdorff,
     /// Longest Common Subsequence with epsilon threshold
     LCSS { eps: f64 },
-    /// Edit Distance on Real sequence with epsilon threshold
+    /// Edit Distance on Real sequence with epsilon threshold (paper-faithful:
+    /// index base case, `<= eps` matching)
     EDR { eps: f64 },
+    /// traj-dist compatible EDR (zero-initialized boundary, strict `<` matching)
+    EDRCompatTrajDist { eps: f64 },
     /// Edit distance with Real Penalty and gap point
     ERP { g: [f64; 2] },
     /// Discrete Frechet Distance (no parameters)
@@ -273,6 +276,7 @@ impl std::fmt::Display for Metric {
             DistanceAlgorithm::Hausdorff => "Hausdorff",
             DistanceAlgorithm::LCSS { .. } => "LCSS",
             DistanceAlgorithm::EDR { .. } => "EDR",
+            DistanceAlgorithm::EDRCompatTrajDist { .. } => "EDRCompatTrajDist",
             DistanceAlgorithm::ERP { .. } => "ERP",
             DistanceAlgorithm::DiscretFrechet => "Discret Frechet",
             DistanceAlgorithm::EDwP => "EDwP",
@@ -310,6 +314,10 @@ impl Metric {
             DistanceAlgorithm::EDR { eps } => {
                 let calculator = TrajectoryCalculator::new(traj1, traj2, self.distance_type);
                 crate::distance::edr::edr(&calculator, eps, false).distance
+            }
+            DistanceAlgorithm::EDRCompatTrajDist { eps } => {
+                let calculator = TrajectoryCalculator::new(traj1, traj2, self.distance_type);
+                crate::distance::edr::edr_compat_traj_dist(&calculator, eps, false).distance
             }
             DistanceAlgorithm::ERP { g } => {
                 let calculator = TrajectoryCalculator::new(traj1, traj2, self.distance_type);

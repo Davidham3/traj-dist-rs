@@ -72,6 +72,7 @@ from importlib.metadata import version
 # Import all functions from the compiled Rust module
 from ._lib import (DpResult, Metric, cdist, discret_frechet,
                    discret_frechet_with_matrix, dtw, dtw_with_matrix, edr,
+                   edr_compat_traj_dist, edr_compat_traj_dist_with_matrix,
                    edr_with_matrix, edwp, erp_compat_traj_dist,
                    erp_compat_traj_dist_with_matrix, erp_standard,
                    erp_standard_with_matrix, frechet, hausdorff, lcss,
@@ -88,6 +89,8 @@ __all__ = [
     "lcss_with_matrix",
     "edr",
     "edr_with_matrix",
+    "edr_compat_traj_dist",
+    "edr_compat_traj_dist_with_matrix",
     "discret_frechet",
     "discret_frechet_with_matrix",
     "erp_compat_traj_dist",

@@ -94,7 +94,17 @@ class Metric:
     @staticmethod
     def edr(eps: builtins.float, type_d: builtins.str = "euclidean") -> Metric:
         r"""
-        Edit Distance on Real sequence.
+        Edit Distance on Real sequence (paper-faithful: index base case,
+        `<= eps` matching; may return larger values than traj-dist).
+        """
+
+    @staticmethod
+    def edr_compat_traj_dist(
+        eps: builtins.float, type_d: builtins.str = "euclidean"
+    ) -> Metric:
+        r"""
+        EDR compatible with the original traj-dist library (zero-initialized
+        boundary, strict `<` matching; can be smaller than the paper EDR).
         """
 
     @staticmethod
@@ -398,6 +408,12 @@ def edr(
     It uses a threshold `eps` to determine if two points match.
     The distance is normalized by the maximum length of the two trajectories.
 
+    This is the paper-faithful convention (Chen et al., SIGMOD 2005, Definition 2):
+    the DP base case is `pi[i][0] = i`, `pi[0][j] = j` and points match when the
+    distance is `<= eps`. The original traj-dist library uses a different,
+    zero-initialized convention that makes skipping leading points free and can
+    return smaller values; use `edr_compat_traj_dist` to reproduce it exactly.
+
     # Arguments
     * `t1` - First trajectory (list of [longitude, latitude] pairs)
     * `t2` - Second trajectory (list of [longitude, latitude] pairs)
@@ -424,6 +440,69 @@ def edr(
     result = traj_dist_rs.edr(t1, t2, "euclidean", eps=0.5, use_full_matrix=True)
     print(result.matrix)  # numpy array
     ```
+    """
+
+def edr_compat_traj_dist(
+    t1: typing.List[typing.List[float]] | numpy.ndarray,
+    t2: typing.List[typing.List[float]] | numpy.ndarray,
+    dist_type: builtins.str,
+    eps: builtins.float,
+    use_full_matrix: builtins.bool = False,
+) -> DpResult:
+    r"""
+    Compute the traj-dist compatible EDR distance between two trajectories
+
+    Bug-for-bug compatible with the original traj-dist implementation: the DP
+    matrix is zero-initialized (dropping leading points costs nothing) and two
+    points match only when their distance is strictly less than `eps`. Values
+    may be smaller than the paper-faithful `edr` (Chen et al., SIGMOD 2005).
+
+    # Arguments
+    * `t1` - First trajectory (list of [longitude, latitude] pairs)
+    * `t2` - Second trajectory (list of [longitude, latitude] pairs)
+    * `dist_type` - Distance type: "euclidean" or "spherical"
+    * `eps` - Epsilon threshold for matching points
+    * `use_full_matrix` - If true, compute and return the full DP matrix;
+                           if false (default), return None for the matrix to save space
+
+    # Returns
+    * A `DpResult` object with two properties:
+      - `distance`: EDR distance as f64 (normalized to [0, 1])
+      - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
+
+    # Examples
+    ```python
+    import traj_dist_rs
+
+    t1 = [[0.0, 0.0], [10.0, 0.0], [11.0, 0.0]]
+    t2 = [[10.0, 0.0], [11.0, 0.0]]
+    result = traj_dist_rs.edr_compat_traj_dist(t1, t2, "euclidean", eps=0.5)
+    print(result.distance)  # 0.0: the leading point is free under this convention
+    ```
+    """
+
+def edr_compat_traj_dist_with_matrix(
+    distance_matrix: numpy.ndarray,
+    eps: builtins.float,
+    use_full_matrix: builtins.bool = False,
+) -> DpResult:
+    r"""
+    Compute the traj-dist compatible EDR distance using a precomputed distance matrix
+
+    Same traj-dist compatible convention as `edr_compat_traj_dist`, applied to a
+    precomputed distance matrix instead of trajectories.
+
+    # Arguments
+    * `distance_matrix` - A 2D numpy array where `matrix[i][j]` is the distance between
+                          point i of trajectory 1 and point j of trajectory 2
+    * `eps` - Epsilon threshold for matching points
+    * `use_full_matrix` - If true, compute and return the full DP matrix;
+                           if false (default), return None for the matrix to save space
+
+    # Returns
+    * A `DpResult` object with two properties:
+      - `distance`: EDR distance as f64 (normalized to [0, 1])
+      - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
     """
 
 def edr_with_matrix(
