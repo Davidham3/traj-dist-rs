@@ -219,6 +219,10 @@ echo "=========================================="
 echo "Test case generation completed"
 echo "=========================================="
 
+# Generate paper-faithful EDR reference samples (P2 dual baseline)
+python scripts/generate_paper_edr_samples.py
+python scripts/generate_paper_edr_samples.py --rewrite-metainfo
+
 # List generated files
 echo "Generated Cython sample files:"
 ls -lh py_tests/data/cython_samples/*.parquet 2>/dev/null || echo "No Cython sample files"

@@ -16,6 +16,7 @@ class ImplementationType(str, Enum):
 
     CYTHON = "cydist"
     PYTHON = "pydist"
+    PAPER = "paper"
 
 
 class Metainfo(BaseModel):
