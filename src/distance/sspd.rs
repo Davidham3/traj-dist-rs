@@ -11,8 +11,8 @@
 //! 2. For each point in trajectory B, compute its distance to trajectory A
 //! 3. Average these distances to get the symmetric distance
 //!
-//! For Euclidean distance, this is the average of the two directional distances.
-//! For Spherical distance, this is the sum of the two directional distances.
+//! For both Euclidean and Spherical distances, this is the mean of the two
+//! directional distances, consistent with the original SSPD definition.
 //!
 //! ## Complexity
 //!
@@ -156,11 +156,16 @@ where
             (spd1 + spd2) / 2.0
         }
         DistanceType::Spherical => {
-            // Compute symmetric distance
+            // Compute symmetric distance as the mean of the two directional
+            // distances, consistently with the Euclidean branch and the
+            // original SSPD definition.
+            // Note: the original traj-dist library returned the sum here
+            // (a known bug, see upstream PR bguillouet/traj-dist#23); we
+            // intentionally diverge from that behavior.
             let dist1 = spd(t1, t2, dist_type);
             let dist2 = spd(t2, t1, dist_type);
 
-            dist1 + dist2
+            (dist1 + dist2) / 2.0
         }
     }
 }
@@ -200,6 +205,21 @@ mod tests {
         let dist = sspd(&t1, &t2, DistanceType::Spherical);
         println!("SSPD Spherical distance: {}", dist);
         assert!(dist > 0.0);
+    }
+
+    #[test]
+    fn test_sspd_spherical_is_mean_of_directional_spd() {
+        // Regression test: spherical SSPD must be the mean (not the sum) of
+        // the two directional spd values, matching the Euclidean branch and
+        // the original SSPD definition.
+        let t1: Vec<[f64; 2]> = vec![[116.0, 39.0], [116.5, 39.5], [117.0, 40.0]];
+        let t2: Vec<[f64; 2]> = vec![[116.2, 39.3], [116.7, 39.8]];
+
+        let spd12 = spd(&t1, &t2, DistanceType::Spherical);
+        let spd21 = spd(&t2, &t1, DistanceType::Spherical);
+        let dist = sspd(&t1, &t2, DistanceType::Spherical);
+
+        assert!((dist - (spd12 + spd21) / 2.0).abs() < 1e-9);
     }
 
     #[test]
