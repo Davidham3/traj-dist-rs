@@ -237,7 +237,7 @@ def discret_frechet(
     # Returns
     * A `DpResult` object with two properties:
       - `distance`: Discret Frechet distance as f64
-      - `matrix`: numpy array of shape (n0+1, n1+1) if use_full_matrix=True, else None
+      - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
 
     # Examples
     ```python
@@ -272,7 +272,7 @@ def discret_frechet_with_matrix(
     # Returns
     * A `DpResult` object with two properties:
       - `distance`: Discret Frechet distance as f64
-      - `matrix`: numpy array of shape (n0+1, n1+1) if use_full_matrix=True, else None
+      - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
 
     # Examples
     ```python
@@ -314,7 +314,7 @@ def dtw(
     # Returns
     * A `DpResult` object with two properties:
       - `distance`: DTW distance as f64
-      - `matrix`: numpy array of shape (n0+1, n1+1) if use_full_matrix=True, else None
+      - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
 
     # Examples
     ```python
@@ -356,7 +356,7 @@ def dtw_with_matrix(
     # Returns
     * A `DpResult` object with two properties:
       - `distance`: DTW distance as f64
-      - `matrix`: numpy array of shape (n0+1, n1+1) if use_full_matrix=True, else None
+      - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
 
     # Examples
     ```python
@@ -409,7 +409,7 @@ def edr(
     # Returns
     * A `DpResult` object with two properties:
       - `distance`: EDR distance as f64 (normalized to [0, 1])
-      - `matrix`: numpy array of shape (n0+1, n1+1) if use_full_matrix=True, else None
+      - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
 
     # Examples
     ```python
@@ -447,7 +447,7 @@ def edr_with_matrix(
     # Returns
     * A `DpResult` object with two properties:
       - `distance`: EDR distance as f64 (normalized to [0, 1])
-      - `matrix`: numpy array of shape (n0+1, n1+1) if use_full_matrix=True, else None
+      - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
 
     # Examples
     ```python
@@ -490,7 +490,7 @@ def edwp(
     # Returns
     * A `DpResult` object with two properties:
       - `distance`: EDwP distance as f64
-      - `matrix`: numpy array of shape (n0, n1) if use_full_matrix=True, else None
+      - `matrix`: flat row-major numpy array of length n0*n1 if use_full_matrix=True, else None
 
     # Notes
     - EDwP only supports Euclidean distance (not spherical distance)
@@ -546,7 +546,7 @@ def erp_compat_traj_dist(
     # Returns
     * A `DpResult` object with two properties:
       - `distance`: ERP distance as f64
-      - `matrix`: numpy array of shape (n0+1, n1+1) if use_full_matrix=True, else None
+      - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
 
     # Examples
     ```python
@@ -591,7 +591,7 @@ def erp_compat_traj_dist_with_matrix(
     # Returns
     * A `DpResult` object with two properties:
       - `distance`: ERP distance as f64
-      - `matrix`: numpy array of shape (n0+1, n1+1) if use_full_matrix=True, else None
+      - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
 
     # Examples
     ```python
@@ -647,7 +647,7 @@ def erp_standard(
     # Returns
     * A `DpResult` object with two properties:
       - `distance`: ERP distance as f64
-      - `matrix`: numpy array of shape (n0+1, n1+1) if use_full_matrix=True, else None
+      - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
 
     # Examples
     ```python
@@ -693,7 +693,7 @@ def erp_standard_with_matrix(
     # Returns
     * A `DpResult` object with two properties:
       - `distance`: ERP distance as f64
-      - `matrix`: numpy array of shape (n0+1, n1+1) if use_full_matrix=True, else None
+      - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
 
     # Examples
     ```python
@@ -725,8 +725,14 @@ def frechet(
     r"""
     Compute the Frechet distance between two trajectories
 
-    The Frechet distance considers all continuous points along the curve segments,
-    providing an exact solution (unlike Discrete Frechet which only considers vertices).
+    The Frechet distance considers all continuous points along the curve segments
+    (unlike Discrete Frechet which only considers vertices).
+
+    NOTE: this is a faithful port of the original traj-dist algorithm. Its
+    critical-value set and free-space decision procedure are simplified relative
+    to the exact Eiter-Mannila algorithm, so results may deviate (in both
+    directions) from the exact continuous Frechet distance; in particular the
+    "result <= Discrete Frechet" invariant can be violated.
 
     Intuitively, it represents the minimum leash length required for a person
     and their dog to walk along the two curves without backtracking.
@@ -740,8 +746,10 @@ def frechet(
 
     # Notes
     - Frechet distance only supports Euclidean distance (not spherical distance)
-    - Trajectories with fewer than 2 points return float('inf')
-    - Result is always <= the Discrete Frechet distance for the same trajectories
+    - Trajectories with fewer than 2 points return the f64::MAX sentinel
+      (1.7976931348623157e+308), consistently with the other algorithms
+    - Results are usually <= the Discrete Frechet distance but, due to the
+      algorithmic simplification noted above, this is not guaranteed
 
     # Examples
     ```python
@@ -805,7 +813,7 @@ def lcss(
     # Returns
     * A `DpResult` object with two properties:
       - `distance`: LCSS distance as f64
-      - `matrix`: numpy array of shape (n0+1, n1+1) if use_full_matrix=True, else None
+      - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
 
     # Examples
     ```python
@@ -843,7 +851,7 @@ def lcss_with_matrix(
     # Returns
     * A `DpResult` object with two properties:
       - `distance`: LCSS distance as f64
-      - `matrix`: numpy array of shape (n0+1, n1+1) if use_full_matrix=True, else None
+      - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
 
     # Examples
     ```python
@@ -946,6 +954,11 @@ def sspd(
 ) -> builtins.float:
     r"""
     Compute the SSPD distance between two trajectories
+
+    The returned value is the mean of the two directional spd-distances,
+    consistently for both "euclidean" and "spherical".
+    Note: the unpatched upstream traj-dist returns twice this value for
+    "spherical" (a known upstream bug, see bguillouet/traj-dist PR #23).
 
     # Arguments
     * `t1` - First trajectory (list of [longitude, latitude] pairs)

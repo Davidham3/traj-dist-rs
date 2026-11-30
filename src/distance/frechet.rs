@@ -213,8 +213,12 @@ where
 
 /// Compute the Frechet distance between two trajectories
 ///
-/// The Frechet distance considers all continuous points along the curve segments,
-/// providing an exact solution (unlike Discrete Frechet which only considers vertices).
+/// The Frechet distance considers all continuous points along the curve segments
+/// (unlike Discrete Frechet which only considers vertices). This is a faithful
+/// port of the original traj-dist algorithm; its critical-value set and
+/// free-space decision procedure are simplified relative to the exact
+/// Eiter-Mannila algorithm, so results may deviate (in both directions) from
+/// the exact continuous Frechet distance.
 ///
 /// # Arguments
 ///

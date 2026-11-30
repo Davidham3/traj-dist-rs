@@ -74,6 +74,14 @@ where
 /// Directed Hausdorff distance for spherical geometry using cached values
 ///
 /// Uses precomputed caches for optimal spherical distance performance.
+///
+/// NOTE on direction: this function computes `h(cache2 -> cache1)` — for each
+/// point of `cache2` it takes the min distance over segments of `cache1`, then
+/// the max. This mirrors the original traj-dist Cython `_g_directed_hausdorff`,
+/// whose actual direction is the reverse of its docstring (and of the euclidean
+/// directed function). The symmetric Hausdorff below takes `max(dh1, dh2)`, so
+/// the reversed direction is invisible in the final result. If this function is
+/// ever promoted to a public API, its direction must be labeled correctly.
 fn directed_hausdorff_spherical_cached(
     cache1: &SphericalTrajectoryCache,
     cache2: &SphericalTrajectoryCache,

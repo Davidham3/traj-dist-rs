@@ -7,6 +7,11 @@ use std::str::FromStr;
 
 /// Compute the SSPD distance between two trajectories
 ///
+/// The returned value is the mean of the two directional spd-distances,
+/// consistently for both "euclidean" and "spherical".
+/// Note: the unpatched upstream traj-dist returns twice this value for
+/// "spherical" (a known upstream bug, see bguillouet/traj-dist PR #23).
+///
 /// # Arguments
 /// * `t1` - First trajectory (list of [longitude, latitude] pairs)
 /// * `t2` - Second trajectory (list of [longitude, latitude] pairs)

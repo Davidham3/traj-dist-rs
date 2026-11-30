@@ -23,7 +23,7 @@ use std::str::FromStr;
 /// # Returns
 /// * A `DpResult` object with two properties:
 ///   - `distance`: LCSS distance as f64
-///   - `matrix`: numpy array of shape (n0+1, n1+1) if use_full_matrix=True, else None
+///   - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
 ///
 /// # Examples
 /// ```python
@@ -82,7 +82,7 @@ pub fn lcss(
 /// # Returns
 /// * A `DpResult` object with two properties:
 ///   - `distance`: LCSS distance as f64
-///   - `matrix`: numpy array of shape (n0+1, n1+1) if use_full_matrix=True, else None
+///   - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
 ///
 /// # Examples
 /// ```python

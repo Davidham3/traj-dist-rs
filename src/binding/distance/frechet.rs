@@ -4,8 +4,14 @@ use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 
 /// Compute the Frechet distance between two trajectories
 ///
-/// The Frechet distance considers all continuous points along the curve segments,
-/// providing an exact solution (unlike Discrete Frechet which only considers vertices).
+/// The Frechet distance considers all continuous points along the curve segments
+/// (unlike Discrete Frechet which only considers vertices).
+///
+/// NOTE: this is a faithful port of the original traj-dist algorithm. Its
+/// critical-value set and free-space decision procedure are simplified relative
+/// to the exact Eiter-Mannila algorithm, so results may deviate (in both
+/// directions) from the exact continuous Frechet distance; in particular the
+/// "result <= Discrete Frechet" invariant can be violated.
 ///
 /// Intuitively, it represents the minimum leash length required for a person
 /// and their dog to walk along the two curves without backtracking.
@@ -19,8 +25,10 @@ use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 ///
 /// # Notes
 /// - Frechet distance only supports Euclidean distance (not spherical distance)
-/// - Trajectories with fewer than 2 points return float('inf')
-/// - Result is always <= the Discrete Frechet distance for the same trajectories
+/// - Trajectories with fewer than 2 points return the f64::MAX sentinel
+///   (1.7976931348623157e+308), consistently with the other algorithms
+/// - Results are usually <= the Discrete Frechet distance but, due to the
+///   algorithmic simplification noted above, this is not guaranteed
 ///
 /// # Examples
 /// ```python

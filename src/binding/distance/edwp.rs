@@ -17,7 +17,7 @@ use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 /// # Returns
 /// * A `DpResult` object with two properties:
 ///   - `distance`: EDwP distance as f64
-///   - `matrix`: numpy array of shape (n0, n1) if use_full_matrix=True, else None
+///   - `matrix`: flat row-major numpy array of length n0*n1 if use_full_matrix=True, else None
 ///
 /// # Notes
 /// - EDwP only supports Euclidean distance (not spherical distance)

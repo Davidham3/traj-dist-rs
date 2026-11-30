@@ -60,7 +60,7 @@ cd /path/to/traj-dist-dev
 git clone https://github.com/Davidham3/traj-dist.git
 ```
 
-**Note**: This version of traj-dist has upgraded the precision of spherical distance calculations from float to double, making it a more reasonable baseline implementation.
+**Note**: This version of traj-dist has upgraded the precision of spherical distance calculations from float to double, and fixed the spherical SSPD sum→mean bug (upstream PR bguillouet/traj-dist#23), making it a more reasonable baseline implementation.
 
 ### 1.2. Clone traj-dist-rs
 

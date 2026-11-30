@@ -7,9 +7,16 @@
 //!
 //! ## Algorithm Description
 //!
-//! EDR computes the minimum number of edit operations (insertions, deletions, substitutions)
+//! EDR measures the number of edit operations (insertions, deletions, substitutions)
 //! needed to transform one trajectory into another, where two points are considered matching
 //! if their distance is less than a given threshold (epsilon).
+//!
+//! Note: for compatibility with the original traj-dist implementation, the first row
+//! and column of the DP matrix are initialized to 0 rather than to the index values
+//! prescribed by the formal definition (Chen et al., SIGMOD 2005, π[i][0]=i, π[0][j]=j).
+//! As a result, skipping leading points of a trajectory is free, and the returned
+//! distance may be smaller than the paper-faithful EDR for trajectories of unequal
+//! length or misaligned prefixes.
 //!
 //! The distance is normalized by the maximum length of the two trajectories.
 //!

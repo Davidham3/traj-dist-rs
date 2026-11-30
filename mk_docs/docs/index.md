@@ -20,7 +20,7 @@ A high-performance Rust implementation of trajectory distance algorithms with Py
 - **Safety**: Rust's memory safety guarantees eliminate common runtime errors
 - **Cross-platform**: Supports Linux, macOS, and Windows with native binaries
 - **Dual API**: Use it from Python or Rust with minimal overhead
-- **Accuracy**: All algorithms verified against original implementation with < 1e-8 error margin
+- **Accuracy**: All algorithms verified against the original implementation with < 1e-8 error margin (baseline: the patched traj-dist fork; note spherical SSPD intentionally returns the mean, so its values are half of the unpatched upstream — see CHANGELOG 1.0.0-rc.6)
 
 ## Features
 
@@ -74,4 +74,5 @@ Common search terms related to this library:
 If you used the original `traj-dist` library for trajectory similarity measurement, this library is compatible and offers significant performance improvements:
 
 - **Algorithm compatibility**: Core algorithms (SSPD, DTW, Hausdorff, LCSS, EDR, ERP, Frechet, Discret Frechet) supported, plus EDwP (not in original traj-dist)
+- **Known intentional divergence**: spherical SSPD returns the mean of the two directional distances (per the SSPD definition); the unpatched traj-dist returns twice that value (upstream bug, see CHANGELOG 1.0.0-rc.6)
 - **Performance**: 3-10x faster than Cython implementation
