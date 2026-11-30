@@ -86,6 +86,7 @@ If you used the original `traj-dist` library for trajectory similarity measureme
 
 - **Algorithm compatibility**: Core algorithms (SSPD, DTW, Hausdorff, LCSS, EDR, ERP, Frechet, Discret Frechet) supported, plus EDwP (not in original traj-dist)
 - **Known intentional divergence**: spherical SSPD returns the mean of the two directional distances (per the SSPD definition); the unpatched traj-dist returns twice that value (upstream bug, see CHANGELOG 1.0.0-rc.6)
+- **Known intentional divergence**: `edr()` follows the paper definition (Chen et al., SIGMOD 2005, Definition 2): the DP base case is `pi[i][0] = i`, `pi[0][j] = j` and points match when the distance is `<= eps`, so dropping leading points is no longer free and values can be larger than traj-dist returns (e.g. `[[0,0],[10,0],[11,0],[12,0]]` vs `[[10,0],[11,0],[12,0]]` with `eps=0.5`: 0.25 here vs 0.0 there). Use `edr_compat_traj_dist()` / `Metric.edr_compat_traj_dist()` to reproduce the original traj-dist behavior (zero-initialized boundary, strict `<`) bit-for-bit
 - **Performance**: 3-10x faster than Cython implementation
 
 ## Quick Start
