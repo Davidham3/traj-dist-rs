@@ -130,13 +130,13 @@ mod tests {
 
         // Check some values using row-major indexing
         // Distance between [0,0] and [0,1] should be 1.0
-        assert!((matrix[0 * n1 + 0] - 1.0).abs() < 1e-10);
+        assert!((matrix[0] - 1.0).abs() < 1e-10);
         // Distance between [0,0] and [1,0] should be 1.0
-        assert!((matrix[0 * n1 + 1] - 1.0).abs() < 1e-10);
+        assert!((matrix[1] - 1.0).abs() < 1e-10);
         // Distance between [1,1] and [0,1] should be 1.0
-        assert!((matrix[1 * n1 + 0] - 1.0).abs() < 1e-10);
+        assert!((matrix[n1] - 1.0).abs() < 1e-10);
         // Distance between [1,1] and [1,0] should be 1.0
-        assert!((matrix[1 * n1 + 1] - 1.0).abs() < 1e-10);
+        assert!((matrix[n1 + 1] - 1.0).abs() < 1e-10);
     }
 
     #[test]
@@ -151,10 +151,10 @@ mod tests {
         assert_eq!(matrix.len(), 4);
 
         // All distances should be positive
-        assert!(matrix[0 * n1 + 0] > 0.0);
-        assert!(matrix[0 * n1 + 1] > 0.0);
-        assert!(matrix[1 * n1 + 0] > 0.0);
-        assert!(matrix[1 * n1 + 1] > 0.0);
+        assert!(matrix[0] > 0.0);
+        assert!(matrix[1] > 0.0);
+        assert!(matrix[n1] > 0.0);
+        assert!(matrix[n1 + 1] > 0.0);
     }
 
     #[test]
@@ -176,9 +176,9 @@ mod tests {
         let n1 = t1.len();
 
         // Verify that matrix values match direct distance calculations
-        assert!((matrix[0 * n1 + 0] - euclidean_distance(&t0[0], &t1[0])).abs() < 1e-10);
-        assert!((matrix[0 * n1 + 1] - euclidean_distance(&t0[0], &t1[1])).abs() < 1e-10);
-        assert!((matrix[1 * n1 + 0] - euclidean_distance(&t0[1], &t1[0])).abs() < 1e-10);
-        assert!((matrix[1 * n1 + 1] - euclidean_distance(&t0[1], &t1[1])).abs() < 1e-10);
+        assert!((matrix[0] - euclidean_distance(&t0[0], &t1[0])).abs() < 1e-10);
+        assert!((matrix[1] - euclidean_distance(&t0[0], &t1[1])).abs() < 1e-10);
+        assert!((matrix[n1] - euclidean_distance(&t0[1], &t1[0])).abs() < 1e-10);
+        assert!((matrix[n1 + 1] - euclidean_distance(&t0[1], &t1[1])).abs() < 1e-10);
     }
 }

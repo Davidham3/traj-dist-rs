@@ -40,7 +40,6 @@ fn extract_rust_code_from_readme() -> Result<Vec<String>, Box<dyn std::error::Er
 }
 
 /// Test if a single Rust code block can compile
-
 fn test_rust_code_compilation(code: &str, _index: usize) -> Result<(), String> {
     use std::fs;
 

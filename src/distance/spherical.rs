@@ -317,9 +317,9 @@ mod tests {
         let cache2 = SphericalTrajectoryCache::from_trajectory(&traj2);
 
         // Compare cached vs uncached distances
-        for i in 0..traj1.len() {
-            for j in 0..traj2.len() {
-                let dist_uncached = great_circle_distance(&traj1[i], &traj2[j]);
+        for (i, p1) in traj1.iter().enumerate() {
+            for (j, p2) in traj2.iter().enumerate() {
+                let dist_uncached = great_circle_distance(p1, p2);
                 let dist_cached = great_circle_distance_cached(&cache1, i, &cache2, j);
                 assert!(
                     (dist_uncached - dist_cached).abs() < 1e-6,

@@ -679,18 +679,14 @@ mod tests {
         let distance_matrix =
             crate::distance::utils::precompute_distance_matrix(&t0, &t1, DistanceType::Euclidean);
 
-        let mut gt0_dist = Vec::with_capacity(t0.len());
-        let mut gt1_dist = Vec::with_capacity(t1.len());
-
-        for i in 0..t0.len() {
-            let dist = DistanceType::Euclidean.distance(&g, &t0[i]);
-            gt0_dist.push(dist);
-        }
-
-        for j in 0..t1.len() {
-            let dist = DistanceType::Euclidean.distance(&g, &t1[j]);
-            gt1_dist.push(dist);
-        }
+        let gt0_dist: Vec<f64> = t0
+            .iter()
+            .map(|p| DistanceType::Euclidean.distance(&g, p))
+            .collect();
+        let gt1_dist: Vec<f64> = t1
+            .iter()
+            .map(|p| DistanceType::Euclidean.distance(&g, p))
+            .collect();
 
         let calculator = crate::distance::base::PrecomputedDistanceCalculator::with_extra_distances(
             &distance_matrix,
