@@ -133,12 +133,13 @@ pub fn erp_standard<D: DistanceCalculator, C: AsCoord>(
             prev_row[j] = sum_t1;
         }
 
-        // Keep track of cumulative sum for column 0 (sum of gt0_dist[0..i])
+        // Keep track of cumulative sum for column 0 (sum of gt0_dist[0..=i-1])
         let mut sum_t0 = 0.0;
 
         for i in 1..=n0 {
-            // Set curr_row[0] to cumulative sum of gt0_dist[0..i]
-            // This matches the full matrix initialization where c[i*(n1+1)] = sum_{k=0}^{i-1} gt0_dist[k]
+            // Accumulate first, then assign: curr_row[0] must match the full
+            // matrix initialization c[i*(n1+1)] = sum_{k=0}^{i-1} gt0_dist[k]
+            sum_t0 += gt0_dist[i - 1];
             curr_row[0] = sum_t0;
 
             for j in 1..=n1 {
@@ -151,8 +152,6 @@ pub fn erp_standard<D: DistanceCalculator, C: AsCoord>(
                 curr_row[j] = derp0.min(derp1).min(derp01);
             }
 
-            // Update cumulative sum for next iteration
-            sum_t0 += gt0_dist[i - 1];
             std::mem::swap(&mut prev_row, &mut curr_row);
         }
 
@@ -628,6 +627,33 @@ mod tests {
 
         // Both modes should produce the same result
         assert!((dist_optimized.distance - dist_full.distance).abs() < 1e-10);
+    }
+
+    #[test]
+    fn test_erp_standard_rolling_boundary_path() {
+        // Regression test: the rolling implementation must accumulate the
+        // column-0 boundary value BEFORE assigning it to curr_row[0].
+        // The optimal path here runs along the column-0 boundary, so a lagged
+        // initialization silently returned 0.0 instead of the true distance.
+        let t0: Vec<[f64; 2]> = vec![[0.0, 5.0], [10.0, 0.0]];
+        let t1: Vec<[f64; 2]> = vec![[10.0, 0.0]];
+        let g = [0.0, 0.0];
+
+        let calculator = TrajectoryCalculator::new(&t0, &t1, DistanceType::Euclidean);
+        let dist_optimized = erp_standard(&calculator, &g, false);
+        let dist_full = erp_standard(&calculator, &g, true);
+
+        assert!(
+            (dist_optimized.distance - dist_full.distance).abs() < 1e-10,
+            "rolling {} != full {}",
+            dist_optimized.distance,
+            dist_full.distance
+        );
+        assert!(
+            (dist_optimized.distance - 5.0).abs() < 1e-10,
+            "expected paper-faithful ERP distance 5.0, got {}",
+            dist_optimized.distance
+        );
     }
 
     #[test]
