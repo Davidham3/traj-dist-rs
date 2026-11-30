@@ -76,6 +76,14 @@ impl PyMetric {
     #[staticmethod]
     #[pyo3(signature = (type_d = "euclidean"))]
     fn discret_frechet(type_d: &str) -> PyResult<Self> {
+        // Consistent with the single-pair API: Discrete Frechet only supports
+        // Euclidean distance; reject spherical explicitly instead of silently
+        // running the DP over haversine distances.
+        if DistanceType::from_str(type_d) == Ok(DistanceType::Spherical) {
+            return Err(PyValueError::new_err(
+                "Discrete Frechet only supports Euclidean distance",
+            ));
+        }
         let calculator = build_calculator(DistanceAlgorithm::DiscretFrechet, type_d)?;
         Ok(Self { inner: calculator })
     }
