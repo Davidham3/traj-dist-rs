@@ -3,11 +3,11 @@ Tests for Frechet Distance (continuous) algorithm
 
 Since 1.0.0-rc.6 the Rust implementation computes the exact continuous value:
 an exact Eiter-Mannila-style decision predicate (directional free-space
-propagation) bisected to machine precision. The old cython-parity pins are
+propagation) bisected to adjacent doubles. The old cython-parity pins are
 retired: the legacy cython kernel was simplified and deviated from the exact
 value in both directions (e.g. 8.94427190999916 instead of 10.0 for the
 counterexample below). Correctness is pinned instead by exact fixtures
-(within the 1e-9 bisection bracket), mathematical invariants, and the
+(within a few ulp; test tolerance 1e-9), mathematical invariants, and the
 independently implemented ``is_frechet_distance_at_most`` certificate
 predicate.
 """
@@ -63,11 +63,13 @@ class TestFrechetExactFixtures(BaseDistanceTest):
         assert dist == float("inf") or dist > 1e300
 
     def test_frechet_single_point(self):
-        """Test Frechet with single point trajectories"""
+        """One-point curves are exact: the point leashes the whole curve"""
         single = [[0.0, 0.0]]
         traj = [[0.0, 0.0], [1.0, 1.0]]
         dist = traj_dist_rs.frechet(single, traj)
-        assert dist == float("inf") or dist > 1e300
+        assert dist == math.sqrt(2.0)
+        assert traj_dist_rs.frechet(traj, single) == dist
+        assert traj_dist_rs.frechet(single, [[3.0, 4.0]]) == 5.0
 
 
 class TestFrechetDecisionPredicate(BaseDistanceTest):
@@ -119,12 +121,18 @@ class TestFrechetDecisionPredicate(BaseDistanceTest):
         assert flips <= 1, f"predicate flipped {flips} times over the ladder"
         assert states[-1], "predicate must accept at large eps"
 
-    def test_predicate_rejects_short_trajectories(self):
-        """Degenerate inputs raise ValueError (no defined free-space diagram)"""
+    def test_predicate_degenerate_curves(self):
+        """Empty curves raise ValueError; one-point curves are decided"""
         with pytest.raises(ValueError):
-            traj_dist_rs.is_frechet_distance_at_most(
-                [[0.0, 0.0]], [[0.0, 0.0], [1.0, 1.0]], 1.0
-            )
+            traj_dist_rs.is_frechet_distance_at_most([], [[0.0, 0.0], [1.0, 1.0]], 1.0)
+        single = [[0.0, 0.0]]
+        traj = [[0.0, 0.0], [1.0, 1.0]]
+        assert traj_dist_rs.is_frechet_distance_at_most(single, traj, math.sqrt(2.0))
+        assert not traj_dist_rs.is_frechet_distance_at_most(
+            single, traj, math.sqrt(2.0) - 1e-9
+        )
+        assert not traj_dist_rs.is_frechet_distance_at_most(single, traj, float("nan"))
+        assert traj_dist_rs.is_frechet_distance_at_most(single, traj, float("inf"))
 
 
 class TestFrechetProperties(BaseDistanceTest):

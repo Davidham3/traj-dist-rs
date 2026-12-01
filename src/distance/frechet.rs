@@ -19,10 +19,11 @@
 //! corner or whole-side rules).
 //!
 //! [`frechet`] then bisections this predicate over double-precision `eps`
-//! until the bracket is at relative machine precision, returning the
-//! accepting end — a certified upper bound within ~1e-12 relative of the
-//! true value, and bit-for-bit equal to the exact optimum whenever that
-//! optimum is representable at this scale.
+//! until adjacent doubles meet, returning the accepting end. The result is
+//! the smallest double the predicate accepts, hence within a few ulp
+//! (~1e-15 relative, either direction) of the true optimum: the residual
+//! uncertainty is the predicate's own rounding envelope around critical
+//! values, not the bisection resolution.
 //!
 //! Note on critical values: the exact optimum of the continuous L2 Fréchet
 //! distance is *not* always a vertex/edge-to-edge element distance. It can
@@ -69,9 +70,15 @@ use crate::traits::{AsCoord, CoordSequence};
 /// Solves `|P(t) - p0|^2 <= eps^2` directly in the squared domain (no
 /// square roots, no line-slope special cases), which keeps the decision
 /// boundary consistent with squared-distance comparisons elsewhere in the
-/// predicate. Degenerate (zero-length) edges reduce to the point case
-/// naturally. Returns `None` when the free set is empty, including any
-/// NaN-contaminated input (every guard fails closed).
+/// predicate. The quadratic is solved in uniformly scaled coordinates
+/// (`o`, `d` and `eps` divided by one power of two): the roots are scaling
+/// invariants, power-of-two scaling is exact for normal values, and the
+/// scaled magnitudes are O(1), so the discriminant `half^2 - aa*c`
+/// (whose true magnitude is ~L^2 * eps^2) cannot overflow for legible
+/// inputs — coordinates and `eps` up to ~1e308 all resolve correctly.
+/// Degenerate (zero-length) edges reduce to the point case naturally.
+/// Returns `None` when the free set is empty, including any NaN-contaminated
+/// input (every guard fails closed).
 fn free_interval(p0: (f64, f64), p: (f64, f64), q: (f64, f64), eps_sq: f64) -> Option<(f64, f64)> {
     // q(t) = |P(t) - p0|^2 - eps^2 with P(t) = p + t*(q - p); the linear
     // coefficient uses the edge start seen from the circle center (p - p0).
@@ -80,10 +87,52 @@ fn free_interval(p0: (f64, f64), p: (f64, f64), q: (f64, f64), eps_sq: f64) -> O
     if !(ox.is_finite() && oy.is_finite() && dx.is_finite() && dy.is_finite()) {
         return None;
     }
+    if eps_sq == f64::INFINITY {
+        // Finite geometry against an infinite leash: the whole edge is free.
+        // (NaN eps_sq falls through and poisons the quadratic below, which
+        // the discriminant guard then rejects: fail-closed is preserved.)
+        return Some((0.0, 1.0));
+    }
     let aa = dx * dx + dy * dy;
     if aa == 0.0 {
         // Degenerate edge: the interval is the whole [0,1] (same point for
         // every t) iff the point distance is within eps.
+        return if ox * ox + oy * oy <= eps_sq {
+            Some((0.0, 1.0))
+        } else {
+            None
+        };
+    }
+    // Uniform power-of-two scaling: divide o, d by s and eps_sq by s^2 so
+    // that the largest magnitude becomes O(1). Roots of aa t^2 + b t + c are
+    // invariant under this transformation. s is exact (an exponent shift),
+    // so no rounding is introduced for normal-range values; subnormal-scale
+    // inputs (exponent field 0) keep the direct path.
+    let e = eps_sq.sqrt();
+    let max_abs = ox.abs().max(oy.abs()).max(dx.abs()).max(dy.abs()).max(e);
+    let (ox, oy, dx, dy, eps_sq) = if max_abs > 0.0 && max_abs.is_finite() {
+        let biased = (max_abs.to_bits() >> 52) & 0x7ff;
+        if biased == 0 {
+            (ox, oy, dx, dy, eps_sq)
+        } else {
+            let s = f64::from_bits(biased << 52);
+            (
+                ox / s,
+                oy / s,
+                dx / s,
+                dy / s,
+                // Two divisions: each is a power-of-two rescale, whereas
+                // s * s would itself overflow for large s.
+                eps_sq / s / s,
+            )
+        }
+    } else {
+        (ox, oy, dx, dy, eps_sq)
+    };
+    let aa = dx * dx + dy * dy;
+    if aa == 0.0 {
+        // The edge vanished at the working scale (length <= ~1e-162 of the
+        // eps/offset magnitudes): treat it as the point it is numerically.
         return if ox * ox + oy * oy <= eps_sq {
             Some((0.0, 1.0))
         } else {
@@ -102,10 +151,15 @@ fn free_interval(p0: (f64, f64), p: (f64, f64), q: (f64, f64), eps_sq: f64) -> O
         // through the half*half - aa*c cancellation. Re-evaluate the vertex
         // minimum of the quadratic; if it sits within the expression's
         // rounding-error envelope of eps, clamp to a zero-length (point)
-        // free set. Genuinely farther edges stay empty — the envelope is
-        // ~1e-13 relative, far below any real geometric gap.
+        // free set. Genuinely farther edges stay empty — the envelope is a
+        // few times machine epsilon relative to the working scale.
         let min_sq = c - half * half / aa;
-        let tol = 16.0 * f64::EPSILON * (half * half / aa + c.abs() + eps_sq);
+        // Rounding bound of min_sq itself: a few ulps of its two summed
+        // magnitudes (the 4x covers the intermediate roundings of half*half,
+        // half*half/aa and the subtraction). Anything looser fabricates
+        // contacts just below a true critical value: e.g. the exact-10.0
+        // counterexample was under-returned at 14 ulp with a 16x envelope.
+        let tol = 4.0 * f64::EPSILON * (half * half / aa + c.abs() + eps_sq);
         let tv = -half / aa;
         if min_sq <= tol && (0.0..=1.0).contains(&tv) {
             // Both roots coincide at the parabola vertex; the contact point
@@ -156,6 +210,11 @@ fn clip_from(iv: Option<(f64, f64)>, lo: f64) -> Option<(f64, f64)> {
 /// [`frechet`] is correct iff this decision accepts at any `eps > d*` and
 /// rejects at any `eps < d*`.
 ///
+/// Edge inputs: negative or NaN `eps` reject; `eps = +infinity` accepts
+/// whenever both curves have finite coordinates (every traversal fits).
+/// Coordinates beyond ~1e150 magnitudes approach the squared-domain
+/// overflow envelope described on [`frechet`].
+///
 /// Implementation: one monotone sweep of the free-space diagram (Alt & Godau
 /// 1995; Eiter & Mannila 1994) in the *directional* formulation. Cells are
 /// entered through their left and bottom sides and exit through the top and
@@ -173,8 +232,9 @@ fn clip_from(iv: Option<(f64, f64)>, lo: f64) -> Option<(f64, f64)> {
 ///
 /// # Panics
 ///
-/// Panics if either curve has fewer than 2 points. The public [`frechet`]
-/// short-circuits those inputs to the `f64::MAX` sentinel before calling.
+/// Panics if either curve is empty. The public [`frechet`] short-circuits
+/// empty inputs to the `f64::MAX` sentinel before calling; one-point curves
+/// are decided by the point-vs-curve rule (every curve point within `eps`).
 pub fn is_frechet_distance_at_most<T: CoordSequence, U: CoordSequence>(
     a: &T,
     b: &U,
@@ -185,13 +245,31 @@ where
     U::Coord: AsCoord,
 {
     assert!(
-        a.len() >= 2 && b.len() >= 2,
-        "frechet decision requires at least 2 points per curve"
+        a.len() >= 1 && b.len() >= 1,
+        "frechet decision requires at least 1 point per curve"
     );
     if eps < 0.0 {
         return false;
     }
-    decide_sq(&to_points(a), &to_points(b), eps * eps)
+    let (pa, pb) = (to_points(a), to_points(b));
+    if pa.len() == 1 || pb.len() == 1 {
+        return single_point_at_most(&pa, &pb, eps);
+    }
+    decide_sq(&pa, &pb, eps * eps)
+}
+
+/// Decision for a degenerate one-point curve: a person standing still at
+/// `pt` can dog-walk the whole curve within `eps` iff every curve point is
+/// within `eps`. The distance function along an edge is convex, so checking
+/// the vertices suffices. Compared with [`frechet`]'s hypot formula (never
+/// squaring), this stays exact across the whole f64 range; non-finite
+/// coordinates always reject (fail-closed).
+fn single_point_at_most(pa: &[[f64; 2]], pb: &[[f64; 2]], eps: f64) -> bool {
+    let (pt, curve) = if pa.len() == 1 { (pa, pb) } else { (pb, pa) };
+    let (px, py) = (pt[0][0], pt[0][1]);
+    curve
+        .iter()
+        .all(|v| (v[0] - px).hypot(v[1] - py).is_finite() && (v[0] - px).hypot(v[1] - py) <= eps)
 }
 
 /// Materialize a coordinate sequence into flat 2D points.
@@ -313,29 +391,33 @@ fn decide_sq(a: &[[f64; 2]], b: &[[f64; 2]], eps_sq: f64) -> bool {
 /// value of the link function, but the critical-value families include
 /// two-link equilibria (see the module docs), so no cheap candidate list can
 /// contain it. Instead this function bisects the exact decision predicate
-/// [`is_frechet_distance_at_most`] over `eps` until the bracket width falls
-/// below `1e-12 * max(1, hi)` and returns the accepting end `hi`:
+/// [`is_frechet_distance_at_most`] over `eps` until adjacent doubles meet
+/// and returns the accepting end `hi`:
 ///
 /// - the predicate accepts at `hi`, i.e. `hi` is realized by an explicit
 ///   monotone traversal, so `hi` is an upper bound (up to predicate rounding);
-/// - `hi - lo` is at the convergence tolerance and no monotone traversal
-///   exists at `lo`, so the true value sits in `[lo, hi]`.
+/// - no double strictly between the final `lo` and `hi` exists, and the
+///   predicate rejects at `lo`, so the true value sits in `[lo, hi]` and the
+///   result is within a few ulp of it.
 ///
-/// Whenever the optimum is a vertex-edge critical value representable at the
-/// scale (the common case), the result equals it to the last ulp — e.g.
-/// exactly `10.0` for `[0,0]-[10,0]` vs `[0,0]-[5,10]-[10,0]`.
+/// Numerical envelope: all predicate arithmetic is scale-normalized, so
+/// finite coordinates up to ~1e150 and `eps` up to ~1e154 are resolved
+/// exactly (squared-domain arithmetic; `eps` beyond ~1.34e154 squares to
+/// infinity and the predicate degrades to always-accept there).
 ///
-/// Returns `f64::MAX` if either curve has fewer than 2 points (legacy
-/// sentinel), `NaN` if any coordinate is NaN, `f64::INFINITY` for infinite
-/// coordinates that admit no finite traversal.
+/// Returns `f64::MAX` if either curve is empty (legacy sentinel), `NaN` if
+/// any coordinate is NaN, `f64::INFINITY` for infinite coordinates that
+/// admit no finite traversal. A one-point curve is measured exactly: the
+/// distance to another curve is the farthest distance from that point to
+/// the curve (the stationary endpoint must leash all of it).
 pub fn frechet<T: CoordSequence>(traj1: &T, traj2: &T) -> f64
 where
     T::Coord: AsCoord,
 {
     let (p, q) = (traj1.len(), traj2.len());
 
-    // Need at least 2 points for segments
-    if p < 2 || q < 2 {
+    // An empty curve admits no traversal: legacy sentinel.
+    if p == 0 || q == 0 {
         return f64::MAX;
     }
 
@@ -356,6 +438,19 @@ where
         return f64::INFINITY;
     }
 
+    // Degenerate one-point curve: the stationary endpoint must leash the
+    // whole other curve, so the distance is the farthest point distance.
+    // |p - curve(t)| is convex along each edge, hence vertices suffice.
+    if p == 1 || q == 1 {
+        let (pt, curve) = if p == 1 { (&a, &b) } else { (&b, &a) };
+        let (px, py) = (pt[0][0], pt[0][1]);
+        let mut farthest = 0.0f64;
+        for v in curve.iter() {
+            farthest = farthest.max((v[0] - px).hypot(v[1] - py));
+        }
+        return farthest;
+    }
+
     // A zero-radius traversal exists iff the curves coincide; return 0.0.
     if decide_sq(&a, &b, 0.0) {
         return 0.0;
@@ -363,19 +458,19 @@ where
 
     // lo: endpoints must pair in every traversal.
     let endpoint_lb = {
-        let d0 = ((a[0][0] - b[0][0]).powi(2) + (a[0][1] - b[0][1]).powi(2)).sqrt();
-        let d1 = ((a[p - 1][0] - b[q - 1][0]).powi(2) + (a[p - 1][1] - b[q - 1][1]).powi(2)).sqrt();
+        let d0 = (a[0][0] - b[0][0]).hypot(a[0][1] - b[0][1]);
+        let d1 = (a[p - 1][0] - b[q - 1][0]).hypot(a[p - 1][1] - b[q - 1][1]);
         d0.max(d1)
     };
     // hi: at the largest vertex-vertex distance every cell corner is free,
     // hence every cell is fully free (the link function is convex, so its
     // maximum over a cell is attained at a corner) and the whole diagram is
-    // traversable. Double defensively in case sqrt/square rounding shaves the
-    // bounding corner below itself.
+    // traversable. hypot keeps this finite for coordinate magnitudes up to
+    // ~1e308 (squared-difference overflow would fabricate an INFINITY bound).
     let mut hi = 0.0f64;
     for pa in a.iter() {
         for pb in b.iter() {
-            let d = ((pa[0] - pb[0]).powi(2) + (pa[1] - pb[1]).powi(2)).sqrt();
+            let d = (pa[0] - pb[0]).hypot(pa[1] - pb[1]);
             hi = hi.max(d);
         }
     }
@@ -390,8 +485,14 @@ where
     }
 
     // Monotone bisection: accept shrinks from above, reject from below.
-    while hi - lo > 1e-12 * hi.max(1.0) {
-        let mid = (lo + hi) / 2.0;
+    // Converges to adjacent doubles, so the returned hi sits within a few
+    // ulp of the smallest accepting double (mid is (lo + hi) / 2 rounded to
+    // an intermediate double and only continues while strictly between).
+    loop {
+        let mid = lo + (hi - lo) / 2.0;
+        if mid <= lo || mid >= hi {
+            break;
+        }
         if decide_sq(&a, &b, mid * mid) {
             hi = mid;
         } else {
@@ -418,19 +519,22 @@ mod tests {
     fn test_frechet_identical() {
         let traj: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 0.0]];
         let dist = frechet(&traj, &traj);
-        assert!(
-            dist < 1.5e-8,
-            "Identical trajectories should have distance ~0, got {}",
-            dist
+        assert_eq!(
+            dist, 0.0,
+            "Identical trajectories hit the zero-radius shortcut exactly"
         );
     }
 
     #[test]
     fn test_frechet_too_short() {
+        // Empty curves hit the sentinel; one-point curves are exact: the
+        // stationary point must leash the farthest vertex of the curve.
         let single: Vec<[f64; 2]> = vec![[0.0, 0.0]];
         let traj: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
-        assert_eq!(frechet(&single, &traj), f64::MAX);
-        assert_eq!(frechet(&traj, &single), f64::MAX);
+        assert_eq!(frechet(&single, &traj), (2.0f64).sqrt());
+        assert_eq!(frechet(&traj, &single), (2.0f64).sqrt());
+        let far: Vec<[f64; 2]> = vec![[0.0, 0.0]];
+        assert_eq!(frechet(&single, &far), 0.0);
 
         let empty: Vec<[f64; 2]> = vec![];
         assert_eq!(frechet(&empty, &traj), f64::MAX);
@@ -483,6 +587,83 @@ mod tests {
     }
 
     #[test]
+    fn predicate_accepts_infinite_and_huge_eps() {
+        let a: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 0.0]];
+        let b: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
+        // A finite curve always admits a traversal under an infinite leash;
+        // pre-scaling also keeps 1e154-scale eps (whose square is near the
+        // f64 overflow edge) on the exact path.
+        assert!(is_frechet_distance_at_most(&a, &b, 8.99e153));
+        assert!(is_frechet_distance_at_most(&a, &b, 1e154));
+        assert!(is_frechet_distance_at_most(&a, &b, f64::INFINITY));
+    }
+
+    #[test]
+    fn predicate_fails_closed_on_nan_and_negative_eps() {
+        let a: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 0.0]];
+        let b: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
+        assert!(!is_frechet_distance_at_most(&a, &b, f64::NAN));
+        assert!(!is_frechet_distance_at_most(&a, &b, -1.0));
+        // NaN/inf coordinates never accept, not even under an infinite eps.
+        let nb: Vec<[f64; 2]> = vec![[0.0, 0.0], [f64::NAN, 1.0]];
+        assert!(!is_frechet_distance_at_most(&a, &nb, f64::INFINITY));
+        let ib: Vec<[f64; 2]> = vec![[0.0, 0.0], [f64::INFINITY, 1.0]];
+        assert!(!is_frechet_distance_at_most(&a, &ib, f64::INFINITY));
+    }
+
+    #[test]
+    fn predicate_and_value_for_one_point_curves() {
+        // Degenerate curve semantics: the stationary point must leash the
+        // whole other curve; vertices bound the convex edge distance.
+        let pt: Vec<[f64; 2]> = vec![[0.0, 0.0]];
+        let curve: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
+        assert_eq!(frechet(&pt, &curve), (2.0f64).sqrt());
+        assert!(is_frechet_distance_at_most(&pt, &curve, (2.0f64).sqrt()));
+        assert!(!is_frechet_distance_at_most(
+            &pt,
+            &curve,
+            (2.0f64).sqrt() - 1e-12
+        ));
+        assert!(!is_frechet_distance_at_most(&pt, &curve, f64::NAN));
+        assert!(is_frechet_distance_at_most(&pt, &curve, f64::INFINITY));
+        let pt2: Vec<[f64; 2]> = vec![[3.0, 4.0]];
+        assert_eq!(frechet(&pt, &pt2), 5.0);
+    }
+
+    #[test]
+    fn frechet_huge_coordinates() {
+        // True dF = 1.0; before the scale-normalized quadratic the predicate's
+        // discriminant overflowed from ~1e78 upward and frechet() returned
+        // INFINITY for these finite curves.
+        for scale in [1e77_f64, 1e78, 1e100, 1e200] {
+            let a: Vec<[f64; 2]> = vec![[0.0, 0.0], [scale, 0.0]];
+            let b: Vec<[f64; 2]> = vec![[0.0, 0.0], [scale, 1.0]];
+            let d = frechet(&a, &b);
+            assert!(
+                (d - 1.0).abs() <= 4.0 * f64::EPSILON,
+                "scale {}: expected 1.0, got {}",
+                scale,
+                d
+            );
+        }
+    }
+
+    #[test]
+    fn frechet_subunit_relative_precision() {
+        // O(1e-13)-scale curves: with the old absolute-floored bisection
+        // tolerance the loop never iterated and returned 2e-13 (2x error).
+        let a: Vec<[f64; 2]> = vec![[0.0, 0.0], [1e-13, 0.0]];
+        let b: Vec<[f64; 2]> = vec![[0.0, 0.0], [2e-13, 0.0]];
+        let d = frechet(&a, &b);
+        let ulp = 1e-13_f64 * f64::EPSILON;
+        assert!(
+            (d - 1e-13).abs() <= 8.0 * ulp,
+            "expected 1e-13 within 8 ulp, got {}",
+            d
+        );
+    }
+
+    #[test]
     fn free_interval_rejects_line_tangency_beyond_edge() {
         // B vertex (5.34, 0.54) vs A edge (2.62, 7.08) -> (7.16, 9.78): the
         // supporting line grazes the circle at t = -0.19, outside the edge;
@@ -510,16 +691,18 @@ mod tests {
     #[test]
     fn frechet_exact_counterexamples() {
         // Legacy kernel returned 8.944 (sqrt(80)) here; exact value is 10.
+        // The ulp bisection returns the smallest double the rounding-perturbed
+        // predicate accepts, pinning the result within a few ulp (either side).
         let a: Vec<[f64; 2]> = vec![[0.0, 0.0], [10.0, 0.0]];
         let b: Vec<[f64; 2]> = vec![[0.0, 0.0], [5.0, 10.0], [10.0, 0.0]];
-        assert!((frechet(&a, &b) - 10.0).abs() < 1e-9);
+        assert!((frechet(&a, &b) - 10.0).abs() <= 1e-13);
         // The exact decision accepts at the critical value and rejects below it.
         assert!(is_frechet_distance_at_most(&a, &b, 10.0));
         assert!(!is_frechet_distance_at_most(&a, &b, 10.0 - 1e-6));
         // Parallel polylines: exact 1.0 (legacy: sqrt of an off-set value).
         let a: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 0.0], [2.0, 0.0], [3.0, 0.0]];
         let b: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 1.0], [2.0, 1.0], [3.0, 1.0]];
-        assert!((frechet(&a, &b) - 1.0).abs() < 1e-9);
+        assert!((frechet(&a, &b) - 1.0).abs() <= 1e-14);
     }
 
     #[test]
@@ -549,6 +732,8 @@ mod tests {
             [9.098, -5.128],
             [-8.022, 5.07],
         ];
+        // The closed-form truth carries more digits than f64 holds on purpose.
+        #[allow(clippy::excessive_precision)]
         let expected = 10.732262478579123893_f64;
         let d = frechet(&a, &b);
         assert!(
@@ -584,6 +769,8 @@ mod tests {
             [-8.06, 6.916],
             [2.335, 0.847],
         ];
+        // The closed-form truth carries more digits than f64 holds on purpose.
+        #[allow(clippy::excessive_precision)]
         let expected = 12.236395180270713134_f64;
         let d = frechet(&a, &b);
         assert!(

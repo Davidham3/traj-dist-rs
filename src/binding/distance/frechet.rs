@@ -13,13 +13,14 @@ use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 /// The implementation computes the exact value by bisecting an exact
 /// decision procedure ([`is_frechet_distance_at_most`]: directional
 /// Eiter-Mannila free-space propagation) over double-precision `eps` until
-/// the bracket is at relative machine precision, returning the accepting
-/// end: a certified upper bound within ~1e-12 relative of the true value
-/// (bit-for-bit equal to the exact optimum whenever it is representable at
-/// the scale). The invariants `Frechet <= Discrete Frechet` and monotonicity
-/// hold by construction. (Versions before 1.0.0-rc.6 used a simplified
-/// kernel that could deviate from the exact value in both directions; e.g.
-/// it returned 8.94427190999916 instead of 10.0 for `[[0,0],[10,0]]` vs
+/// adjacent doubles meet, returning the accepting end: the smallest double
+/// the predicate accepts, within a few ulp (~1e-15 relative, either
+/// direction) of the true value — the residual is the predicate's rounding
+/// envelope around critical values, not the bisection resolution. The
+/// invariants `Frechet <= Discrete Frechet` and monotonicity hold by
+/// construction. (Versions before 1.0.0-rc.6 used a simplified kernel that
+/// could deviate from the exact value in both directions; e.g. it returned
+/// 8.94427190999916 instead of 10.0 for `[[0,0],[10,0]]` vs
 /// `[[0,0],[5,10],[10,0]]`.)
 ///
 /// # Arguments
@@ -31,8 +32,10 @@ use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 ///
 /// # Notes
 /// - Frechet distance only supports Euclidean distance (not spherical distance)
-/// - Trajectories with fewer than 2 points return the f64::MAX sentinel
-///   (1.7976931348623157e+308), consistently with the other algorithms
+/// - Empty trajectories return the f64::MAX sentinel (1.7976931348623157e+308),
+///   consistently with the other algorithms
+/// - A one-point trajectory is measured exactly: its distance to a curve is
+///   the farthest distance from that point to the curve
 /// - Time complexity O(n*m*log(1/tol)) per distance (~50 decision calls),
 ///   space O(n*m)
 ///
@@ -99,9 +102,9 @@ pub fn is_frechet_distance_at_most(
     let traj1 = PyTrajectoryType::try_from(t1)?;
     let traj2 = PyTrajectoryType::try_from(t2)?;
     use crate::traits::CoordSequence;
-    if traj1.len() < 2 || traj2.len() < 2 {
+    if traj1.len() == 0 || traj2.len() == 0 {
         return Err(PyValueError::new_err(
-            "is_frechet_distance_at_most requires trajectories with at least 2 points",
+            "is_frechet_distance_at_most requires trajectories with at least 1 point",
         ));
     }
     let (a, b) = if traj1.len() <= traj2.len() {
