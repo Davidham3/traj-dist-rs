@@ -75,8 +75,9 @@ from ._lib import (DpResult, Metric, cdist, discret_frechet,
                    edr_compat_traj_dist, edr_compat_traj_dist_with_matrix,
                    edr_with_matrix, edwp, erp_compat_traj_dist,
                    erp_compat_traj_dist_with_matrix, erp_standard,
-                   erp_standard_with_matrix, frechet, hausdorff, lcss,
-                   lcss_with_matrix, pdist, sspd)
+                   erp_standard_with_matrix, frechet, hausdorff,
+                   is_frechet_distance_at_most, lcss, lcss_with_matrix, pdist,
+                   sspd)
 
 __version__ = version("traj-dist-rs")
 __author__ = "traj-dist-rs contributors"
@@ -99,6 +100,7 @@ __all__ = [
     "erp_standard_with_matrix",
     "edwp",
     "frechet",
+    "is_frechet_distance_at_most",
     "pdist",
     "cdist",
     "Metric",

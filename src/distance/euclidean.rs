@@ -257,49 +257,6 @@ pub fn point_to_segment_distance<C: AsCoord, D: AsCoord, E: AsCoord>(
     }
 }
 
-/// Find intersections between a circle and a line
-///
-/// Returns the two intersection points of the circle centered at (px, py) with
-/// radius `eps` and the line passing through (s1x, s1y) and (s2x, s2y).
-///
-/// Assumes the intersection exists. Returns two identical points for tangent lines.
-#[inline]
-pub fn circle_line_intersection(
-    px: f64,
-    py: f64,
-    s1x: f64,
-    s1y: f64,
-    s2x: f64,
-    s2y: f64,
-    eps: f64,
-) -> [(f64, f64); 2] {
-    if s2x == s1x {
-        // Vertical line
-        let rac = ((eps * eps) - (s1x - px) * (s1x - px)).sqrt();
-        [(s1x, py + rac), (s1x, py - rac)]
-    } else {
-        let m = (s2y - s1y) / (s2x - s1x);
-        let c = s2y - m * s2x;
-        let a_coeff = m * m + 1.0;
-        let b_coeff = 2.0 * (m * c - m * py - px);
-        let c_coeff = py * py - eps * eps + px * px - 2.0 * c * py + c * c;
-        let delta = b_coeff * b_coeff - 4.0 * a_coeff * c_coeff;
-
-        if delta <= 0.0 {
-            let x = -b_coeff / (2.0 * a_coeff);
-            let y = m * x + c;
-            [(x, y), (x, y)]
-        } else {
-            let sdelta = delta.sqrt();
-            let x1 = (-b_coeff + sdelta) / (2.0 * a_coeff);
-            let y1 = m * x1 + c;
-            let x2 = (-b_coeff - sdelta) / (2.0 * a_coeff);
-            let y2 = m * x2 + c;
-            [(x1, y1), (x2, y2)]
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

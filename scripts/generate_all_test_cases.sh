@@ -67,11 +67,10 @@ python scripts/generate_test_case.py \
     --type_d euclidean \
     --output-dir py_tests/data
 
-echo "Generating Frechet test cases..."
-python scripts/generate_test_case.py \
-    --algorithm frechet \
-    --type_d euclidean \
-    --output-dir py_tests/data
+# Frechet (continuous) intentionally removed: since 1.0.0-rc.6 the Rust
+# kernel is exact and the legacy cython kernel is a buggy approximation, so
+# cython parity is no longer a valid correctness basis. Correctness is pinned
+# by py_tests/test_frechet.py fixtures + the decision-predicate certificate.
 
 # ==========================================
 # Algorithms with hyperparameters (3 hyperparameter values per group)

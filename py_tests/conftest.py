@@ -196,25 +196,6 @@ def hausdorff_spherical(all_metainfo, data_dir):
 
 
 @pytest.fixture(scope="session")
-def frechet_euclidean(all_metainfo, data_dir):
-    """Frechet Euclidean distance test data"""
-
-    frechet_metainfo = all_metainfo.get("frechet", [])
-    euclidean_metainfo = [m for m in frechet_metainfo if m["type_d"] == "euclidean"]
-
-    if not euclidean_metainfo:
-        raise RuntimeError("Frechet Euclidean distance test data not found")
-
-    sample_path = get_sample_path(euclidean_metainfo[0], data_dir)
-
-    try:
-        df = pl.read_parquet(sample_path)
-        return df
-    except Exception as e:
-        raise RuntimeError(f"Failed to read Frechet Euclidean distance test data: {e}")
-
-
-@pytest.fixture(scope="session")
 def discret_frechet_euclidean(all_metainfo, data_dir):
     """Discret Frechet Euclidean distance test data"""
 

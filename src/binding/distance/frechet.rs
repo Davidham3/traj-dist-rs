@@ -1,20 +1,26 @@
 use crate::binding::sequence::types::PyTrajectoryType;
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 
-/// Compute the Frechet distance between two trajectories
+/// Compute the exact continuous Frechet distance between two trajectories
 ///
-/// The Frechet distance considers all continuous points along the curve segments
-/// (unlike Discrete Frechet which only considers vertices).
+/// The Frechet distance considers all continuous points along the curve
+/// segments (unlike Discrete Frechet which only considers vertices).
+/// Intuitively, it is the minimum leash length required for a person and
+/// their dog to walk along the two curves without backtracking.
 ///
-/// NOTE: this is a faithful port of the original traj-dist algorithm. Its
-/// critical-value set and free-space decision procedure are simplified relative
-/// to the exact Eiter-Mannila algorithm, so results may deviate (in both
-/// directions) from the exact continuous Frechet distance; in particular the
-/// "result <= Discrete Frechet" invariant can be violated.
-///
-/// Intuitively, it represents the minimum leash length required for a person
-/// and their dog to walk along the two curves without backtracking.
+/// The implementation computes the exact value by bisecting an exact
+/// decision procedure ([`is_frechet_distance_at_most`]: directional
+/// Eiter-Mannila free-space propagation) over double-precision `eps` until
+/// the bracket is at relative machine precision, returning the accepting
+/// end: a certified upper bound within ~1e-12 relative of the true value
+/// (bit-for-bit equal to the exact optimum whenever it is representable at
+/// the scale). The invariants `Frechet <= Discrete Frechet` and monotonicity
+/// hold by construction. (Versions before 1.0.0-rc.6 used a simplified
+/// kernel that could deviate from the exact value in both directions; e.g.
+/// it returned 8.94427190999916 instead of 10.0 for `[[0,0],[10,0]]` vs
+/// `[[0,0],[5,10],[10,0]]`.)
 ///
 /// # Arguments
 /// * `t1` - First trajectory (list of [x, y] pairs or numpy array)
@@ -27,8 +33,8 @@ use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 /// - Frechet distance only supports Euclidean distance (not spherical distance)
 /// - Trajectories with fewer than 2 points return the f64::MAX sentinel
 ///   (1.7976931348623157e+308), consistently with the other algorithms
-/// - Results are usually <= the Discrete Frechet distance but, due to the
-///   algorithmic simplification noted above, this is not guaranteed
+/// - Time complexity O(n*m*log(1/tol)) per distance (~50 decision calls),
+///   space O(n*m)
 ///
 /// # Examples
 /// ```python
@@ -52,6 +58,60 @@ pub fn frechet(
     let traj2 = PyTrajectoryType::try_from(t2)?;
 
     Ok(crate::distance::frechet::frechet(&traj1, &traj2))
+}
+
+/// Decide whether the continuous Frechet distance is at most `eps`
+///
+/// Exact decision procedure (directional Eiter-Mannila reachability over
+/// the free-space diagram): a cell is entered through its left/bottom sides
+/// and exits through the top/right sides as the shadow of the entry interval
+/// inside the convex cell free region. Sound and complete up to floating
+/// point rounding, which makes it usable as a certificate for the returned
+/// distance: for `d = frechet(t1, t2)` this predicate accepts `d` and
+/// rejects any value below the final bisection bracket.
+///
+/// # Arguments
+/// * `t1` - First trajectory (list of [x, y] pairs or numpy array)
+/// * `t2` - Second trajectory (list of [x, y] pairs or numpy array)
+/// * `eps` - Candidate leash length (non-negative)
+///
+/// # Returns
+/// * `True` if the continuous Frechet distance is <= `eps`, `False` otherwise
+///
+/// # Examples
+/// ```python
+/// import traj_dist_rs
+///
+/// p = [[0.0, 0.0], [10.0, 0.0]]
+/// q = [[0.0, 0.0], [5.0, 10.0], [10.0, 0.0]]
+/// assert traj_dist_rs.is_frechet_distance_at_most(p, q, 10.0)
+/// assert not traj_dist_rs.is_frechet_distance_at_most(p, q, 9.99)
+/// ```
+#[gen_stub_pyfunction]
+#[pyfunction]
+pub fn is_frechet_distance_at_most(
+    #[gen_stub(override_type(type_repr="typing.List[typing.List[float]] | numpy.ndarray", imports=("typing", "numpy")))]
+    t1: &Bound<'_, PyAny>,
+    #[gen_stub(override_type(type_repr="typing.List[typing.List[float]] | numpy.ndarray", imports=("typing", "numpy")))]
+    t2: &Bound<'_, PyAny>,
+    eps: f64,
+) -> PyResult<bool> {
+    let traj1 = PyTrajectoryType::try_from(t1)?;
+    let traj2 = PyTrajectoryType::try_from(t2)?;
+    use crate::traits::CoordSequence;
+    if traj1.len() < 2 || traj2.len() < 2 {
+        return Err(PyValueError::new_err(
+            "is_frechet_distance_at_most requires trajectories with at least 2 points",
+        ));
+    }
+    let (a, b) = if traj1.len() <= traj2.len() {
+        (&traj1, &traj2)
+    } else {
+        (&traj2, &traj1)
+    };
+    Ok(crate::distance::frechet::is_frechet_distance_at_most(
+        a, b, eps,
+    ))
 }
 
 define_stub_info_gatherer!(stub_info);

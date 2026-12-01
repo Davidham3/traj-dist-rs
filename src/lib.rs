@@ -164,6 +164,10 @@ fn _lib(_py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
         crate::binding::distance::frechet::frechet,
         m
     )?)?;
+    m.add_function(wrap_pyfunction!(
+        crate::binding::distance::frechet::is_frechet_distance_at_most,
+        m
+    )?)?;
 
     // Register helper function for pickle deserialization
     m.add_function(wrap_pyfunction!(

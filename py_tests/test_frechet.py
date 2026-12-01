@@ -1,47 +1,59 @@
 """
 Tests for Frechet Distance (continuous) algorithm
+
+Since 1.0.0-rc.6 the Rust implementation computes the exact continuous value:
+an exact Eiter-Mannila-style decision predicate (directional free-space
+propagation) bisected to machine precision. The old cython-parity pins are
+retired: the legacy cython kernel was simplified and deviated from the exact
+value in both directions (e.g. 8.94427190999916 instead of 10.0 for the
+counterexample below). Correctness is pinned instead by exact fixtures
+(within the 1e-9 bisection bracket), mathematical invariants, and the
+independently implemented ``is_frechet_distance_at_most`` certificate
+predicate.
 """
 
 import math
 
 import pytest
 import traj_dist_rs
-from test_framework import BaseDistanceTest, load_test_data_by_metainfo
+from test_framework import BaseDistanceTest
+
+# Legacy buggy kernel returned 8.94427190999916 here; exact value is 10.0
+COUNTEREXAMPLE_P = [[0.0, 0.0], [10.0, 0.0]]
+COUNTEREXAMPLE_Q = [[0.0, 0.0], [5.0, 10.0], [10.0, 0.0]]
 
 
-class TestFrechetVsCythonReference(BaseDistanceTest):
-    """Test that Rust Frechet implementation matches Cython reference"""
+class TestFrechetExactFixtures(BaseDistanceTest):
+    """Exact-value fixtures for the rewritten continuous Frechet kernel"""
 
     @property
     def algorithm_name(self) -> str:
         return "frechet"
 
-    def test_frechet_accuracy(self, all_metainfo, data_dir):
-        """Test Frechet accuracy against Cython reference implementation (1225 trajectory pairs)"""
-        frechet_metainfo = all_metainfo.get("frechet", [])
-        euclidean_metainfo = [m for m in frechet_metainfo if m.type_d == "euclidean"]
+    def test_frechet_counterexample_exact(self):
+        """The classic counterexample: 10.0 within the bisection bracket"""
+        dist = traj_dist_rs.frechet(COUNTEREXAMPLE_P, COUNTEREXAMPLE_Q)
+        assert abs(dist - 10.0) <= 1e-9, f"Expected ~10.0, got {dist}"
 
-        if not euclidean_metainfo:
-            pytest.skip("Frechet Euclidean distance test data not found")
+    def test_frechet_parallel_polylines(self):
+        """Vertex-aligned parallel polylines at unit separation: exactly 1.0"""
+        traj1 = [[0.0, 0.0], [1.0, 0.0], [2.0, 0.0], [3.0, 0.0]]
+        traj2 = [[0.0, 1.0], [1.0, 1.0], [2.0, 1.0], [3.0, 1.0]]
+        dist = traj_dist_rs.frechet(traj1, traj2)
+        assert abs(dist - 1.0) <= 1e-9, f"Expected ~1.0, got {dist}"
 
-        test_data = load_test_data_by_metainfo(euclidean_metainfo[0], data_dir)
-        self._test_accuracy(test_data, "euclidean", tolerance=1.5e-8)
+    def test_frechet_degenerate_repeated_points(self):
+        """B collapses to a point: distance is the max endpoint link sqrt(5)"""
+        traj1 = [[0.0, 0.0], [0.0, 0.0], [4.0, 0.0]]
+        traj2 = [[2.0, 1.0], [2.0, 1.0]]
+        dist = traj_dist_rs.frechet(traj1, traj2)
+        assert abs(dist - math.sqrt(5.0)) < 1e-12, f"Expected sqrt(5), got {dist}"
 
     def test_frechet_identical(self):
         """Test Frechet with identical trajectories"""
         traj = [[0.0, 0.0], [1.0, 1.0], [2.0, 0.0]]
         dist = traj_dist_rs.frechet(traj, traj)
-        assert (
-            dist < 1.5e-8
-        ), f"Identical trajectories should have distance ~0, got {dist}"
-
-    def test_frechet_simple(self):
-        """Test Frechet with simple known case"""
-        traj1 = [[0.0, 0.0], [1.0, 0.0], [2.0, 0.0], [3.0, 0.0]]
-        traj2 = [[0.0, 1.0], [3.0, 1.0]]
-        dist = traj_dist_rs.frechet(traj1, traj2)
-        # Parallel lines at distance 1.0
-        assert abs(dist - 1.0) < 1.5e-8, f"Expected ~1.0, got {dist}"
+        assert dist == 0.0, f"Identical trajectories must have distance 0, got {dist}"
 
     def test_frechet_empty(self):
         """Test Frechet with empty trajectories"""
@@ -56,6 +68,63 @@ class TestFrechetVsCythonReference(BaseDistanceTest):
         traj = [[0.0, 0.0], [1.0, 1.0]]
         dist = traj_dist_rs.frechet(single, traj)
         assert dist == float("inf") or dist > 1e300
+
+
+class TestFrechetDecisionPredicate(BaseDistanceTest):
+    """The exported certificate predicate must agree with frechet()"""
+
+    @property
+    def algorithm_name(self) -> str:
+        return "frechet"
+
+    @pytest.mark.parametrize(
+        "traj1,traj2",
+        [
+            (COUNTEREXAMPLE_P, COUNTEREXAMPLE_Q),
+            (
+                [[0.0, 0.0], [1.0, 0.0], [2.0, 0.0], [3.0, 0.0]],
+                [[0.0, 1.0], [3.0, 1.0]],
+            ),
+            (
+                [[0.0, 0.0], [1.0, 2.0], [3.0, 1.0]],
+                [[0.5, 0.5], [2.0, 1.5], [3.5, 2.5]],
+            ),
+            ([[0.0, 0.0], [10.0, 0.0]], [[0.0, 5.0], [5.0, 10.0], [10.0, 5.0]]),
+        ],
+    )
+    def test_predicate_certifies_returned_distance(self, traj1, traj2):
+        """frechet() accepts its own value and rejects clearly below it"""
+        d = traj_dist_rs.frechet(traj1, traj2)
+        assert traj_dist_rs.is_frechet_distance_at_most(traj1, traj2, d)
+        assert not traj_dist_rs.is_frechet_distance_at_most(traj1, traj2, d * 0.999)
+
+    def test_predicate_boundary_exact(self):
+        """Exact boundary behaviour on the counterexample: 10.0 is the threshold"""
+        assert not traj_dist_rs.is_frechet_distance_at_most(
+            COUNTEREXAMPLE_P, COUNTEREXAMPLE_Q, 9.999999
+        )
+        assert traj_dist_rs.is_frechet_distance_at_most(
+            COUNTEREXAMPLE_P, COUNTEREXAMPLE_Q, 10.0
+        )
+
+    def test_predicate_monotone_ladder(self):
+        """A fixed pair must flip exactly once along an eps ladder"""
+        traj1 = [[1.0, 2.0], [8.0, 1.0], [3.0, 9.0], [7.0, 7.0], [9.0, 3.0], [2.0, 6.0]]
+        traj2 = [[0.0, 0.0], [5.0, 8.0], [9.0, 1.0], [4.0, 4.0], [8.0, 9.0]]
+        states = [
+            traj_dist_rs.is_frechet_distance_at_most(traj1, traj2, k * 0.5)
+            for k in range(41)
+        ]
+        flips = sum(1 for a, b in zip(states, states[1:]) if a != b)
+        assert flips <= 1, f"predicate flipped {flips} times over the ladder"
+        assert states[-1], "predicate must accept at large eps"
+
+    def test_predicate_rejects_short_trajectories(self):
+        """Degenerate inputs raise ValueError (no defined free-space diagram)"""
+        with pytest.raises(ValueError):
+            traj_dist_rs.is_frechet_distance_at_most(
+                [[0.0, 0.0]], [[0.0, 0.0], [1.0, 1.0]], 1.0
+            )
 
 
 class TestFrechetProperties(BaseDistanceTest):
@@ -74,21 +143,60 @@ class TestFrechetProperties(BaseDistanceTest):
         dist21 = traj_dist_rs.frechet(traj2, traj1)
 
         assert (
-            abs(dist12 - dist21) < 1.5e-8
-        ), f"Frechet should be symmetric: {dist12} vs {dist21}"
+            dist12 == dist21
+        ), f"Frechet should be exactly symmetric: {dist12} vs {dist21}"
 
     def test_frechet_leq_discret_frechet(self):
-        """Test that continuous Frechet <= discrete Frechet"""
-        traj1 = [[0.0, 0.0], [1.0, 2.0], [3.0, 1.0]]
-        traj2 = [[0.5, 0.5], [2.0, 1.5], [3.5, 2.5]]
-
-        cont_dist = traj_dist_rs.frechet(traj1, traj2)
-        disc_result = traj_dist_rs.discret_frechet(traj1, traj2, "euclidean")
-        disc_dist = disc_result.distance
-
-        assert (
-            cont_dist <= disc_dist + 1.5e-8
-        ), f"Continuous Frechet ({cont_dist}) should be <= Discrete Frechet ({disc_dist})"
+        """Continuous Frechet <= discrete Frechet on many fixtures"""
+        fixtures = [
+            (COUNTEREXAMPLE_P, COUNTEREXAMPLE_Q),
+            (
+                [[0.0, 0.0], [1.0, 0.0], [2.0, 0.0], [3.0, 0.0]],
+                [[0.0, 1.0], [3.0, 1.0]],
+            ),
+            (
+                [[0.0, 0.0], [1.0, 2.0], [3.0, 1.0]],
+                [[0.5, 0.5], [2.0, 1.5], [3.5, 2.5]],
+            ),
+            ([[0.0, 0.0], [0.0, 0.0], [4.0, 0.0]], [[2.0, 1.0], [2.0, 1.0]]),
+            (
+                [[0.0, 0.0], [4.0, 4.0], [8.0, 0.0], [12.0, 4.0]],
+                [[0.0, 2.0], [6.0, -2.0], [12.0, 2.0]],
+            ),
+            (
+                [
+                    [1.0, 2.0],
+                    [8.0, 1.0],
+                    [3.0, 9.0],
+                    [7.0, 7.0],
+                    [9.0, 3.0],
+                    [2.0, 6.0],
+                ],
+                [[0.0, 0.0], [5.0, 8.0], [9.0, 1.0], [4.0, 4.0], [8.0, 9.0]],
+            ),
+        ]
+        rng = __import__("random").Random(42)
+        for _ in range(10):
+            n = 2 + rng.randrange(5)
+            m = 2 + rng.randrange(5)
+            fixtures.append(
+                (
+                    [
+                        [round(rng.uniform(0, 10), 1) for _ in range(2)]
+                        for _ in range(n)
+                    ],
+                    [
+                        [round(rng.uniform(0, 10), 1) for _ in range(2)]
+                        for _ in range(m)
+                    ],
+                )
+            )
+        for traj1, traj2 in fixtures:
+            cont_dist = traj_dist_rs.frechet(traj1, traj2)
+            disc_dist = traj_dist_rs.discret_frechet(traj1, traj2, "euclidean").distance
+            assert (
+                cont_dist <= disc_dist + 1e-9
+            ), f"Continuous Frechet ({cont_dist}) > Discrete Frechet ({disc_dist})"
 
     def test_frechet_triangle_inequality_approx(self):
         """Test approximate triangle inequality: d(A,C) <= d(A,B) + d(B,C)"""
@@ -162,7 +270,7 @@ class TestFrechetBatchComputation(BaseDistanceTest):
         assert metric is not None
 
     def test_frechet_pdist(self):
-        """Test Frechet with pdist"""
+        """Test Frechet with pdist: matches bare frechet bitwise"""
         import numpy as np
 
         trajectories = [
@@ -173,19 +281,24 @@ class TestFrechetBatchComputation(BaseDistanceTest):
         metric = traj_dist_rs.Metric.frechet()
         distances = traj_dist_rs.pdist(trajectories, metric=metric)
         assert len(distances) == 3  # 3 * 2 / 2
-        for dist in distances:
-            assert dist >= 0
-            assert math.isfinite(dist)
+        expected = [
+            traj_dist_rs.frechet(trajectories[i], trajectories[j])
+            for i in range(3)
+            for j in range(i + 1, 3)
+        ]
+        assert list(distances) == expected
 
     def test_frechet_cdist(self):
-        """Test Frechet with cdist"""
+        """Test Frechet with cdist: matches bare frechet bitwise"""
         import numpy as np
 
-        traj_a = [np.array([[0.0, 0.0], [1.0, 1.0]])]
+        traj_a = [
+            np.array([[0.0, 0.0], [1.0, 1.0]]),
+            np.array([[2.0, 2.0], [3.0, 4.0]]),
+        ]
         traj_b = [np.array([[0.0, 1.0], [1.0, 0.0]])]
         metric = traj_dist_rs.Metric.frechet()
         matrix = traj_dist_rs.cdist(traj_a, traj_b, metric=metric)
-        assert len(matrix) == 1
-        dist_value = matrix.flat[0]
-        assert dist_value >= 0
-        assert math.isfinite(dist_value)
+        assert matrix.shape == (2, 1)
+        for i, a in enumerate(traj_a):
+            assert matrix[i, 0] == traj_dist_rs.frechet(a, traj_b[0])

@@ -63,6 +63,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     bit-for-bit (zero-initialized boundary, strict `<`), mirroring the existing
     `erp_standard` / `erp_compat_traj_dist` design
 
+#### Continuous Fréchet Exact Rewrite (no compat entry, on purpose)
+- `frechet()` / `Metric.frechet()` / batch `pdist`/`cdist` with the Frechet metric now
+  compute the continuous Fréchet distance exactly, via a two-layer design:
+  - `is_frechet_distance_at_most(t1, t2, eps)` is an **exact decision procedure**:
+    the directional Eiter-Mannila free-space propagation (cells entered through
+    their left/bottom sides, exiting as the shadow of the entry interval inside
+    the convex cell free region) — sound and complete, no approximating rules
+  - `frechet()` bisects that predicate over double-precision `eps` until the
+    bracket is at relative machine precision and returns the accepting end: a
+    certified upper bound within ~1e-12 relative of the true value, equal to
+    the exact optimum whenever it is representable at the scale
+- Three defects in the previous kernel (inherited from traj-dist) are fixed:
+  (1) incomplete free-space reachability rules, (2) decision procedure and
+  output not mutually consistent, (3) no guarantee `d_cont <= d_discrete`
+  - Counterexample: `[[0,0],[10,0]]` vs `[[0,0],[5,10],[10,0]]` returned
+    `8.94427190999916` — below the provable lower bound `10.0`; it now returns
+    `10.0` within the bisection bracket
+- Why not critical-value enumeration: calibration disproved the assumed
+  candidate family. The exact optimum can be a **two-link equilibrium**
+  (e.g. `min over q on an edge of max(|v1-q|, |v2-q|)` for two vertices of the
+  other curve) that vertex/edge element distances never produce; fixtures
+  `fr_rand_12` (true value `10.732262478579123893`) and `fr_rand_13`
+  (`12.236395180270713134`) exhibit exactly this. Enumerating all such events
+  does not scale, so the kernel bisects the exact predicate instead. (The
+  frog/refinement family — `frechetlib` — only realizes these events in the
+  limit and overshoots both fixtures by ~4e-5/8e-5; see Conradi, van der Hoog,
+  Rotenberg, arXiv:2512.07728)
+- **Values will change systematically, usually upward.** Unlike EDR/ERP, no
+  `frechet_compat_traj_dist()` is provided: the old numbers were errors, not an
+  alternative convention worth pinning
+- New public API: `is_frechet_distance_at_most(t1, t2, eps)` exposes the exact
+  decision predicate as an independent certificate (accepts `frechet()`'s
+  output, rejects values below the final bisection bracket)
+- Evidence: S-level property suite (`tests/frechet_properties.rs`: self-certification,
+  continuous <= discrete, exact symmetry, near-parallel adversarial sweep, degenerate
+  repeated-vertex sweep, mesh-sampler agreement) plus calibration report
+  `dev/calibration/reports/frechet-acceptance-*.md` (23/23 decision self-attestation,
+  23/23 vertex-including dense-mesh sandwich, 6/6 closed-form algebraic anchors
+  including both two-link equilibria; frechetlib kept as a soft upper-band oracle
+  only — it is not exact; CGAL main-source downgraded to optional add-on because
+  no pip wheel >= 6.2 exists and apt needs root)
+
 ### Fixed
 
 #### ERP Standard (rolling mode) Boundary Initialization
