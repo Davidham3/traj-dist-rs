@@ -5,9 +5,11 @@ Tests the accuracy comparison between Rust implementation and original traj-dist
 """
 
 import pytest
-from test_framework import (DistanceTestWithHyperparameters,
-                            get_hyperparameter_value_from_metainfo,
-                            load_test_data_by_metainfo)
+from test_framework import (
+    DistanceTestWithHyperparameters,
+    get_hyperparameter_value_from_metainfo,
+    load_test_data_by_metainfo,
+)
 
 
 class TestLCSSEuclidean(DistanceTestWithHyperparameters):

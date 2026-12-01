@@ -58,9 +58,7 @@ metrics = [
 for name, metric in metrics:
     try:
         distances = traj_dist_rs.pdist(trajectories, metric)
-        print(
-            f"  {name:20s}: {len(distances)} distances, " f"mean={distances.mean():.6f}"
-        )
+        print(f"  {name:20s}: {len(distances)} distances, mean={distances.mean():.6f}")
     except Exception as e:
         print(f"  {name:20s}: Error - {e}")
 

@@ -70,14 +70,31 @@ Examples:
 from importlib.metadata import version
 
 # Import all functions from the compiled Rust module
-from ._lib import (DpResult, Metric, cdist, discret_frechet,
-                   discret_frechet_with_matrix, dtw, dtw_with_matrix, edr,
-                   edr_compat_traj_dist, edr_compat_traj_dist_with_matrix,
-                   edr_with_matrix, edwp, erp_compat_traj_dist,
-                   erp_compat_traj_dist_with_matrix, erp_standard,
-                   erp_standard_with_matrix, frechet, hausdorff,
-                   is_frechet_distance_at_most, lcss, lcss_with_matrix, pdist,
-                   sspd)
+from ._lib import (
+    DpResult,
+    Metric,
+    cdist,
+    discret_frechet,
+    discret_frechet_with_matrix,
+    dtw,
+    dtw_with_matrix,
+    edr,
+    edr_compat_traj_dist,
+    edr_compat_traj_dist_with_matrix,
+    edr_with_matrix,
+    edwp,
+    erp_compat_traj_dist,
+    erp_compat_traj_dist_with_matrix,
+    erp_standard,
+    erp_standard_with_matrix,
+    frechet,
+    hausdorff,
+    is_frechet_distance_at_most,
+    lcss,
+    lcss_with_matrix,
+    pdist,
+    sspd,
+)
 
 __version__ = version("traj-dist-rs")
 __author__ = "traj-dist-rs contributors"

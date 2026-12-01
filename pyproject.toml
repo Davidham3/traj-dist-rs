@@ -63,11 +63,8 @@ default = true
 
 [dependency-groups]
 dev = [
-    "autoflake>=2.3.1",
-    "black>=24.8.0",
     "ipykernel>=7.1.0",
     "ipython>=8.38.0",
-    "isort>=5.13.2",
     "joblib>=1.5.3",
     "jupyter>=1.1.1",
     "linkify-it-py>=2.0.3",
@@ -90,6 +87,27 @@ build-backend = "maturin"
 python-source = "python"
 module-name = "traj_dist_rs._lib"
 features = ["python-binding", "parallel", "progress", "pyo3/extension-module"]
+
+[tool.ruff]
+target-version = "py310"
+
+[tool.ruff.lint]
+# ruff replaces the three Python cleaners this repo used to chain: `ruff format`
+# covers black, the "I" rules cover isort, and F401 covers autoflake's unused
+# import removal. One tool also removes the style fight that made the old chain
+# useless - black and isort disagreed out of the box, so `black --check` failed
+# on every checkout while `isort --check` passed.
+# autoflake's removal of unused *local variables* is deliberately not
+# reproduced: ruff reports those as F841 but marks the fix unsafe, so pre_build
+# stops on one with a diagnostic instead of silently rewriting code.
+extend-select = ["I"]
+
+[tool.ruff.lint.per-file-ignores]
+# The stub is generated: its import block belongs to stub_gen, and names that
+# look unused in a .pyi are its public surface. Only lint is relaxed here -
+# `ruff format` still formats the file, which is what keeps builds from
+# leaving it dirty.
+"python/traj_dist_rs/_lib.pyi" = ["I001", "F401"]
 
 [tool.cibuildwheel]
 build-frontend = "build[uv]"

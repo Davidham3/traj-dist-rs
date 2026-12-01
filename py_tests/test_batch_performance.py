@@ -33,9 +33,9 @@ def benchmark_pdist():
     print(f"Parallel time (default): {time_par:.4f} seconds")
 
     # Verify results are the same
-    assert np.allclose(
-        distances_seq, distances_par
-    ), "Results differ between sequential and parallel"
+    assert np.allclose(distances_seq, distances_par), (
+        "Results differ between sequential and parallel"
+    )
 
     # Calculate speedup
     speedup_default = time_seq / time_par
@@ -44,9 +44,9 @@ def benchmark_pdist():
 
     # Verify parallel is faster than sequential for large datasets
     if len(trajectories) >= 50:
-        assert (
-            speedup_default > 1.0
-        ), "Parallel should be faster than sequential for large datasets"
+        assert speedup_default > 1.0, (
+            "Parallel should be faster than sequential for large datasets"
+        )
         print(
             f"\n✓ Parallel processing is {speedup_default:.2f}x faster than sequential"
         )
@@ -85,9 +85,9 @@ def benchmark_cdist():
     print(f"Parallel time (default): {time_par:.4f} seconds")
 
     # Verify results are the same
-    assert np.allclose(
-        distances_seq, distances_par
-    ), "Results differ between sequential and parallel"
+    assert np.allclose(distances_seq, distances_par), (
+        "Results differ between sequential and parallel"
+    )
 
     # Calculate speedup
     speedup_default = time_seq / time_par

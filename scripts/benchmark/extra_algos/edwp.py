@@ -13,7 +13,6 @@ This file is copied from TrajCl repo: https://github.com/changyanchuan/TrajCL/bl
 # [2]. https://github.com/Rena7ssance/search-trajectory-kBCT/blob/master/distance/edwp.py
 # [3]. https://github.com/skairunner/TrajectoryInspector/blob/master/EDwP/edwp.py
 
-
 import math
 import sys
 from itertools import tee

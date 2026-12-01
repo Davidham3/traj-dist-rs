@@ -81,7 +81,7 @@ batch_metrics = [
 
 for name, metric in batch_metrics:
     distances = traj_dist_rs.pdist(trajectories, metric)
-    print(f"  {name:15s}: {len(distances)} distances, " f"mean={distances.mean():.6f}")
+    print(f"  {name:15s}: {len(distances)} distances, mean={distances.mean():.6f}")
 
 # Example 5: Using Metrics with cdist
 print("\n5. Using Metrics with cdist")

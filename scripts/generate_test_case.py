@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
+
 # Import Cython implementation
 import traj_dist.distance as tdist
 

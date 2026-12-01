@@ -12,9 +12,11 @@ Additionally, erp_standard function is provided, which is the correct ERP implem
 
 import pytest
 import traj_dist_rs._lib as traj_dist_rs
-from test_framework import (DistanceTestWithHyperparameters,
-                            get_hyperparameter_value_from_metainfo,
-                            load_test_data_by_metainfo)
+from test_framework import (
+    DistanceTestWithHyperparameters,
+    get_hyperparameter_value_from_metainfo,
+    load_test_data_by_metainfo,
+)
 
 
 class TestERPCompatTrajDistEuclidean(DistanceTestWithHyperparameters):

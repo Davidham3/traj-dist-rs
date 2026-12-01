@@ -150,9 +150,9 @@ class TestFrechetProperties(BaseDistanceTest):
         dist12 = traj_dist_rs.frechet(traj1, traj2)
         dist21 = traj_dist_rs.frechet(traj2, traj1)
 
-        assert (
-            dist12 == dist21
-        ), f"Frechet should be exactly symmetric: {dist12} vs {dist21}"
+        assert dist12 == dist21, (
+            f"Frechet should be exactly symmetric: {dist12} vs {dist21}"
+        )
 
     def test_frechet_leq_discret_frechet(self):
         """Continuous Frechet <= discrete Frechet on many fixtures"""
@@ -202,9 +202,9 @@ class TestFrechetProperties(BaseDistanceTest):
         for traj1, traj2 in fixtures:
             cont_dist = traj_dist_rs.frechet(traj1, traj2)
             disc_dist = traj_dist_rs.discret_frechet(traj1, traj2, "euclidean").distance
-            assert (
-                cont_dist <= disc_dist + 1e-9
-            ), f"Continuous Frechet ({cont_dist}) > Discrete Frechet ({disc_dist})"
+            assert cont_dist <= disc_dist + 1e-9, (
+                f"Continuous Frechet ({cont_dist}) > Discrete Frechet ({disc_dist})"
+            )
 
     def test_frechet_triangle_inequality_approx(self):
         """Test approximate triangle inequality: d(A,C) <= d(A,B) + d(B,C)"""
@@ -216,9 +216,9 @@ class TestFrechetProperties(BaseDistanceTest):
         dist_bc = traj_dist_rs.frechet(traj_b, traj_c)
         dist_ac = traj_dist_rs.frechet(traj_a, traj_c)
 
-        assert (
-            dist_ac <= dist_ab + dist_bc + 1e-10
-        ), f"Triangle inequality violated: d(A,C)={dist_ac} > d(A,B)+d(B,C)={dist_ab + dist_bc}"
+        assert dist_ac <= dist_ab + dist_bc + 1e-10, (
+            f"Triangle inequality violated: d(A,C)={dist_ac} > d(A,B)+d(B,C)={dist_ab + dist_bc}"
+        )
 
 
 class TestFrechetBoundaryCases(BaseDistanceTest):

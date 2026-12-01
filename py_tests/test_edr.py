@@ -20,9 +20,11 @@ the ``edr`` key of ``all_metainfo`` and are separated by ``implemented_by``
 
 import pytest
 import traj_dist_rs._lib as traj_dist_rs
-from test_framework import (DistanceTestWithHyperparameters,
-                            get_hyperparameter_value_from_metainfo,
-                            load_test_data_by_metainfo)
+from test_framework import (
+    DistanceTestWithHyperparameters,
+    get_hyperparameter_value_from_metainfo,
+    load_test_data_by_metainfo,
+)
 
 
 def _filter_metainfo(all_metainfo, distance_type, implemented_by):
@@ -232,9 +234,9 @@ class TestEDRDualConvention:
         ).distance
 
         assert abs(paper) < 1e-12, f"paper EDR at boundary = {paper}, expected 0.0"
-        assert (
-            abs(compat - 0.5) < 1e-12
-        ), f"compat EDR at boundary = {compat}, expected 0.5"
+        assert abs(compat - 0.5) < 1e-12, (
+            f"compat EDR at boundary = {compat}, expected 0.5"
+        )
 
     def test_matrix_paths_match_pairwise_functions(self):
         """edr_with_matrix / edr_compat_traj_dist_with_matrix must agree with

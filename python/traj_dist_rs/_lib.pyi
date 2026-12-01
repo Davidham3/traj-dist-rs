@@ -14,13 +14,11 @@ class DpResult:
     This class wraps the Rust DpResult and provides Python-friendly access
     to the distance and optional matrix.
     """
-
     @property
     def distance(self) -> builtins.float:
         r"""
         Get the distance value
         """
-
     @property
     def matrix(self) -> typing.Optional[numpy.typing.NDArray[numpy.float64]]:
         r"""
@@ -28,17 +26,14 @@ class DpResult:
 
         Returns a numpy array if use_full_matrix was True, otherwise None
         """
-
     def __repr__(self) -> builtins.str:
         r"""
         String representation
         """
-
     def __str__(self) -> builtins.str:
         r"""
         String representation
         """
-
     def __reduce__(self) -> tuple[typing.Any, typing.Any, typing.Any]:
         r"""
         Pickle serialization support using __reduce__
@@ -58,45 +53,38 @@ class Metric:
     Do not instantiate this class directly. Use the provided static factory
     methods instead (e.g., `Metric.sspd()`, `Metric.lcss(...)`).
     """
-
     def __new__(cls) -> Metric: ...
     @staticmethod
     def sspd(type_d: builtins.str = "euclidean") -> Metric:
         r"""
         Symmetric Segment-Path Distance.
         """
-
     @staticmethod
     def dtw(type_d: builtins.str = "euclidean") -> Metric:
         r"""
         Dynamic Time Warping.
         """
-
     @staticmethod
     def hausdorff(type_d: builtins.str = "euclidean") -> Metric:
         r"""
         Hausdorff Distance.
         """
-
     @staticmethod
     def discret_frechet(type_d: builtins.str = "euclidean") -> Metric:
         r"""
         Discrete Frechet Distance.
         """
-
     @staticmethod
     def lcss(eps: builtins.float, type_d: builtins.str = "euclidean") -> Metric:
         r"""
         Longest Common Subsequence.
         """
-
     @staticmethod
     def edr(eps: builtins.float, type_d: builtins.str = "euclidean") -> Metric:
         r"""
         Edit Distance on Real sequence (paper-faithful: index base case,
         `<= eps` matching; may return larger values than traj-dist).
         """
-
     @staticmethod
     def edr_compat_traj_dist(
         eps: builtins.float, type_d: builtins.str = "euclidean"
@@ -105,7 +93,6 @@ class Metric:
         EDR compatible with the original traj-dist library (zero-initialized
         boundary, strict `<` matching; can be smaller than the paper EDR).
         """
-
     @staticmethod
     def erp(
         g: typing.Sequence[builtins.float], type_d: builtins.str = "euclidean"
@@ -113,7 +100,6 @@ class Metric:
         r"""
         Edit distance with Real Penalty.
         """
-
     @staticmethod
     def erp_compat_traj_dist(
         g: typing.Sequence[builtins.float], type_d: builtins.str = "euclidean"
@@ -122,7 +108,6 @@ class Metric:
         ERP compatible with the original traj-dist library (the original
         gap-penalty normalization; can differ from the standard ERP).
         """
-
     @staticmethod
     def edwp() -> Metric:
         r"""
@@ -131,7 +116,6 @@ class Metric:
         EDwP is designed for trajectories with inconsistent sampling rates.
         Note: EDwP only supports Euclidean distance (not spherical distance).
         """
-
     @staticmethod
     def frechet() -> Metric:
         r"""

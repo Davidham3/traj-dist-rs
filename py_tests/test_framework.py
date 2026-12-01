@@ -130,7 +130,7 @@ def load_all_metainfo_from_data_dir(
                         metainfo_list.append(meta_obj)
                     except ValidationError as e:
                         print(
-                            f"Warning: Failed to parse line {i+1} in file {metainfo_file.name}: {e}"
+                            f"Warning: Failed to parse line {i + 1} in file {metainfo_file.name}: {e}"
                         )
         all_metainfo[algorithm] = metainfo_list
 
@@ -465,13 +465,13 @@ class BaseDistanceTest(ABC):
 
         # For LCSS and EDR, distance is in [0, 1] range, identical trajectories should be close to 0
         if self.algorithm_name in ["lcss", "edr"]:
-            assert (
-                distance < tolerance
-            ), f"{self.algorithm_name.upper()} distance for identical trajectories should be close to 0, actual: {distance}"
+            assert distance < tolerance, (
+                f"{self.algorithm_name.upper()} distance for identical trajectories should be close to 0, actual: {distance}"
+            )
         else:
-            assert (
-                distance < tolerance
-            ), f"{self.algorithm_name.upper()} distance for identical trajectories should be close to 0, actual: {distance}"
+            assert distance < tolerance, (
+                f"{self.algorithm_name.upper()} distance for identical trajectories should be close to 0, actual: {distance}"
+            )
 
     def _check_simple_case(
         self,
@@ -509,9 +509,9 @@ class BaseDistanceTest(ABC):
             distance = distance.distance
 
         # Distance should be greater than 0
-        assert (
-            distance > 0
-        ), f"{self.algorithm_name.upper()} distance for different trajectories should be greater than 0, actual: {distance}"
+        assert distance > 0, (
+            f"{self.algorithm_name.upper()} distance for different trajectories should be greater than 0, actual: {distance}"
+        )
 
     def _check_empty_trajectory(
         self,
@@ -550,9 +550,9 @@ class BaseDistanceTest(ABC):
 
         # For LCSS and EDR, empty trajectory should return 1.0
         if self.algorithm_name in ["lcss", "edr"]:
-            assert (
-                distance == 1.0
-            ), f"{self.algorithm_name.upper()} empty trajectory should return 1.0, actual: {distance}"
+            assert distance == 1.0, (
+                f"{self.algorithm_name.upper()} empty trajectory should return 1.0, actual: {distance}"
+            )
         else:
             # Other algorithms return the exact f64::MAX sentinel (rc.6: the
             # assertion used to accept inf or anything above 1e100, which hid
@@ -617,14 +617,14 @@ class BaseDistanceTest(ABC):
                 or isinstance(hyperparameter_value, (int, float))
                 and hyperparameter_value < 1.0
             ):
-                assert (
-                    distance == 1.0
-                ), f"{self.algorithm_name.upper()} single point mismatched trajectory distance should be 1.0, actual: {distance}"
+                assert distance == 1.0, (
+                    f"{self.algorithm_name.upper()} single point mismatched trajectory distance should be 1.0, actual: {distance}"
+                )
             else:
                 # Should match with large eps
-                assert (
-                    distance < 1e-8
-                ), f"{self.algorithm_name.upper()} single point matched trajectory distance with large eps should be close to 0, actual: {distance}"
+                assert distance < 1e-8, (
+                    f"{self.algorithm_name.upper()} single point matched trajectory distance with large eps should be close to 0, actual: {distance}"
+                )
         # DTW and Hausdorff single point trajectory distance should be distance between two points
         elif self.algorithm_name in ["dtw", "hausdorff"]:
             if distance_type == "spherical":
@@ -660,9 +660,9 @@ class BaseDistanceTest(ABC):
             # Handle DpResult return type
             if hasattr(distance, "distance"):
                 distance = distance.distance
-            assert (
-                distance > 0
-            ), f"{self.algorithm_name.upper()} {distance_type} distance should be greater than 0, actual: {distance}"
+            assert distance > 0, (
+                f"{self.algorithm_name.upper()} {distance_type} distance should be greater than 0, actual: {distance}"
+            )
 
     def _check_invalid_trajectory_format(self):
         """Check that invalid trajectory format should raise exception"""
@@ -783,9 +783,9 @@ class DistanceTestWithHyperparameters(BaseDistanceTest):
             distance = self._call_distance_function(
                 traj1, traj2, distance_type, negative_value
             )
-            assert (
-                distance == 1.0
-            ), f"{self.algorithm_name.upper()} negative eps should not match any points, distance should be 1.0, actual: {distance}"
+            assert distance == 1.0, (
+                f"{self.algorithm_name.upper()} negative eps should not match any points, distance should be 1.0, actual: {distance}"
+            )
 
 
 def load_test_data_by_metainfo(metainfo: Metainfo, data_dir):

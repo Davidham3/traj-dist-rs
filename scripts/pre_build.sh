@@ -18,35 +18,35 @@ echo "=========================================="
 # Step 1: Rust code formatting
 # ==========================================
 echo ""
-echo "[1/16] Rust code formatting (cargo fmt)..."
+echo "[1/13] Rust code formatting (cargo fmt)..."
 cargo fmt
 
 # ==========================================
 # Step 2: Rust code checking
 # ==========================================
 echo ""
-echo "[2/16] Rust code checking (cargo clippy)..."
+echo "[2/13] Rust code checking (cargo clippy)..."
 cargo clippy -- -D warnings
 
 # ==========================================
 # Step 3: Rust unit tests
 # ==========================================
 echo ""
-echo "[3/16] Rust unit tests (cargo test)..."
+echo "[3/13] Rust unit tests (cargo test)..."
 cargo test
 
 # ==========================================
 # Step 3.5: README Rust examples test
 # ==========================================
 echo ""
-echo "[3.5/16] README Rust examples test..."
+echo "[3.5/13] README Rust examples test..."
 cargo test --test readme_examples
 
 # ==========================================
 # Step 4: Generate Python stub files
 # ==========================================
 echo ""
-echo "[4/16] Generate Python stub files (stub_gen)..."
+echo "[4/13] Generate Python stub files (stub_gen)..."
 # If stub_gen build fails, continue (stub files may already exist)
 cargo run --features python-binding --bin stub_gen
 
@@ -54,63 +54,52 @@ cargo run --features python-binding --bin stub_gen
 # Step 5: Remove interfering _lib directory
 # ==========================================
 echo ""
-echo "[5/16] Remove interfering _lib directory..."
+echo "[5/13] Remove interfering _lib directory..."
 rm -rf python/traj_dist_rs/_lib
 
 # ==========================================
 # Step 6: Python binding build
 # ==========================================
 echo ""
-echo "[6/16] Python binding build (maturin develop --release)..."
+echo "[6/13] Python binding build (maturin develop --release)..."
 maturin develop --release
 
 # ==========================================
-# Step 7: Python code cleanup
+# Step 7: Python code checking and fixing
+# (lint + autofix: replaces isort via the "I" rules, and replaces
+# autoflake's unused-import removal via F401)
 # ==========================================
 echo ""
-echo "[7/16] Python code cleanup (autoflake)..."
-find python/ py_tests/ examples/python/ scripts/ -name "*.py" -exec autoflake --in-place --remove-all-unused-imports --remove-unused-variables {} \;
-
-# ==========================================
-# Step 8: Python code formatting
-# ==========================================
-echo ""
-echo "[8/16] Python code formatting (black)..."
-black python/ py_tests/ examples/python/ scripts/
-
-# ==========================================
-# Step 9: Python import sorting
-# ==========================================
-echo ""
-echo "[9/16] Python import sorting (isort)..."
-isort python/ py_tests/ examples/python/ scripts/
-
-# ==========================================
-# Step 10: Python code checking and fixing
-# ==========================================
-echo ""
-echo "[10/16] Python code checking and fixing (ruff check --fix)..."
+echo "[7/13] Python code checking and fixing (ruff check --fix)..."
 ruff check --fix python/ py_tests/ examples/python/ scripts/
 
 # ==========================================
-# Step 11: Python integration tests
+# Step 8: Python code formatting
+# (formatting: replaces black)
 # ==========================================
 echo ""
-echo "[11/16] Python integration tests (pytest)..."
+echo "[8/13] Python code formatting (ruff format)..."
+ruff format python/ py_tests/ examples/python/ scripts/
+
+# ==========================================
+# Step 9: Python integration tests
+# ==========================================
+echo ""
+echo "[9/13] Python integration tests (pytest)..."
 pytest py_tests/
 
 # ==========================================
-# Step 12: README Python examples test
+# Step 10: README Python examples test
 # ==========================================
 echo ""
-echo "[12/16] README Python examples test..."
+echo "[10/13] README Python examples test..."
 pytest py_tests/test_readme_examples.py -v
 
 # ==========================================
-# Step 13: Run all Python examples
+# Step 11: Run all Python examples
 # ==========================================
 echo ""
-echo "[13/16] Running all Python examples..."
+echo "[11/13] Running all Python examples..."
 cd examples/python
 
 echo "  Running basic_distance.py..."
@@ -128,10 +117,10 @@ python parallel_processing.py
 cd ../..
 
 # ==========================================
-# Step 14: Run all Rust examples
+# Step 12: Run all Rust examples
 # ==========================================
 echo ""
-echo "[14/16] Running Rust examples..."
+echo "[12/13] Running Rust examples..."
 
 echo "  Running basic_distance example..."
 cargo run --example basic_distance
@@ -143,14 +132,14 @@ echo "  Running precomputed_matrix example..."
 cargo run --example precomputed_matrix
 
 # ==========================================
-# Step 15: Compile-check all Rust examples
+# Step 13: Compile-check all Rust examples
 # ==========================================
 echo ""
-echo "[15/16] Compile-checking all Rust examples (cargo build --examples)..."
+echo "[13/13] Compile-checking all Rust examples (cargo build --examples)..."
 cargo build --examples --features parallel
 
 # ==========================================
-# Step 16: Complete
+# Step 14: Complete
 # ==========================================
 echo ""
 echo "=========================================="
