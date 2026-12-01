@@ -13,6 +13,36 @@ readme = "README.md"
 keywords = ["trajectory", "similarity", "dtw", "frechet", "distance"]
 categories = ["algorithms", "science::geo", "api-bindings"]
 
+# What `cargo publish` ships. The maturin sdist is built from the same file list,
+# so this trims the PyPI source distribution as well.
+#
+# Everything below is development-only. The release workflows and cibuildwheel's
+# test step run against a git checkout, where these paths still exist; dropping
+# them here only stops a user who runs `cargo add traj-dist-rs` from downloading
+# 3.5 MB of Python test fixtures they cannot use.
+#
+# Deliberately kept: src/, python/ (the Python package itself), tests/ including
+# tests/fixtures/frechet/*.npz (cargo test reads them), examples/, README.md
+# (tests/readme_examples.rs reads it), CHANGELOG.md, LICENSE, pyproject.toml, and
+# mk_docs/docs/ - README.md is shipped and links into those pages (the benchmark
+# figure, installation.md, performance.md, both user guides), so the tarball keeps
+# the targets of its own links. What goes instead is the static-site plumbing:
+# mkdocs.yml, gen_ref_pages.py and the theme override, none of which is needed to
+# read a markdown file.
+exclude = [
+    "/.devcontainer/",
+    "/.github/",
+    "/.git-blame-ignore-revs",
+    "/.python-version",
+    "/context7.json",
+    "/mk_docs/docs/overrides/",
+    "/mk_docs/gen_ref_pages.py",
+    "/mk_docs/mkdocs.yml",
+    "/py_tests/",
+    "/scripts/",
+    "/uv.lock",
+]
+
 [lib]
 name = "traj_dist_rs"
 path = "src/lib.rs"

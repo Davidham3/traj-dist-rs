@@ -340,4 +340,4 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 - **Issues**: Report bugs and request features via GitHub Issues
 - **Discussions**: Join discussions about usage and development
-- **Documentation**: Check the [docs](docs/) directory for detailed guides
+- **Documentation**: Check the [mk_docs/docs/](mk_docs/docs/) directory for detailed guides
