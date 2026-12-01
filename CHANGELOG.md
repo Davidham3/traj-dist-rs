@@ -26,6 +26,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - EDR divergence tests across the two conventions (prefix removal 0.25 vs 0.0,
   `<=` vs `<` at `dist == eps`) in Rust integration tests and Python tests
 
+#### Rust API Surface (final pre-1.0 pass)
+- Root-crate re-exports (`traj_dist_rs::{Metric, DistanceAlgorithm, DistanceType,
+  TrajDistError, DpResult, ...}`) and a `traj_dist_rs::prelude` module so the
+  common types no longer require deep module paths
+- `PARALLEL_ENABLED: bool` constant telling callers whether the crate was built
+  with the `parallel` feature; passing `parallel=true` without it now emits a
+  one-time stderr warning instead of silently running sequentially
+- `DistanceAlgorithm::ERPCompatTrajDist { g }` batch variant with the matching
+  Python factory `Metric.erp_compat_traj_dist(g, type_d=...)`, closing the last
+  gap between the batch API and the single-pair entry points
+
 ### Changed
 
 #### SSPD Spherical Semantics Fix
@@ -70,16 +81,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     the directional Eiter-Mannila free-space propagation (cells entered through
     their left/bottom sides, exiting as the shadow of the entry interval inside
     the convex cell free region) — sound and complete, no approximating rules
-  - `frechet()` bisects that predicate over double-precision `eps` until the
-    bracket is at relative machine precision and returns the accepting end: a
-    certified upper bound within ~1e-12 relative of the true value, equal to
-    the exact optimum whenever it is representable at the scale
+  - `frechet()` bisects that predicate over double-precision `eps` until
+    adjacent doubles meet and returns the accepting end: the smallest double
+    the predicate accepts, within a few ulp (~1e-15 relative, either
+    direction) of the true value
 - Three defects in the previous kernel (inherited from traj-dist) are fixed:
   (1) incomplete free-space reachability rules, (2) decision procedure and
   output not mutually consistent, (3) no guarantee `d_cont <= d_discrete`
   - Counterexample: `[[0,0],[10,0]]` vs `[[0,0],[5,10],[10,0]]` returned
     `8.94427190999916` — below the provable lower bound `10.0`; it now returns
-    `10.0` within the bisection bracket
+    `10.0` within a few ulp
 - Why not critical-value enumeration: calibration disproved the assumed
   candidate family. The exact optimum can be a **two-link equilibrium**
   (e.g. `min over q on an edge of max(|v1-q|, |v2-q|)` for two vertices of the
@@ -96,14 +107,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New public API: `is_frechet_distance_at_most(t1, t2, eps)` exposes the exact
   decision predicate as an independent certificate (accepts `frechet()`'s
   output, rejects values below the final bisection bracket)
+- Numerical hardening (code review round, same release): the free-interval
+  quadratic is solved in scale-normalized coordinates (offset, edge and `eps`
+  divided by one power of two; roots are scaling-invariant), so its
+  discriminant — whose true magnitude is ~L²·eps² — cannot overflow. Before
+  this, the predicate wrongly **rejected** `eps = inf` and `eps >= ~1e154`
+  (discriminant `+inf` was treated as an empty free set) and `frechet()`
+  returned INFINITY for finite curves at coordinate magnitudes >= ~1e78.
+  Endpoint bounds now use `hypot`, the bisection converges to adjacent
+  doubles (the old `1e-12 * max(1, hi)` absolute floor left sub-unit curves
+  with zero bisection iterations and 2x relative error), and the tangent
+  clamp envelope tightened from 16x to 4x machine epsilon (the looser band
+  fabricated contacts ~15 ulp below critical values). Pinned by unit tests:
+  predicate at `eps ∈ {inf, 1e154, NaN, negative}`, `frechet` at coordinate
+  scales `{1e77, 1e78, 1e100, 1e200}` and O(1e-13) curves
 - Evidence: S-level property suite (`tests/frechet_properties.rs`: self-certification,
   continuous <= discrete, exact symmetry, near-parallel adversarial sweep, degenerate
-  repeated-vertex sweep, mesh-sampler agreement) plus calibration report
-  `dev/calibration/reports/frechet-acceptance-*.md` (23/23 decision self-attestation,
-  23/23 vertex-including dense-mesh sandwich, 6/6 closed-form algebraic anchors
-  including both two-link equilibria; frechetlib kept as a soft upper-band oracle
-  only — it is not exact; CGAL main-source downgraded to optional add-on because
-  no pip wheel >= 6.2 exists and apt needs root)
+  repeated-vertex sweep, mesh-sampler agreement) over 23 curve-pair fixtures vendored
+  at `tests/fixtures/frechet/` (clean-checkout runnable), `tests/frechet_decision.rs`,
+  and closed-form algebraic anchors pinned in unit tests — including both two-link
+  equilibria, where the frog-refinement oracle `frechetlib` overshoots by ~4e-5/8e-5
+  and is therefore kept only as a soft upper band (it is not exact)
+
+#### Degenerate Input And Non-Finite Policy Unification
+- All algorithms now share one degenerate-input policy (code review round):
+  - **NaN coordinate -> `NaN`; infinite coordinate -> `INFINITY`** (NaN wins
+    when both appear), for every algorithm including the DP family. The DP
+    kernels previously returned algorithm-specific artifacts: `discret_frechet`
+    returned `0` for NaN input, `hausdorff`/`edwp` returned `f64::MAX`,
+    `lcss`/`edr` returned a meaningless `0.5` (all comparisons false).
+    Implemented as a pre-scanned verdict on `TrajectoryCalculator`
+    (`DistanceCalculator::nonfinite_short_circuit`); precomputed-matrix
+    calculators are unaffected (raw coordinates not visible there)
+  - **Empty trajectories -> exact `f64::MAX`** sentinel everywhere, except
+    LCSS / EDR / EDR-compat, which yield `1.0` whenever no point pair lies
+    within `eps` — the maximum of their normalised `[0, 1]` scale, matching the
+    Cython baseline (unchanged behaviour, now documented)
+  - **SSPD / EDwP with fewer than 2 points -> exact `f64::MAX`.** Before:
+    SSPD averaged a directional `f64::MAX` with a finite one-sided value and
+    leaked `f64::MAX/2` (8.988465674311579e307, not the sentinel); EDwP
+    compared against unvalidated projections and returned `f64::MAX` or 0.5
+    unpredictably
+  - **Other algorithms with a 1-point vs n-point pair now return the exact
+    degenerate distance** instead of a sentinel: DTW / discret Fréchet /
+    Hausdorff / LCSS / EDR / ERP behave as the DP recurrence already produced
+    (LCSS / EDR still yield `1.0` while the lone point matches nothing, and an
+    exact value once `eps` is generous enough to match it),
+    and `frechet` gained an explicit rule — the stationary endpoint must
+    leash the whole curve, so the distance is the farthest vertex distance
+    (`|p - curve(t)|` is convex along each edge). `is_frechet_distance_at_most`
+    accepts one-point curves with the same rule; only empty curves raise
+    `ValueError` in the Python binding
+- Batch `pdist`/`cdist` inherit the policy through the same kernels
 
 #### Benchmark Methodology (performance report regenerated)
 - Continuous Fréchet is removed from the speedup comparison: the upstream
@@ -116,6 +171,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   runtime, so their speedups are unchanged)
 - All other algorithm comparisons are unaffected by rc.6 changes (the SSPD
   spherical semantics fix halves values but not runtimes)
+
+#### Rust API Last-Call Breaking Changes
+- `Metric::new` now returns `Result<Metric, TrajDistError>` and validates the
+  algorithm/distance-type combination and hyperparameters at construction
+  (`eps` finite and non-negative, `g` finite; Euclidean-only algorithms rejected
+  for `Spherical`), instead of failing later or silently computing garbage
+- `Metric::distance` now returns `Result<f64, TrajDistError>` with the same
+  checks; batch hot paths use a private unchecked variant, so `pdist`/`cdist`
+  throughput is unchanged
+- `DistanceAlgorithm`, `TrajDistError`, `Metric`, and `DpResult` are
+  `#[non_exhaustive]` so future variants/fields are non-breaking additions
+- Blanket trait impls: `AsCoord for &T where T: AsCoord` and
+  `CoordSequence for [T] / [T; N] / Vec<T> / &T where T: AsCoord`, replacing
+  the handful of concrete impls that made generic code fail on `&[f64; 2]`
+- `TrajDistError::InvalidParams` `Display` now includes the offending payload
+- `Cargo.toml` declares `rust-version = "1.85"` (edition 2024 floor) and
+  `[package.metadata.docs.rs]` metadata
+
+#### Input Validation On All Python Entry Points
+- `lcss` / `edr` / `edr_compat_traj_dist` (pair and with-matrix variants) reject
+  negative, NaN, or infinite `eps` with `ValueError`; these values silently
+  degenerated the DP (NaN disabled every match) instead of erroring
+- `erp_standard` / `erp_compat_traj_dist` reject malformed gap points `g`
+  (not exactly two finite coordinates) with `ValueError`; negative coordinates
+  remain legal (plain coordinates, e.g. longitudes)
+- `Metric` factory methods surface the Rust-side validation as `ValueError`
 
 ### Fixed
 
@@ -149,6 +230,71 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Private spherical directed-Hausdorff helper documented with its actual
   direction (it mirrors the reversed direction of the upstream `_g_directed_hausdorff`;
   symmetric results are unaffected)
+
+#### Hostile-Input Hardening (no more interpreter aborts)
+- `DpResult` unpickling decodes with a 1 TiB allocation limit and rejects
+  trailing bytes: a hostile payload declaring an astronomically large matrix
+  now raises `RuntimeError` instead of aborting the process inside the Rust
+  allocator (SIGABRT, which is not catchable from Python)
+- Python bindings pre-flight DP matrix allocations against a 4 GiB cap
+  (`use_full_matrix=True` on huge pairs, and the point-pair matrices of
+  `hausdorff`/`edwp`): oversized requests raise `ValueError` instead of
+  OOM-aborting
+- `erp_*_with_matrix` reject gap-distance arrays whose length mismatches the
+  matrix shape with `ValueError`; previously the kernel indexed out of bounds
+  and raised `PanicException`, a `BaseException` that slips past
+  `except Exception`
+- The non-TTY progress monitor thread is stopped in `ProgressTracker::drop`,
+  so panics or early exits no longer leak a thread waking every 10 seconds
+
+#### Huge-Coordinate Overflow Faithfullness
+- Euclidean point/segment kernels keep the bit-exact `sqrt(dx*dx + dy*dy)`
+  path for ordinary inputs and fall back to `hypot`/scaled projections when
+  the squares overflow (|coordinate| above ~1.34e154): distances that are
+  representable in `f64` are now returned finite and honest instead of
+  leaking `NaN` or the `f64::MAX` sentinel through SSPD, Hausdorff, EDwP and
+  the DP algorithms (e.g. identical trajectories at scale 1e200 now return
+  0 for every algorithm)
+
+#### Test Suite Honesty
+- All "test data not found" and "module not installed" paths in `py_tests/`
+  now raise `RuntimeError` instead of `pytest.skip`, per the project's
+  fail-loud policy (a skip silently shrank the correctness net in CI)
+- Deleted the orphaned `cython_samples/frechet_euclidean.parquet` (referenced
+  by neither metainfo nor any test)
+- Regenerated the paper-EDR **spherical** reference samples with a metre-scale
+  eps grid (100 / 1000 / 5000 m, around the sample point-distance
+  distribution): the legacy unit-sphere eps values (0.01-0.05) never
+  discriminated at WGS84 radius, leaving the three spherical pins saturated
+  and byte-identical across eps
+- `test_edr_eps_parameter` / `test_lcss_eps_parameter` assert the new
+  `ValueError` policy for degenerate eps instead of the old
+  "negative eps returns 1.0" behavior
+
+#### Documentation Accuracy (second pass)
+- README / index performance claims now quote one measurement instead of three
+  conflicting ones: the 1.0.0-rc.6 run (~6.4x average vs Cython, ~8.5x for
+  Euclidean / ~4.0x for Spherical, ~232x vs Python). Stale figures removed: a
+  "3-10x faster" line, a 220x / 6.5x summary table attributed to a K=1000 run
+  (the benchmark metadata records 50 pairs, seed 42), and a batch table whose
+  0.21x / 9.73x / 71.24x pdist peaks the current report does not contain. The
+  rewritten batch tables cover Spherical as well as Euclidean, and every rate
+  was copied from `performance.md`
+- `traj_dist_rs.__init__` docstring: Discret Frechet is Euclidean-only, not
+  "Euclidean & Spherical"; benchmark guide agrees (the Cython baseline only
+  implements its Euclidean variant)
+- Both user-guide notebooks now use the `[longitude, latitude]` convention
+  consistently for spherical examples (the spherical-distance section
+  previously fed `[lat, lon]` pairs, the reverse of the kernel and of the
+  cache section in the same notebook); the Python guide showed 7 of the 11
+  `Metric` factories and now lists the traj-dist compatible variants and the
+  Euclidean-only algorithms too, with the touched cells executed against the
+  built extension
+- Added a "Degenerate and Non-Finite Inputs" policy section to the docs home,
+  covering the rc.6 sentinel/NaN/Inf table and the `*_with_matrix` trust
+  boundary
+- Fixed all rustdoc warnings (unescaped `C[i][j]` math in discret_frechet
+  docs parsed as intra-doc links; bare URL in EDwP docs)
 
 ---
 
