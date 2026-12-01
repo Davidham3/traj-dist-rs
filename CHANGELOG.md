@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [1.0.0-rc.6] - 2026-11-30
+## [1.0.0-rc.6] - 2026-12-01
 
 ### Added
 
@@ -197,6 +197,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (not exactly two finite coordinates) with `ValueError`; negative coordinates
   remain legal (plain coordinates, e.g. longitudes)
 - `Metric` factory methods surface the Rust-side validation as `ValueError`
+
+#### Python Development Toolchain: ruff Replaces black, isort and autoflake
+- The Python half of `scripts/pre_build.sh` chained four cleaners (autoflake,
+  black, isort, ruff check). black and isort disagree out of the box and neither
+  was configured, so isort's wrapped-import style was undone by black on every
+  run; isort ran last, so the tree was isort-clean but black-dirty - which is why
+  `isort --check` passed while `black --check py_tests/` failed even on a pristine
+  checkout. The script could not notice: it ran the formatters instead of checking
+  them
+- One tool covers all three now: `ruff check --fix` (lint, unused imports through
+  F401, import sorting through the "I" rules) followed by `ruff format`
+  (black-compatible layout). black, isort and autoflake leave the dev group and
+  `uv.lock` drops them with mypy-extensions, pytokens and pyflakes, which nothing
+  else needed. The script goes from 16 numbered steps to 13
+- autoflake's removal of unused *local variables* is deliberately not reproduced.
+  ruff diagnoses it as F841 but marks the fix unsafe, so `ruff check --fix` leaves
+  the code alone, reports it and exits 1: pre_build stops with a diagnostic rather
+  than silently rewriting source. Adding `extend-safe-fixes = ["F841"]` restores
+  the old automation if that trade looks wrong
+- Generated stubs stop fighting the formatter: `stub_gen` followed by `ruff format`
+  is byte-idempotent, so a build no longer leaves
+  `python/traj_dist_rs/_lib.pyi` modified the way black used to restyle it
+- `.git-blame-ignore-revs` records the one-time relayout commit (11 Python files,
+  each checked to have an identical AST before and after) so blame still names the
+  change that put a line there
+- Cargo-side checks are untouched: `cargo fmt` and `cargo clippy -D warnings`
+
+#### Published Package Contents Trimmed
+- A new `[package] exclude` in `Cargo.toml` keeps development-only files out of the
+  crate, and out of the Python source distribution too since maturin builds the
+  sdist from the same file list: `py_tests/` (the Python test suite plus its 3.5 MB
+  of Cython reference-answer parquet fixtures), `scripts/`, the static-site plumbing
+  (`mk_docs/mkdocs.yml`, `mk_docs/gen_ref_pages.py`, `mk_docs/docs/overrides/`),
+  `.github/`, `.devcontainer/`, `uv.lock`, `context7.json`, `.python-version` and
+  `.git-blame-ignore-revs`
+- The crate goes from 188 files / 5.1 MiB (2.9 MiB compressed) to 96 files /
+  918.6 KiB (191.4 KiB compressed); the sdist payload from 187 files / 5.08 MiB to
+  95 files / 0.91 MiB
+- Kept on purpose: `src/`, `python/`, `tests/` with the vendored
+  `tests/fixtures/frechet/*.npz` (cargo test reads them), `examples/`, `README.md`,
+  `CHANGELOG.md`, `LICENSE`, `pyproject.toml`, and `mk_docs/docs/` because the
+  shipped README links into those pages, so a tarball still resolves its own links
+- The release path does not read the package and is unchanged: CI and cibuildwheel
+  work from a git checkout, where the excluded paths exist, so
+  `pytest {project}/py_tests` in the cibuildwheel test step still finds the suite
 
 ### Fixed
 
@@ -1025,7 +1070,7 @@ print(f"Computed {len(distances)} distances")
 | EDR | 339.62x | 6.06x |
 | ERP | 187.20x | 12.03x |
 
-*For detailed performance analysis, see [docs/performance.md](docs/performance.md)*
+*For detailed performance analysis, see [mk_docs/docs/performance.md](mk_docs/docs/performance.md)*
 
 ### Installation
 
