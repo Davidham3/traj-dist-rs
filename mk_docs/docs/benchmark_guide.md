@@ -238,9 +238,12 @@ The benchmark script tests the following distance algorithms:
 7. **Discret Frechet Distance**
 8. **EDwP** (Edit Distance with Projections) — Euclidean distance only, no Cython implementation
 
-Algorithms 1–7 support two distance types:
+Algorithms 1–6 support two distance types:
 - **Euclidean**: Euclidean distance based on 2D coordinates
 - **Spherical**: Haversine distance based on 2D coordinates (spherical distance)
+
+Algorithm 7 (Discret Frechet) is Euclidean-only — like the Cython baseline,
+which implements only its Euclidean variant.
 
 EDR and ERP are benchmarked on the Rust side via `edr_compat_traj_dist` /
 `erp_compat_traj_dist`, so both sides compute the same convention as the Cython

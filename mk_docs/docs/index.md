@@ -43,6 +43,27 @@ A high-performance Rust implementation of trajectory distance algorithms with Py
 - **Euclidean** - 2D Euclidean distance (all algorithms)
 - **Spherical** - Haversine distance for geographic coordinates (all algorithms except Frechet, Discret Frechet, and EDwP)
 
+Geographic input follows the traj-dist convention: `[longitude, latitude]` pairs in degrees (`x` = longitude, `y` = latitude).
+
+### Degenerate and Non-Finite Inputs
+
+All algorithms share one uniform policy (since 1.0.0-rc.6; previously each algorithm had its own mix of sentinels):
+
+| Input | Result |
+|-------|--------|
+| Any coordinate is NaN | `NaN` (dominates everything else) |
+| Any coordinate is ±Inf (no NaN) | `Infinity` |
+| One trajectory empty | `f64::MAX` (the "no similarity" sentinel); LCSS / EDR / EDR-compat instead return `1.0` when no point pair lies within `eps` — the maximum of their normalised `[0, 1]` scale, matching the Cython baseline |
+| One-point trajectory vs non-empty | the exact DP value, no sentinel (DTW, Hausdorff, Discret Frechet, ERP and both compat variants; LCSS / EDR return `1.0` only when the point matches nothing, and an exact value once `eps` is large enough to match) |
+| SSPD / EDwP with a trajectory of < 2 points | `f64::MAX` (segment-based measure, no segments exist) |
+
+Additional notes:
+
+- `frechet(point, curve)` returns the distance from the point to the farthest vertex of the curve (the exact continuous Fréchet distance for a degenerate curve); the `is_frechet_distance_at_most` predicate accepts one-point curves and raises `ValueError` on empty ones.
+- The `*_with_matrix` entry points consume a caller-supplied distance matrix verbatim: coordinate-level screening does not apply there (trust boundary — the matrix values are the inputs).
+- Degenerate hyperparameters are rejected up front with `ValueError`: negative/NaN/infinite `eps` (LCSS, EDR), non-finite or malformed ERP gap points `g`, and gap arrays whose length mismatches the matrix shape.
+- Values around ±1e155+ coordinates (where naive `dx*dx + dy*dy` overflows) are computed with scaling fallbacks, so results stay finite whenever the true distance fits in `f64`.
+
 ### Batch Computation
 
 - **`pdist`** - Pairwise distance matrix for trajectory collections (compressed format)
@@ -77,4 +98,4 @@ If you used the original `traj-dist` library for trajectory similarity measureme
 - **Known intentional divergence**: spherical SSPD returns the mean of the two directional distances (per the SSPD definition); the unpatched traj-dist returns twice that value (upstream bug, see CHANGELOG 1.0.0-rc.6)
 - **Known intentional divergence**: `edr()` follows the paper definition (Chen et al., SIGMOD 2005, Definition 2): the DP base case is `pi[i][0] = i`, `pi[0][j] = j` and points match when the distance is `<= eps`, so dropping leading points is no longer free and values can be larger than traj-dist returns (e.g. `[[0,0],[10,0],[11,0],[12,0]]` vs `[[10,0],[11,0],[12,0]]` with `eps=0.5`: 0.25 here vs 0.0 there). Use `edr_compat_traj_dist()` / `Metric.edr_compat_traj_dist()` to reproduce the original traj-dist behavior (zero-initialized boundary, strict `<`) bit-for-bit
 - **Behavior change (no compat entry, on purpose)**: `frechet()` now computes the continuous Fréchet distance exactly, via an exact Eiter–Mannila decision predicate (directional free-space propagation) bisected to machine precision. The previous implementation, inherited from traj-dist, was a defective approximation: e.g. `[[0,0],[10,0]]` vs `[[0,0],[5,10],[10,0]]` returned 8.94427190999916, below the provable lower bound 10.0, and results could violate `d_cont <= d_discrete`. Values will change systematically, usually upward. Unlike `edr`, no `frechet_compat_traj_dist()` is offered: the old numbers were errors, not an alternative convention.
-- **Performance**: 3-10x faster than Cython implementation
+- **Performance**: ~6.4x faster than Cython implementation on average (~8.5x for Euclidean distances; ~232x vs. the pure-Python traj-dist implementation). See `mk_docs/docs/performance.md` for the full 1.0.0-rc.6 benchmark.

@@ -19,7 +19,7 @@ Supported Algorithms:
 - LCSS (Longest Common Subsequence) - Euclidean & Spherical
 - EDR (Edit Distance on Real sequence) - Euclidean & Spherical
 - ERP (Edit distance with Real Penalty) - Euclidean & Spherical
-- Discret Frechet Distance - Euclidean & Spherical
+- Discret Frechet Distance - Euclidean only
 - Frechet Distance (Continuous) - Euclidean only
 - EDwP (Edit Distance with Projections) - Euclidean only
 

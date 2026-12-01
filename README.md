@@ -14,8 +14,8 @@ A high-performance Rust implementation of trajectory distance algorithms with Py
 
 ### Why traj-dist-rs?
 
-- **Performance**: **~220x faster** than `traj-dist`'s Python implementation and **~6.5x faster** than Cython implementation on average
-- **Batch Computation**: Native `pdist` and `cdist` functions with parallel support up to **130x** faster than `traj-dist`
+- **Performance**: **~232x faster** than `traj-dist`'s Python implementation and **~6.4x faster** than Cython implementation on average
+- **Batch Computation**: Native `pdist` and `cdist` functions with parallel support up to **~60.7x** faster than `traj-dist`
 - **Zero Dependencies**: Only requires **numpy >= 1.21** - no heavy dependencies like polars, pyarrow, pandas, or shapely
 - **Safety**: Rust's memory safety guarantees eliminate common runtime errors
 - **Cross-platform**: Supports Linux, macOS, and Windows with native binaries
@@ -52,7 +52,7 @@ See [performance.md](mk_docs/docs/performance.md) for the full benchmark report 
 ### Distance Types
 
 - **Euclidean** - 2D Euclidean distance (all algorithms)
-- **Spherical** - Haversine distance for geographic coordinates (all algorithms except Frechet, Discret Frechet, and EDwP)
+- **Spherical** - Haversine distance for geographic coordinates (all algorithms except Frechet, Discret Frechet, and EDwP). Geographic input follows the traj-dist convention: `[longitude, latitude]` pairs in degrees (`x` = longitude, `y` = latitude)
 
 ### Batch Computation
 
@@ -88,7 +88,7 @@ If you used the original `traj-dist` library for trajectory similarity measureme
 - **Known intentional divergence**: spherical SSPD returns the mean of the two directional distances (per the SSPD definition); the unpatched traj-dist returns twice that value (upstream bug, see CHANGELOG 1.0.0-rc.6)
 - **Known intentional divergence**: `edr()` follows the paper definition (Chen et al., SIGMOD 2005, Definition 2): the DP base case is `pi[i][0] = i`, `pi[0][j] = j` and points match when the distance is `<= eps`, so dropping leading points is no longer free and values can be larger than traj-dist returns (e.g. `[[0,0],[10,0],[11,0],[12,0]]` vs `[[10,0],[11,0],[12,0]]` with `eps=0.5`: 0.25 here vs 0.0 there). Use `edr_compat_traj_dist()` / `Metric.edr_compat_traj_dist()` to reproduce the original traj-dist behavior (zero-initialized boundary, strict `<`) bit-for-bit
 - **Behavior change (no compat entry, on purpose)**: `frechet()` now computes the continuous Fréchet distance exactly, via an exact Eiter–Mannila decision predicate (directional free-space propagation) bisected to machine precision. The previous implementation, inherited from traj-dist, was a defective approximation: e.g. `[[0,0],[10,0]]` vs `[[0,0],[5,10],[10,0]]` returned 8.94427190999916, below the provable lower bound 10.0, and results could violate `d_cont <= d_discrete`. Values will change systematically, usually upward. Unlike `edr`, no `frechet_compat_traj_dist()` is offered: the old numbers were errors, not an alternative convention.
-- **Performance**: 3-10x faster than Cython implementation
+- **Performance**: ~6.4x faster than Cython implementation on average (~8.5x for Euclidean distances; ~232x vs. the pure-Python traj-dist implementation). See `mk_docs/docs/performance.md` for the full 1.0.0-rc.6 benchmark.
 
 ## Quick Start
 
@@ -156,7 +156,7 @@ fn main() {
         vec![[0.0, 1.0], [1.0, 0.0]],
         vec![[0.5, 0.5], [1.5, 1.5]],
     ];
-    let metric = Metric::new(DistanceAlgorithm::SSPD, DistanceType::Euclidean);
+    let metric = Metric::new(DistanceAlgorithm::SSPD, DistanceType::Euclidean).unwrap();
     let distances = pdist(&trajectories, &metric, true, true).unwrap();
     println!("Computed {} pairwise distances", distances.len());
 }
@@ -219,42 +219,48 @@ cargo build --release --features parallel
 
 ## Performance
 
-Compared to the original traj-dist implementation (based on median values from K=1000 trajectory pairs):
+Compared to the original traj-dist implementation (median runtimes over the 50 trajectory pairs of the 1.0.0-rc.6 benchmark; full tables in `mk_docs/docs/performance.md`):
 
 ### Overall Performance
 
 | Implementation | Average Speedup |
 |---------------|-----------------|
-| Rust vs Python | **~220x** faster |
-| Rust vs Cython | **~6.5x** faster |
+| Rust vs Python | **~232x** faster |
+| Rust vs Cython | **~6.4x** faster |
 
 ### By Distance Type
 
 **Euclidean Distance:**
-- Rust vs Python: **~329x** faster (range: 169x - 517x)
-- Rust vs Cython: **~8.9x** faster (range: 6.3x - 12.9x)
+- Rust vs Python: **~333x** faster
+- Rust vs Cython: **~8.5x** faster
 
 **Spherical Distance:**
-- Rust vs Python: **~93x** faster (range: 47x - 195x)
-- Rust vs Cython: **~3.6x** faster (range: 2.3x - 6.8x)
+- Rust vs Python: **~97x** faster
+- Rust vs Cython: **~4.0x** faster
 
 ### Batch Computation Performance
 
-**pdist (DTW, 5 trajectories, varying lengths):**
+**pdist (DTW, 5 trajectories, 10 distances):**
 
-| Trajectory Length | Rust Seq vs `traj-dist` | Rust Par vs `traj-dist` |
-|-------------------|-------------------|-------------------|
-| 10 points | 9.15x | 0.21x (parallel overhead) |
-| 100 points | 11.58x | 9.73x |
-| 1000 points | 12.47x | **71.24x** |
+| Trajectory Length | Distance  | Rust Seq vs `traj-dist` | Rust Par vs `traj-dist` |
+|-------------------|-----------|-------------------|-------------------|
+| 10 points   | Euclidean | 9.90x  | 0.12x (parallel overhead) |
+| 100 points  | Euclidean | 14.76x | 17.02x |
+| 1000 points | Euclidean | 10.09x | **60.66x** |
+| 10 points   | Spherical | 4.46x  | 0.27x (parallel overhead) |
+| 100 points  | Spherical | 3.10x  | 6.23x |
+| 1000 points | Spherical | 2.45x  | 16.42x |
 
-**cdist (DTW, 5×5, varying lengths):**
+**cdist (DTW, 5×5, 25 distances):**
 
-| Trajectory Length | Rust Seq vs `traj-dist` | Rust Par vs `traj-dist` |
-|-------------------|-------------------|-------------------|
-| 10 points | 10.77x | 0.55x (parallel overhead) |
-| 100 points | 14.45x | 34.81x |
-| 1000 points | 12.27x | **50.36x** |
+| Trajectory Length | Distance  | Rust Seq vs `traj-dist` | Rust Par vs `traj-dist` |
+|-------------------|-----------|-------------------|-------------------|
+| 10 points   | Euclidean | 10.06x | 0.65x (parallel overhead) |
+| 100 points  | Euclidean | 13.25x | 27.46x |
+| 1000 points | Euclidean | 11.14x | **47.21x** |
+| 10 points   | Spherical | 2.97x  | 0.55x (parallel overhead) |
+| 100 points  | Spherical | 2.34x  | 10.28x |
+| 1000 points | Spherical | 2.94x  | 10.81x |
 
 **Real-world Example: TrajCL Data Preprocessing**
 - Dataset: 7,000 trajectories (Porto dataset)
