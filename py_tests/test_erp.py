@@ -46,7 +46,9 @@ class TestERPCompatTrajDistEuclidean(DistanceTestWithHyperparameters):
         euclidean_metainfo = [m for m in erp_metainfo if m.type_d == "euclidean"]
 
         if not euclidean_metainfo:
-            pytest.skip("ERP Euclidean distance test data not found")
+            # Policy: fail loudly, never skip (see conftest.py):
+            # a skip would silently shrink the correctness net.
+            raise RuntimeError("ERP Euclidean distance test data not found")
 
         # Test all g values
         for metainfo in euclidean_metainfo:
@@ -141,7 +143,9 @@ class TestERPCompatTrajDistSpherical(DistanceTestWithHyperparameters):
         spherical_metainfo = [m for m in erp_metainfo if m.type_d == "spherical"]
 
         if not spherical_metainfo:
-            pytest.skip("ERP Spherical distance test data not found")
+            # Policy: fail loudly, never skip (see conftest.py):
+            # a skip would silently shrink the correctness net.
+            raise RuntimeError("ERP Spherical distance test data not found")
 
         # Test all g values
         for metainfo in spherical_metainfo:

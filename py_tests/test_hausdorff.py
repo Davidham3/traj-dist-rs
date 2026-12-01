@@ -4,7 +4,6 @@ Hausdorff algorithm test cases
 Tests the accuracy comparison between Rust implementation and original traj-dist implementation
 """
 
-import pytest
 from test_framework import BaseDistanceTest, load_test_data_by_metainfo
 
 
@@ -25,7 +24,9 @@ class TestHausdorffEuclidean(BaseDistanceTest):
         euclidean_metainfo = [m for m in hausdorff_metainfo if m.type_d == "euclidean"]
 
         if not euclidean_metainfo:
-            pytest.skip("Hausdorff Euclidean distance test data not found")
+            # Policy: fail loudly, never skip (see conftest.py):
+            # a skip would silently shrink the correctness net.
+            raise RuntimeError("Hausdorff Euclidean distance test data not found")
 
         test_data = load_test_data_by_metainfo(euclidean_metainfo[0], data_dir)
         self._test_accuracy(test_data, "euclidean")
@@ -64,7 +65,9 @@ class TestHausdorffSpherical(BaseDistanceTest):
         spherical_metainfo = [m for m in hausdorff_metainfo if m.type_d == "spherical"]
 
         if not spherical_metainfo:
-            pytest.skip("Hausdorff Spherical distance test data not found")
+            # Policy: fail loudly, never skip (see conftest.py):
+            # a skip would silently shrink the correctness net.
+            raise RuntimeError("Hausdorff Spherical distance test data not found")
 
         test_data = load_test_data_by_metainfo(spherical_metainfo[0], data_dir)
         self._test_accuracy(test_data, "spherical")

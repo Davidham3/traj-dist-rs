@@ -7,6 +7,6 @@
 {"algorithm":"edr","type_d":"euclidean","implemented_by":"paper","sample_file":"paper_samples/edr_euclidean_eps_0.0.parquet","eps":0.0,"g":null,"precision":null,"converted":null}
 {"algorithm":"edr","type_d":"euclidean","implemented_by":"paper","sample_file":"paper_samples/edr_euclidean_eps_0.01.parquet","eps":0.01,"g":null,"precision":null,"converted":null}
 {"algorithm":"edr","type_d":"euclidean","implemented_by":"paper","sample_file":"paper_samples/edr_euclidean_eps_0.02.parquet","eps":0.02,"g":null,"precision":null,"converted":null}
-{"algorithm":"edr","type_d":"spherical","implemented_by":"paper","sample_file":"paper_samples/edr_spherical_eps_0.01.parquet","eps":0.01,"g":null,"precision":null,"converted":null}
-{"algorithm":"edr","type_d":"spherical","implemented_by":"paper","sample_file":"paper_samples/edr_spherical_eps_0.02.parquet","eps":0.02,"g":null,"precision":null,"converted":null}
-{"algorithm":"edr","type_d":"spherical","implemented_by":"paper","sample_file":"paper_samples/edr_spherical_eps_0.05.parquet","eps":0.05,"g":null,"precision":null,"converted":null}
+{"algorithm":"edr","type_d":"spherical","implemented_by":"paper","sample_file":"paper_samples/edr_spherical_eps_100.0.parquet","eps":100.0,"g":null,"precision":null,"converted":null}
+{"algorithm":"edr","type_d":"spherical","implemented_by":"paper","sample_file":"paper_samples/edr_spherical_eps_1000.0.parquet","eps":1000.0,"g":null,"precision":null,"converted":null}
+{"algorithm":"edr","type_d":"spherical","implemented_by":"paper","sample_file":"paper_samples/edr_spherical_eps_5000.0.parquet","eps":5000.0,"g":null,"precision":null,"converted":null}

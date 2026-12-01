@@ -31,6 +31,13 @@ R = 6378137.0  # WGS84 Earth radius in meters (matches traj-dist kernel)
 
 DATA = pathlib.Path(__file__).resolve().parents[1] / "py_tests" / "data"
 
+# The cython compat samples were generated with an eps grid in the legacy
+# unit-sphere convention (0.01/0.02/0.05); at WGS84 metre scale those values
+# make every paper-convention distance saturate (eps never discriminates).
+# The paper spherical samples therefore use a metre-scale grid chosen around
+# the sample point-distance distribution (p10 ~ 33 m, p50 ~ 850 m).
+PAPER_SPHERICAL_EPS = [100.0, 1000.0, 5000.0]
+
 
 def _euclid(p1, p2):
     """Bit-exact clone of traj_dist_rs::distance::euclidean::euclidean_distance."""
@@ -120,14 +127,24 @@ def rewrite_metainfo() -> None:
             row = dict(row, algorithm="edr_compat_traj_dist")
         cython_rows.append(row)
     for row in cython_rows:
+        paper = dict(
+            row,
+            algorithm="edr",
+            implemented_by="paper",
+            sample_file=row["sample_file"].replace("cython_samples/", "paper_samples/"),
+        )
+        if row["type_d"] == "spherical":
+            continue  # replaced wholesale by the metre-scale grid below
+        paper_rows.append(paper)
+    for eps in PAPER_SPHERICAL_EPS:
         paper_rows.append(
             dict(
-                row,
+                cython_rows[0],
                 algorithm="edr",
                 implemented_by="paper",
-                sample_file=row["sample_file"].replace(
-                    "cython_samples/", "paper_samples/"
-                ),
+                type_d="spherical",
+                eps=eps,
+                sample_file=f"paper_samples/edr_spherical_eps_{eps}.parquet",
             )
         )
 
@@ -149,25 +166,25 @@ def main() -> None:
             "no cython EDR samples found; run generate_all_test_cases.sh first"
         )
 
+    # Drop stale spherical paper files (the eps grid may have changed).
+    for stale in out_dir.glob("edr_spherical_eps_*.parquet"):
+        stale.unlink()
+        print(f"removed stale paper_samples/{stale.name}")
+
     total = 0
     differing = 0
-    for path in files:
-        stem = path.stem  # edr_<type>_eps_<value>
-        parts = stem.split("_")
-        type_d = parts[1]
-        eps = float(parts[3])
-        assert type_d in ("euclidean", "spherical"), f"unexpected sample name: {stem}"
 
-        table = pq.read_table(path)
+    def write_paper(table, eps, type_d, out_name, baseline):
+        nonlocal total, differing
         distances = [
             paper_edr(row["traj1"], row["traj2"], eps, type_d)
             for row in table.to_pylist()
         ]
-
-        old = table.column("distance").to_pylist()
-        differing += sum(1 for a_, b_ in zip(old, distances) if abs(a_ - b_) > 1e-9)
+        if baseline is not None:
+            differing += sum(
+                1 for a_, b_ in zip(baseline, distances) if abs(a_ - b_) > 1e-9
+            )
         total += len(distances)
-
         out = pa.table(
             {
                 "traj1": table.column("traj1"),
@@ -175,8 +192,31 @@ def main() -> None:
                 "distance": pa.array(distances, type=pa.float64()),
             }
         )
-        pq.write_table(out, out_dir / path.name)
-        print(f"wrote paper_samples/{path.name} ({len(distances)} rows)")
+        pq.write_table(out, out_dir / out_name)
+        print(f"wrote paper_samples/{out_name} ({len(distances)} rows, eps={eps})")
+
+    spherical_tables = [f for f in files if "_spherical_" in f.name]
+    euclidean_tables = [f for f in files if "_euclidean_" in f.name]
+
+    # Euclidean: same eps grid as the cython samples (already discriminative).
+    for path in euclidean_tables:
+        eps = float(path.stem.split("_")[3])
+        table = pq.read_table(path)
+        write_paper(
+            table, eps, "euclidean", path.name, table.column("distance").to_pylist()
+        )
+
+    # Spherical: metre-scale eps grid; trajectories are identical across the
+    # cython eps files, so any one of them is the source.
+    for eps in PAPER_SPHERICAL_EPS:
+        src = pq.read_table(spherical_tables[0])
+        write_paper(
+            src,
+            eps,
+            "spherical",
+            f"edr_spherical_eps_{eps}.parquet",
+            baseline=None,
+        )
 
     print(f"total rows: {total}, differing from cython (bug fixed): {differing}")
 
