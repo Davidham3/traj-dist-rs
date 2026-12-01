@@ -148,6 +148,15 @@ where
     let l_t1 = t1.len();
     let l_t2 = t2.len();
 
+    // Uniform degenerate-input policy: NaN coordinates -> NaN, infinite
+    // coordinates -> INFINITY (max over non-finite pairwise distances).
+    if let Some(v) = crate::distance::base::nonfinite_value(t1)
+        .merge(crate::distance::base::nonfinite_value(t2))
+        .short_circuit()
+    {
+        return v;
+    }
+
     if l_t1 == 0 || l_t2 == 0 {
         return f64::MAX;
     }

@@ -5,6 +5,7 @@ Provides common methods and utilities for trajectory distance algorithm testing
 """
 
 import math
+import sys
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Dict, List, Optional, TypedDict, Union
@@ -13,6 +14,12 @@ import pytest
 import traj_dist_rs._lib as traj_dist_rs
 from pydantic import ValidationError
 from schemas import Metainfo
+
+# Degenerate-input sentinel: the Rust side returns f64::MAX ("no similarity"),
+# i.e. the largest IEEE-754 binary64 value. sys.float_info.max is that exact
+# value on every platform CPython runs on (Python floats are binary64), so the
+# comparison is bit-exact and platform-independent.
+F64_MAX = sys.float_info.max
 
 
 class AlgorithmConfig(TypedDict):
@@ -208,11 +215,15 @@ class BaseDistanceTest(ABC):
 
             return getattr(traj_dist_rs, self.function_name)
         except ImportError:
-            pytest.skip(
+            # Policy: fail loudly, never skip (see conftest.py):
+            # a skip would silently shrink the correctness net.
+            raise RuntimeError(
                 "traj_dist_rs module not installed, please run 'maturin develop' first"
             )
         except AttributeError:
-            pytest.skip(f"Function {self.function_name} not implemented")
+            # Policy: fail loudly, never skip (see conftest.py):
+            # a skip would silently shrink the correctness net.
+            raise RuntimeError(f"Function {self.function_name} not implemented")
 
     def _call_distance_function(
         self,
@@ -370,7 +381,9 @@ class BaseDistanceTest(ABC):
             List of expected distances
         """
         if test_data is None:
-            pytest.skip(f"{self.algorithm_name} test data not found")
+            # Policy: fail loudly, never skip (see conftest.py):
+            # a skip would silently shrink the correctness net.
+            raise RuntimeError(f"{self.algorithm_name} test data not found")
 
         distances = []
         for row in test_data.iter_rows(named=True):
@@ -541,10 +554,14 @@ class BaseDistanceTest(ABC):
                 distance == 1.0
             ), f"{self.algorithm_name.upper()} empty trajectory should return 1.0, actual: {distance}"
         else:
-            # Other algorithms should return maximum value
-            assert (
-                distance == float("inf") or distance > 1e100
-            ), f"{self.algorithm_name.upper()} empty trajectory should return maximum value, actual: {distance}"
+            # Other algorithms return the exact f64::MAX sentinel (rc.6: the
+            # assertion used to accept inf or anything above 1e100, which hid
+            # the f64::MAX / 2 leak)
+            assert distance == F64_MAX, (
+                f"{self.algorithm_name.upper()} empty trajectory distance should "
+                f"be the exact f64::MAX sentinel\n"
+                f"Actual distance: {distance}"
+            )
 
     def _check_single_point(
         self,
@@ -555,7 +572,9 @@ class BaseDistanceTest(ABC):
         """
         Check single point trajectory
 
-        Note: Some algorithms (e.g., SSPD) return inf for single point trajectories as they have no segments
+        Note: Algorithms that measure segments (SSPD) have no segments to
+        measure for a one-point trajectory and return the f64::MAX sentinel;
+        the other algorithms return the exact value.
 
         Args:
             distance_type: Distance type
@@ -583,10 +602,12 @@ class BaseDistanceTest(ABC):
         if hasattr(distance, "distance"):
             distance = distance.distance
 
-        # SSPD single point trajectory has no segments, returns inf
+        # SSPD single point trajectory has no segments: exact f64::MAX
+        # sentinel (rc.6; previously it leaked f64::MAX/2 or inf)
         if self.algorithm_name == "sspd":
-            assert distance == float("inf"), (
-                f"{self.algorithm_name.upper()} single point trajectory distance should be inf\n"
+            assert distance == F64_MAX, (
+                f"{self.algorithm_name.upper()} single point trajectory distance "
+                f"should be the exact f64::MAX sentinel\n"
                 f"Actual distance: {distance}"
             )
         # LCSS and EDR single point trajectories don't match, return 1.0
@@ -787,7 +808,9 @@ def load_test_data_by_metainfo(metainfo: Metainfo, data_dir):
         df = pl.read_parquet(sample_path)
         return df
     except Exception as e:
-        pytest.skip(f"Failed to read test data {sample_path}: {e}")
+        # Policy: fail loudly, never skip (see conftest.py):
+        # a skip would silently shrink the correctness net.
+        raise RuntimeError(f"Failed to read test data {sample_path}: {e}")
 
 
 def get_hyperparameter_value_from_metainfo(metainfo: Metainfo):

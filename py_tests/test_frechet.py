@@ -16,7 +16,7 @@ import math
 
 import pytest
 import traj_dist_rs
-from test_framework import BaseDistanceTest
+from test_framework import F64_MAX, BaseDistanceTest
 
 # Legacy buggy kernel returned 8.94427190999916 here; exact value is 10.0
 COUNTEREXAMPLE_P = [[0.0, 0.0], [10.0, 0.0]]
@@ -60,7 +60,7 @@ class TestFrechetExactFixtures(BaseDistanceTest):
         empty = []
         traj = [[0.0, 0.0], [1.0, 1.0]]
         dist = traj_dist_rs.frechet(empty, traj)
-        assert dist == float("inf") or dist > 1e300
+        assert dist == F64_MAX
 
     def test_frechet_single_point(self):
         """One-point curves are exact: the point leashes the whole curve"""

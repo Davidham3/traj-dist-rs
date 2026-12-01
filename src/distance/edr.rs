@@ -60,6 +60,12 @@ fn edr_dp<D: DistanceCalculator>(
     let n0 = calculator.len_seq1();
     let n1 = calculator.len_seq2();
 
+    // Uniform degenerate-input policy: NaN coordinates -> NaN, infinite
+    // coordinates -> INFINITY, instead of algorithm-specific artifacts.
+    if let Some(v) = calculator.nonfinite_short_circuit() {
+        return crate::distance::DpResult::new(v);
+    }
+
     if n0 == 0 || n1 == 0 {
         return crate::distance::DpResult::new(1.0);
     }

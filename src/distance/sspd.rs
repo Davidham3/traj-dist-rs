@@ -143,7 +143,22 @@ where
     let l_t1 = t1.len();
     let l_t2 = t2.len();
 
-    if l_t1 == 0 || l_t2 == 0 {
+    // Uniform degenerate-input policy: NaN coordinates -> NaN, infinite
+    // coordinates -> INFINITY, before the MAX-sentinels and the directional
+    // means (averaging a directional f64::MAX with a finite one-sided value
+    // would otherwise leak f64::MAX/2 or INFINITY).
+    if let Some(v) = crate::distance::base::nonfinite_value(t1)
+        .merge(crate::distance::base::nonfinite_value(t2))
+        .short_circuit()
+    {
+        return v;
+    }
+
+    // SSPD is a segment-path statistic: without at least one segment on each
+    // side it is undefined. Short-circuit with the exact sentinel BEFORE the
+    // directional means: averaging a directional f64::MAX with a finite
+    // one-sided value would otherwise leak f64::MAX/2 or INFINITY.
+    if l_t1 < 2 || l_t2 < 2 {
         return f64::MAX;
     }
 

@@ -67,6 +67,18 @@ pub trait DistanceCalculator {
 
     /// Get the length of the second sequence
     fn len_seq2(&self) -> usize;
+
+    /// Short-circuit value for degenerate non-finite inputs. When `Some(v)`,
+    /// distance computations must return `v` as the distance instead of
+    /// running the algorithm: `NaN` when any input coordinate is NaN
+    /// (unknown input, unknown result), `f64::INFINITY` when any coordinate
+    /// is infinite (unmeasurable geometry). The uniform policy keeps callers
+    /// from mistaking algorithm-specific artifacts (0, MAX, saturation
+    /// values) for meaningful results. Precomputed-matrix calculators report
+    /// `None`: raw coordinates are not visible there.
+    fn nonfinite_short_circuit(&self) -> Option<f64> {
+        None
+    }
 }
 
 /// Distance calculator based on trajectories
@@ -81,6 +93,9 @@ where
     /// Cache for spherical distance calculations (only populated when metric == Spherical)
     cache1: Option<SphericalTrajectoryCache>,
     cache2: Option<SphericalTrajectoryCache>,
+    /// Pre-scanned non-finite verdict (see
+    /// [`DistanceCalculator::nonfinite_short_circuit`])
+    nonfinite: NonFiniteVerdict,
 }
 
 impl<'a, T, U> TrajectoryCalculator<'a, T, U>
@@ -111,6 +126,58 @@ where
             metric,
             cache1,
             cache2,
+            nonfinite: nonfinite_value(traj1).merge(nonfinite_value(traj2)),
+        }
+    }
+}
+
+/// Uniform degenerate-input policy for trajectory coordinates: NaN wins
+/// over infinity; returns `None` when everything is finite.
+pub fn nonfinite_value<T: CoordSequence>(traj: &T) -> NonFiniteVerdict
+where
+    T::Coord: AsCoord,
+{
+    let mut verdict = NonFiniteVerdict::Finite;
+    for i in 0..traj.len() {
+        let c = traj.get(i);
+        let (x, y) = (c.x(), c.y());
+        if x.is_nan() || y.is_nan() {
+            return NonFiniteVerdict::NotANumber;
+        }
+        if x.is_infinite() || y.is_infinite() {
+            verdict = NonFiniteVerdict::Infinite;
+        }
+    }
+    verdict
+}
+
+/// Outcome of scanning trajectory coordinates for non-finite values.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum NonFiniteVerdict {
+    /// All coordinates finite
+    Finite,
+    /// At least one infinite (but no NaN) coordinate
+    Infinite,
+    /// At least one NaN coordinate (NaN dominates: comparisons are useless)
+    NotANumber,
+}
+
+impl NonFiniteVerdict {
+    /// Combine two scan outcomes, NaN dominating over infinity.
+    pub fn merge(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::NotANumber, _) | (_, Self::NotANumber) => Self::NotANumber,
+            (Self::Infinite, _) | (_, Self::Infinite) => Self::Infinite,
+            (Self::Finite, Self::Finite) => Self::Finite,
+        }
+    }
+
+    /// The uniform short-circuit distance value.
+    pub fn short_circuit(self) -> Option<f64> {
+        match self {
+            Self::Finite => None,
+            Self::Infinite => Some(f64::INFINITY),
+            Self::NotANumber => Some(f64::NAN),
         }
     }
 }
@@ -170,6 +237,10 @@ where
 
     fn len_seq2(&self) -> usize {
         self.traj2.len()
+    }
+
+    fn nonfinite_short_circuit(&self) -> Option<f64> {
+        self.nonfinite.short_circuit()
     }
 }
 

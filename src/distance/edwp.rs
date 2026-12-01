@@ -3,7 +3,7 @@
 //! EDwP is designed for trajectories with inconsistent sampling rates.
 //! It uses point-to-segment projections to handle different sampling densities.
 //!
-//! Reference: https://www.researchgate.net/publication/228636468_Edit_Distance_with_Projections
+//! Reference: <https://www.researchgate.net/publication/228636468_Edit_Distance_with_Projections>
 
 use crate::distance::DpResult;
 use crate::distance::euclidean::{euclidean_distance, project_point_to_segment};
@@ -38,6 +38,16 @@ where
 {
     let t1_len = traj1.len();
     let t2_len = traj2.len();
+
+    // Uniform degenerate-input policy: NaN coordinates -> NaN, infinite
+    // coordinates -> INFINITY, instead of the MAX / 0.5 artifacts the
+    // comparisons used to produce.
+    if let Some(v) = crate::distance::base::nonfinite_value(traj1)
+        .merge(crate::distance::base::nonfinite_value(traj2))
+        .short_circuit()
+    {
+        return DpResult::new(v);
+    }
 
     // Handle edge cases
     if t1_len == 0 || t2_len == 0 {

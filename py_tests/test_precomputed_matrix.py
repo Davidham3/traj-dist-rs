@@ -7,6 +7,7 @@ Tests distance calculation functionality using precomputed distance matrices
 import numpy as np
 import pytest
 import traj_dist_rs
+from test_framework import F64_MAX
 
 
 class TestDTWWithMatrix:
@@ -401,11 +402,11 @@ class TestEmptyMatrix:
         dist_matrix = np.zeros((0, 2))
         result = traj_dist_rs.dtw_with_matrix(dist_matrix)
         # Empty trajectory should return f64::MAX
-        assert result.distance == 1.7976931348623157e308
+        assert result.distance == F64_MAX
 
     def test_dtw_matrix_with_empty_row(self):
         """Test matrix with empty row"""
         dist_matrix = np.zeros((2, 0))
         result = traj_dist_rs.dtw_with_matrix(dist_matrix)
         # Empty trajectory should return f64::MAX
-        assert result.distance == 1.7976931348623157e308
+        assert result.distance == F64_MAX

@@ -101,14 +101,12 @@ fn test_single_point_trajectories() {
     let p1: Vec<[f64; 2]> = vec![[0.0, 0.0]];
     let p2: Vec<[f64; 2]> = vec![[1.0, 1.0]];
 
-    // SSPD single point may return f64::MAX for Euclidean distance (needs at least 2 points in target)
+    // SSPD needs at least one segment on each side: exact sentinel,
+    // stable under the symmetric averaging (rc.6 fix).
     let dist = sspd(&p1, &p2, DistanceType::Euclidean);
-    // SSPD may return infinity for single point trajectories
-    assert!(
-        dist == f64::MAX || dist.is_finite() || dist.is_infinite(),
-        "SSPD distance for single point trajectories should be valid, got: {}",
-        dist
-    );
+    assert_eq!(dist, f64::MAX);
+    let dist_sph = sspd(&p1, &p2, DistanceType::Spherical);
+    assert_eq!(dist_sph, f64::MAX);
 
     // DTW single point should work
     let calculator = TrajectoryCalculator::new(&p1, &p2, DistanceType::Euclidean);

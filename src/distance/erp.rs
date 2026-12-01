@@ -70,6 +70,12 @@ pub fn erp_standard<D: DistanceCalculator, C: AsCoord>(
     let n0 = calculator.len_seq1();
     let n1 = calculator.len_seq2();
 
+    // Uniform degenerate-input policy: NaN coordinates -> NaN, infinite
+    // coordinates -> INFINITY, instead of algorithm-specific artifacts.
+    if let Some(v) = calculator.nonfinite_short_circuit() {
+        return crate::distance::DpResult::new(v);
+    }
+
     if n0 == 0 || n1 == 0 {
         return crate::distance::DpResult::new(f64::MAX);
     }
@@ -207,6 +213,12 @@ pub fn erp_compat_traj_dist<D: DistanceCalculator, C: AsCoord>(
     let n0 = calculator.len_seq1();
     let n1 = calculator.len_seq2();
 
+    // Uniform degenerate-input policy: NaN coordinates -> NaN, infinite
+    // coordinates -> INFINITY, instead of algorithm-specific artifacts.
+    if let Some(v) = calculator.nonfinite_short_circuit() {
+        return crate::distance::DpResult::new(v);
+    }
+
     if n0 == 0 || n1 == 0 {
         return crate::distance::DpResult::new(f64::MAX);
     }
@@ -317,6 +329,12 @@ pub fn erp_compat_traj_dist_with_distances<D: DistanceCalculator>(
     let n0 = calculator.len_seq1();
     let n1 = calculator.len_seq2();
 
+    // Uniform degenerate-input policy: NaN coordinates -> NaN, infinite
+    // coordinates -> INFINITY, instead of algorithm-specific artifacts.
+    if let Some(v) = calculator.nonfinite_short_circuit() {
+        return crate::distance::DpResult::new(v);
+    }
+
     if n0 == 0 || n1 == 0 {
         return crate::distance::DpResult::new(f64::MAX);
     }
@@ -412,6 +430,12 @@ pub fn erp_standard_with_distances<D: DistanceCalculator>(
 ) -> crate::distance::DpResult {
     let n0 = calculator.len_seq1();
     let n1 = calculator.len_seq2();
+
+    // Uniform degenerate-input policy: NaN coordinates -> NaN, infinite
+    // coordinates -> INFINITY, instead of algorithm-specific artifacts.
+    if let Some(v) = calculator.nonfinite_short_circuit() {
+        return crate::distance::DpResult::new(v);
+    }
 
     if n0 == 0 || n1 == 0 {
         return crate::distance::DpResult::new(f64::MAX);

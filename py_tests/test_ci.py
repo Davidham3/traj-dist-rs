@@ -5,9 +5,15 @@ These tests do not depend on external test data and are suitable for GitHub Acti
 These tests mainly verify that basic functionality works correctly, not accuracy.
 """
 
+import sys
+
 import numpy as np
 import pytest
 import traj_dist_rs
+
+# Same value as test_framework.F64_MAX; kept local so this CI-only module stays
+# free of the data-driven framework's imports (polars / pydantic).
+F64_MAX = sys.float_info.max
 
 
 def test_sspd_basic():
@@ -177,12 +183,12 @@ def test_numpy_array_input():
 
 def test_empty_trajectory_handling():
     """Test empty trajectory handling"""
-    # Single point trajectory (SSPD should return inf)
+    # Single point trajectory: unified exact f64::MAX sentinel (rc.6)
     traj1 = [[0.0, 0.0]]
     traj2 = [[0.0, 1.0]]
 
     dist = traj_dist_rs.sspd(traj1, traj2, "euclidean")
-    assert dist == float("inf")
+    assert dist == F64_MAX
 
 
 def test_invalid_distance_type():

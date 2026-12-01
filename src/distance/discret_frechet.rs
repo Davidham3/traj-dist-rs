@@ -7,8 +7,8 @@
 //! ## Algorithm Description
 //!
 //! The Discrete Fréchet distance is computed using dynamic programming where:
-//! - C[i][j] = max(dist(t0[i-1], t1[j-1]), min(C[i][j-1], C[i-1][j-1], C[i-1][j]))
-//! - First row and column (except C[0][0]) are initialized to infinity
+//! - `C[i][j] = max(dist(t0[i-1], t1[j-1]), min(C[i][j-1], C[i-1][j-1], C[i-1][j]))`
+//! - First row and column (except `C[0][0]`) are initialized to infinity
 //!
 //! Intuitively, it represents the minimum length of a leash required for a person
 //! and their dog to walk along the two trajectories without backtracking.
@@ -28,8 +28,8 @@ use crate::distance::base::DistanceCalculator;
 /// that takes into account the location and ordering of the points along the curves.
 ///
 /// It is computed using dynamic programming where:
-/// - C[i][j] = max(dist(t0[i-1], t1[j-1]), min(C[i][j-1], C[i-1][j-1], C[i-1][j]))
-/// - First row and column (except C[0][0]) are initialized to infinity
+/// - `C[i][j] = max(dist(t0[i-1], t1[j-1]), min(C[i][j-1], C[i-1][j-1], C[i-1][j]))`
+/// - First row and column (except `C[0][0]`) are initialized to infinity
 ///
 /// Note: This algorithm only supports Euclidean distance. The distance calculator
 /// must be configured with Euclidean distance type.
@@ -69,6 +69,12 @@ pub fn discret_frechet<D: DistanceCalculator>(
 ) -> crate::distance::DpResult {
     let n0 = calculator.len_seq1();
     let n1 = calculator.len_seq2();
+
+    // Uniform degenerate-input policy: NaN coordinates -> NaN, infinite
+    // coordinates -> INFINITY, instead of algorithm-specific artifacts.
+    if let Some(v) = calculator.nonfinite_short_circuit() {
+        return crate::distance::DpResult::new(v);
+    }
 
     if n0 == 0 || n1 == 0 {
         return crate::distance::DpResult::new(f64::MAX);
