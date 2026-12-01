@@ -44,9 +44,63 @@ class TestMetricFactory:
         assert metric is not None
 
     def test_metric_erp_invalid_gap(self):
-        """Test Metric.erp with invalid gap parameter"""
-        with pytest.raises(ValueError, match="must have at least 2 elements"):
-            traj_dist_rs.Metric.erp(g=[0.0], type_d="euclidean")
+        """Test Metric ERP factories reject malformed gap points
+
+        Same contract as the single-pair erp_* bindings (rc.6): exactly two
+        finite coordinates. Negative coordinates stay legal (plain coordinates,
+        e.g. longitudes).
+        """
+        for factory in ("erp", "erp_compat_traj_dist"):
+            make = getattr(traj_dist_rs.Metric, factory)
+
+            with pytest.raises(ValueError, match="exactly 2 coordinates"):
+                make(g=[0.0], type_d="euclidean")
+
+            with pytest.raises(ValueError, match="exactly 2 coordinates"):
+                make(g=[0.0, 1.0, 2.0], type_d="euclidean")
+
+            with pytest.raises(ValueError, match="must be finite"):
+                make(g=[float("nan"), 0.0], type_d="euclidean")
+
+            assert make(g=[-74.0, 40.7], type_d="euclidean") is not None
+
+    def test_metric_euclidean_only_factories(self):
+        """Test the Euclidean-only factories construct and batch-compute
+
+        Metric.edwp() / Metric.frechet() take no type_d: Euclidean-only by
+        construction, so an unsupported combination cannot be expressed.
+        """
+        trajectories = [
+            np.array([[0.0, 0.0], [1.0, 1.0]]),
+            np.array([[0.0, 1.0], [1.0, 0.0]]),
+        ]
+
+        for factory in ("edwp", "frechet"):
+            metric = getattr(traj_dist_rs.Metric, factory)()
+            distances = traj_dist_rs.pdist(trajectories, metric=metric, parallel=False)
+            assert len(distances) == 1
+            assert np.all(np.isfinite(distances))
+
+    def test_metric_erp_compat_matches_pairwise(self):
+        """Test Metric.erp_compat_traj_dist agrees with the single-pair function"""
+        trajectories = [
+            np.array([[0.0, 0.0], [1.0, 1.0]]),
+            np.array([[0.5, 0.5], [1.5, 1.5]]),
+            np.array([[2.0, 0.0], [3.0, 1.0]]),
+        ]
+        g = [0.0, 0.0]
+
+        metric = traj_dist_rs.Metric.erp_compat_traj_dist(g=g, type_d="euclidean")
+        batch = traj_dist_rs.pdist(trajectories, metric=metric, parallel=False)
+        pairwise = [
+            traj_dist_rs.erp_compat_traj_dist(
+                trajectories[i], trajectories[j], "euclidean", g=g
+            ).distance
+            for i in range(len(trajectories))
+            for j in range(i + 1, len(trajectories))
+        ]
+
+        assert batch.tolist() == pairwise
 
     def test_metric_invalid_distance_type(self):
         """Test Metric factory method with invalid distance type"""

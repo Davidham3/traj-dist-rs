@@ -31,12 +31,16 @@
 // limitations under the License.
 
 /// Main error type for trajectory distance calculations
+///
+/// Marked `#[non_exhaustive]`: new variants may be added in minor versions,
+/// so downstream code must match with a wildcard arm.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum TrajDistError {
     #[error("ListArray<i64> must have length 1")]
     InvalidSizeOfListArray,
 
-    #[error("InvalidParams")]
+    #[error("InvalidParams: {0}")]
     InvalidParams(String),
 
     #[error("Coordinates must be an array of length 2, but received {0} elements")]

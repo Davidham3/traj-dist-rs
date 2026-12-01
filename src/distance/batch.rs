@@ -25,7 +25,7 @@
 use crate::distance::base::TrajectoryCalculator;
 pub use crate::distance::distance_type::DistanceType;
 use crate::err::TrajDistError;
-use crate::traits::CoordSequence;
+use crate::traits::{AsCoord, CoordSequence};
 
 #[cfg(feature = "parallel")]
 use rayon::prelude::*;
@@ -151,6 +151,27 @@ impl ProgressTracker {
     }
 }
 
+#[cfg(feature = "progress")]
+impl Drop for ProgressTracker {
+    fn drop(&mut self) {
+        // Safety net for panic / early-exit paths: `finish()` is skipped
+        // there, and without this the non-TTY monitor thread would keep
+        // waking every 10 seconds and printing forever.
+        if let Self::Logging {
+            stop_flag,
+            monitor_handle,
+            ..
+        } = self
+        {
+            stop_flag.store(true, Ordering::Relaxed);
+            if let Some(handle) = monitor_handle.take() {
+                handle.thread().unpark();
+                let _ = handle.join();
+            }
+        }
+    }
+}
+
 /// A wrapper for optional progress tracking in parallel contexts.
 ///
 /// This is needed because `ProgressTracker` contains a `JoinHandle` which is
@@ -191,11 +212,46 @@ impl ProgressTracker {
     }
 }
 
+/// Warn (once per process, on stderr) when `parallel = true` was requested
+/// but this build has no `parallel` feature: the request is silently
+/// downgraded to sequential computation. Consumers can check
+/// [`crate::PARALLEL_ENABLED`] up front instead.
+fn warn_if_parallel_ignored(parallel: bool) {
+    #[cfg(not(feature = "parallel"))]
+    {
+        use std::io::Write;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static WARNED: AtomicBool = AtomicBool::new(false);
+        if parallel && !WARNED.swap(true, Ordering::Relaxed) {
+            let _ = writeln!(
+                std::io::stderr(),
+                "traj-dist-rs: parallel = true requested but the crate was built \
+                 without the `parallel` feature; running sequentially (see \
+                 traj_dist_rs::PARALLEL_ENABLED)"
+            );
+        }
+    }
+    #[cfg(feature = "parallel")]
+    let _ = parallel;
+}
+
+/// Algorithms whose kernels are Euclidean-only (no spherical variant).
+fn requires_euclidean(algorithm: DistanceAlgorithm) -> bool {
+    matches!(
+        algorithm,
+        DistanceAlgorithm::DiscretFrechet | DistanceAlgorithm::EDwP | DistanceAlgorithm::Frechet
+    )
+}
+
 /// Distance algorithm with parameters
 ///
 /// This enum combines the algorithm selection with its required parameters,
 /// providing type safety and preventing invalid parameter combinations.
+///
+/// `#[non_exhaustive]`: future releases may add variants, so downstream
+/// matches need a wildcard arm.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum DistanceAlgorithm {
     /// Symmetric Segment-Path Distance (no parameters)
     SSPD,
@@ -210,14 +266,76 @@ pub enum DistanceAlgorithm {
     EDR { eps: f64 },
     /// traj-dist compatible EDR (zero-initialized boundary, strict `<` matching)
     EDRCompatTrajDist { eps: f64 },
-    /// Edit distance with Real Penalty and gap point
+    /// Edit distance with Real Penalty and gap point (standard semantics)
     ERP { g: [f64; 2] },
+    /// traj-dist compatible ERP (the original library's gap-penalty
+    /// normalization; see [`crate::distance::erp::erp_compat_traj_dist`])
+    ERPCompatTrajDist { g: [f64; 2] },
     /// Discrete Frechet Distance (no parameters)
     DiscretFrechet,
     /// Edit Distance with Projections (no parameters, Euclidean only)
     EDwP,
     /// Frechet Distance (no parameters, Euclidean only)
     Frechet,
+}
+
+impl DistanceAlgorithm {
+    /// Short human-readable name (also used by the error messages below).
+    fn name(&self) -> &'static str {
+        match self {
+            Self::SSPD => "SSPD",
+            Self::DTW => "DTW",
+            Self::Hausdorff => "Hausdorff",
+            Self::LCSS { .. } => "LCSS",
+            Self::EDR { .. } => "EDR",
+            Self::EDRCompatTrajDist { .. } => "EDRCompatTrajDist",
+            Self::ERP { .. } => "ERP",
+            Self::ERPCompatTrajDist { .. } => "ERPCompatTrajDist",
+            Self::DiscretFrechet => "Discret Frechet",
+            Self::EDwP => "EDwP",
+            Self::Frechet => "Frechet",
+        }
+    }
+
+    /// Validate hyperparameters of the algorithm configuration.
+    ///
+    /// `eps` (LCSS/EDR family) must be finite and non-negative: a NaN `eps`
+    /// silently disables every match and a negative `eps` can never match.
+    /// `g` (ERP family) is a coordinate pair: any finite value is legal
+    /// (negative longitudes included), NaN/inf is not.
+    pub fn validate(&self) -> Result<(), TrajDistError> {
+        match *self {
+            Self::LCSS { eps } | Self::EDR { eps } | Self::EDRCompatTrajDist { eps } => {
+                if !eps.is_finite() {
+                    return Err(TrajDistError::InvalidParams(format!(
+                        "eps must be finite, got {eps}"
+                    )));
+                }
+                if eps < 0.0 {
+                    return Err(TrajDistError::InvalidParams(format!(
+                        "eps must be non-negative, got {eps}"
+                    )));
+                }
+                Ok(())
+            }
+            Self::ERP { g } | Self::ERPCompatTrajDist { g } => {
+                if !g[0].is_finite() || !g[1].is_finite() {
+                    return Err(TrajDistError::InvalidParams(format!(
+                        "gap point g must be finite, got [{}, {}]",
+                        g[0], g[1]
+                    )));
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+impl std::fmt::Display for DistanceAlgorithm {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.name())
+    }
 }
 
 /// Metric configuration for distance calculations
@@ -235,10 +353,16 @@ pub enum DistanceAlgorithm {
 ///
 /// let metric = Metric::new(
 ///     DistanceAlgorithm::LCSS { eps: 5.0 },
-///     DistanceType::Euclidean
-/// );
+///     DistanceType::Euclidean,
+/// )
+/// .unwrap();
+///
+/// // Invalid combinations and hyperparameters are rejected at construction:
+/// assert!(Metric::new(DistanceAlgorithm::Frechet, DistanceType::Spherical).is_err());
+/// assert!(Metric::new(DistanceAlgorithm::LCSS { eps: -1.0 }, DistanceType::Euclidean).is_err());
 /// ```
 #[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
 pub struct Metric {
     algorithm: DistanceAlgorithm,
     distance_type: DistanceType,
@@ -250,11 +374,26 @@ impl Metric {
     /// # Arguments
     /// - `algorithm`: The distance algorithm to use
     /// - `distance_type`: The distance type (Euclidean or Spherical)
-    pub fn new(algorithm: DistanceAlgorithm, distance_type: DistanceType) -> Self {
-        Self {
+    ///
+    /// # Errors
+    /// - [`TrajDistError::InvalidParams`] when the algorithm/distance-type
+    ///   combination is unsupported (Discrete Frechet, EDwP and continuous
+    ///   Fréchet are Euclidean-only) or hyperparameters are invalid
+    ///   (`eps` must be finite and non-negative; `g` must be finite).
+    pub fn new(
+        algorithm: DistanceAlgorithm,
+        distance_type: DistanceType,
+    ) -> Result<Self, TrajDistError> {
+        algorithm.validate()?;
+        if distance_type == DistanceType::Spherical && requires_euclidean(algorithm) {
+            return Err(TrajDistError::InvalidParams(format!(
+                "{algorithm} only supports Euclidean distance"
+            )));
+        }
+        Ok(Self {
             algorithm,
             distance_type,
-        }
+        })
     }
 
     /// Get the algorithm
@@ -270,19 +409,7 @@ impl Metric {
 
 impl std::fmt::Display for Metric {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let algo_name = match self.algorithm {
-            DistanceAlgorithm::SSPD => "SSPD",
-            DistanceAlgorithm::DTW => "DTW",
-            DistanceAlgorithm::Hausdorff => "Hausdorff",
-            DistanceAlgorithm::LCSS { .. } => "LCSS",
-            DistanceAlgorithm::EDR { .. } => "EDR",
-            DistanceAlgorithm::EDRCompatTrajDist { .. } => "EDRCompatTrajDist",
-            DistanceAlgorithm::ERP { .. } => "ERP",
-            DistanceAlgorithm::DiscretFrechet => "Discret Frechet",
-            DistanceAlgorithm::EDwP => "EDwP",
-            DistanceAlgorithm::Frechet => "Frechet",
-        };
-        write!(f, "{}/{}", algo_name, self.distance_type)
+        write!(f, "{}/{}", self.algorithm.name(), self.distance_type)
     }
 }
 
@@ -294,8 +421,35 @@ impl Metric {
     /// - `traj2`: Second trajectory
     ///
     /// # Returns
-    /// The distance value as `f64`
-    pub fn distance<T: CoordSequence>(&self, traj1: &T, traj2: &T) -> f64 {
+    /// The distance value, or [`TrajDistError::InvalidParams`] for an
+    /// unsupported algorithm/distance-type combination (checked again here
+    /// so this method is safe on its own; [`Metric::new`] rejects the same
+    /// combinations at construction time).
+    pub fn distance<T: CoordSequence>(&self, traj1: &T, traj2: &T) -> Result<f64, TrajDistError>
+    where
+        T::Coord: AsCoord,
+    {
+        self.check_supported()?;
+        Ok(self.distance_unchecked(traj1, traj2))
+    }
+
+    /// Combination guard shared by [`Metric::new`], [`Metric::distance`] and
+    /// the batch entry points.
+    fn check_supported(&self) -> Result<(), TrajDistError> {
+        if self.distance_type == DistanceType::Spherical && requires_euclidean(self.algorithm) {
+            return Err(TrajDistError::InvalidParams(format!(
+                "{algo} only supports Euclidean distance",
+                algo = self.algorithm
+            )));
+        }
+        Ok(())
+    }
+
+    /// Hot-path computation assuming the combination is supported.
+    fn distance_unchecked<T: CoordSequence>(&self, traj1: &T, traj2: &T) -> f64
+    where
+        T::Coord: AsCoord,
+    {
         match self.algorithm {
             DistanceAlgorithm::SSPD => {
                 crate::distance::sspd::sspd(traj1, traj2, self.distance_type)
@@ -323,22 +477,20 @@ impl Metric {
                 let calculator = TrajectoryCalculator::new(traj1, traj2, self.distance_type);
                 crate::distance::erp::erp_standard(&calculator, &g, false).distance
             }
+            DistanceAlgorithm::ERPCompatTrajDist { g } => {
+                let calculator = TrajectoryCalculator::new(traj1, traj2, self.distance_type);
+                crate::distance::erp::erp_compat_traj_dist(&calculator, &g, false).distance
+            }
             DistanceAlgorithm::DiscretFrechet => {
                 let calculator = TrajectoryCalculator::new(traj1, traj2, self.distance_type);
                 crate::distance::discret_frechet::discret_frechet(&calculator, false).distance
             }
             DistanceAlgorithm::EDwP => {
-                // EDwP only supports Euclidean distance
-                if self.distance_type != DistanceType::Euclidean {
-                    panic!("EDwP only supports Euclidean distance");
-                }
+                debug_assert_eq!(self.distance_type, DistanceType::Euclidean);
                 crate::distance::edwp::edwp(traj1, traj2, false).distance
             }
             DistanceAlgorithm::Frechet => {
-                // Frechet only supports Euclidean distance
-                if self.distance_type != DistanceType::Euclidean {
-                    panic!("Frechet only supports Euclidean distance");
-                }
+                debug_assert_eq!(self.distance_type, DistanceType::Euclidean);
                 crate::distance::frechet::frechet(traj1, traj2)
             }
         }
@@ -395,7 +547,7 @@ impl Metric {
 /// let metric = Metric::new(
 ///     DistanceAlgorithm::SSPD,
 ///     DistanceType::Euclidean
-/// );
+/// ).unwrap();
 /// let distances = pdist(&trajectories, &metric, true, false).unwrap();
 /// ```
 pub fn pdist<T>(
@@ -413,6 +565,11 @@ where
             "pdist requires at least 2 trajectories".to_string(),
         ));
     }
+
+    // Fail fast on unsupported algorithm/distance-type combinations
+    // (pre-rc.6 this panicked deep inside the pair loop).
+    metric.check_supported()?;
+    warn_if_parallel_ignored(parallel);
 
     #[cfg(feature = "progress")]
     let mut tracker = if show_progress {
@@ -475,7 +632,7 @@ fn compute_pdist_sequential<T: CoordSequence>(
 
     for i in 0..n {
         for j in (i + 1)..n {
-            let dist = metric.distance(&trajectories[i], &trajectories[j]);
+            let dist = metric.distance_unchecked(&trajectories[i], &trajectories[j]);
             distances.push(dist);
             #[cfg(feature = "progress")]
             if let Some(t) = tracker {
@@ -516,7 +673,7 @@ fn compute_pdist_parallel<T: CoordSequence + Sync>(
         pairs
             .into_par_iter()
             .map(|(i, j)| {
-                let dist = metric.distance(&trajectories[i], &trajectories[j]);
+                let dist = metric.distance_unchecked(&trajectories[i], &trajectories[j]);
                 progress.inc(1);
                 dist
             })
@@ -527,7 +684,7 @@ fn compute_pdist_parallel<T: CoordSequence + Sync>(
     {
         pairs
             .into_par_iter()
-            .map(|(i, j)| metric.distance(&trajectories[i], &trajectories[j]))
+            .map(|(i, j)| metric.distance_unchecked(&trajectories[i], &trajectories[j]))
             .collect()
     }
 }
@@ -579,7 +736,7 @@ fn compute_pdist_parallel<T: CoordSequence + Sync>(
 /// let metric = Metric::new(
 ///     DistanceAlgorithm::SSPD,
 ///     DistanceType::Euclidean
-/// );
+/// ).unwrap();
 /// let distances = cdist(&trajectories_a, &trajectories_b, &metric, true, false).unwrap();
 /// ```
 pub fn cdist<T>(
@@ -606,6 +763,10 @@ where
             "cdist requires at least 1 trajectory in the second collection".to_string(),
         ));
     }
+
+    // Fail fast on unsupported algorithm/distance-type combinations.
+    metric.check_supported()?;
+    warn_if_parallel_ignored(parallel);
 
     #[cfg(feature = "progress")]
     let mut tracker = if show_progress {
@@ -678,7 +839,7 @@ fn compute_cdist_sequential<T: CoordSequence>(
     for (i, traj_a) in trajectories_a.iter().enumerate() {
         for (j, traj_b) in trajectories_b.iter().enumerate() {
             let idx = i * n_b + j;
-            distances[idx] = metric.distance(traj_a, traj_b);
+            distances[idx] = metric.distance_unchecked(traj_a, traj_b);
         }
         #[cfg(feature = "progress")]
         if let Some(t) = tracker {
@@ -715,7 +876,7 @@ fn compute_cdist_parallel<T: CoordSequence + Sync>(
             .enumerate()
             .for_each(|(i, row)| {
                 for (j, dist) in row.iter_mut().enumerate() {
-                    *dist = metric.distance(&trajectories_a[i], &trajectories_b[j]);
+                    *dist = metric.distance_unchecked(&trajectories_a[i], &trajectories_b[j]);
                 }
                 progress.inc(n_b as u64);
             });
@@ -728,7 +889,7 @@ fn compute_cdist_parallel<T: CoordSequence + Sync>(
             .enumerate()
             .for_each(|(i, row)| {
                 for (j, dist) in row.iter_mut().enumerate() {
-                    *dist = metric.distance(&trajectories_a[i], &trajectories_b[j]);
+                    *dist = metric.distance_unchecked(&trajectories_a[i], &trajectories_b[j]);
                 }
             });
     }

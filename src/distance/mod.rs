@@ -27,6 +27,13 @@
 ///
 /// Contains the computed distance and optionally the full DP matrix.
 /// The matrix is flattened as a 1D vector in row-major order.
+///
+/// Unlike [`TrajDistError`](crate::TrajDistError) and
+/// [`DistanceAlgorithm`](crate::DistanceAlgorithm),
+/// this is deliberately *not* `#[non_exhaustive]`: it is a plain two-field value
+/// that downstream code constructs directly (expected values in tests, cached
+/// results), and blocking that in exchange for hypothetical future fields buys
+/// nothing for a type whose shape follows from the algorithms themselves.
 #[derive(Debug, Clone, PartialEq, bincode::Encode, bincode::Decode)]
 pub struct DpResult {
     /// The computed distance value

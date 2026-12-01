@@ -118,12 +118,19 @@ impl PyMetric {
     #[staticmethod]
     #[pyo3(signature = (g, type_d = "euclidean"))]
     fn erp(g: Vec<f64>, type_d: &str) -> PyResult<Self> {
-        if g.len() < 2 {
-            return Err(PyValueError::new_err(
-                "ERP 'g' parameter must have at least 2 elements.",
-            ));
-        }
+        crate::binding::check_gap_point(&g)?;
         let algorithm = DistanceAlgorithm::ERP { g: [g[0], g[1]] };
+        let calculator = build_calculator(algorithm, type_d)?;
+        Ok(Self { inner: calculator })
+    }
+
+    /// ERP compatible with the original traj-dist library (the original
+    /// gap-penalty normalization; can differ from the standard ERP).
+    #[staticmethod]
+    #[pyo3(signature = (g, type_d = "euclidean"))]
+    fn erp_compat_traj_dist(g: Vec<f64>, type_d: &str) -> PyResult<Self> {
+        crate::binding::check_gap_point(&g)?;
+        let algorithm = DistanceAlgorithm::ERPCompatTrajDist { g: [g[0], g[1]] };
         let calculator = build_calculator(algorithm, type_d)?;
         Ok(Self { inner: calculator })
     }
@@ -138,14 +145,16 @@ impl PyMetric {
         let algorithm = DistanceAlgorithm::EDwP;
         let distance_type = DistanceType::Euclidean;
         Ok(Self {
-            inner: Metric::new(algorithm, distance_type),
+            inner: Metric::new(algorithm, distance_type)
+                .map_err(|e| PyValueError::new_err(e.to_string()))?,
         })
     }
 
     /// Frechet Distance (continuous).
     ///
     /// Unlike Discrete Frechet, this considers all continuous points along
-    /// the curve segments, providing an exact solution.
+    /// the curve segments; the value comes from bisecting an exact decision
+    /// procedure (see ``frechet`` for the precision contract).
     /// Note: Frechet only supports Euclidean distance (not spherical distance).
     #[staticmethod]
     #[pyo3(signature = ())]
@@ -153,7 +162,8 @@ impl PyMetric {
         let algorithm = DistanceAlgorithm::Frechet;
         let distance_type = DistanceType::Euclidean;
         Ok(Self {
-            inner: Metric::new(algorithm, distance_type),
+            inner: Metric::new(algorithm, distance_type)
+                .map_err(|e| PyValueError::new_err(e.to_string()))?,
         })
     }
 }
@@ -166,7 +176,7 @@ fn build_calculator(algorithm: DistanceAlgorithm, type_d: &str) -> PyResult<Metr
             type_d
         ))
     })?;
-    Ok(Metric::new(algorithm, distance_type))
+    Metric::new(algorithm, distance_type).map_err(|e| PyValueError::new_err(e.to_string()))
 }
 
 // ===================================================================================

@@ -33,7 +33,7 @@ fn main() {
     println!("{}", "-".repeat(60));
 
     // Calculate pairwise distances using pdist
-    let metric = Metric::new(DistanceAlgorithm::SSPD, DistanceType::Euclidean);
+    let metric = Metric::new(DistanceAlgorithm::SSPD, DistanceType::Euclidean).unwrap();
     match pdist(&trajectories, &metric, false, true) {
         Ok(compressed_distances) => {
             println!(
@@ -82,7 +82,7 @@ fn main() {
     ];
 
     for (algorithm, name) in algorithms {
-        let metric = Metric::new(algorithm, DistanceType::Euclidean);
+        let metric = Metric::new(algorithm, DistanceType::Euclidean).unwrap();
         match pdist(&trajectories, &metric, false, true) {
             Ok(distances) => {
                 let mean = distances.iter().sum::<f64>() / distances.len() as f64;
@@ -108,7 +108,7 @@ fn main() {
     let traj_set_b: Vec<_> = trajectories.iter().skip(5).cloned().collect();
 
     // Calculate distance matrix using cdist
-    let metric = Metric::new(DistanceAlgorithm::SSPD, DistanceType::Euclidean);
+    let metric = Metric::new(DistanceAlgorithm::SSPD, DistanceType::Euclidean).unwrap();
     match cdist(&traj_set_a, &traj_set_b, &metric, false, true) {
         Ok(distance_matrix) => {
             let rows = traj_set_a.len();
@@ -137,22 +137,23 @@ fn main() {
     println!("\n4. cdist with Spherical Distance");
     println!("{}", "-".repeat(60));
 
-    // Create trajectories with geographic coordinates (latitude, longitude)
+    // Create trajectories with geographic coordinates, in the traj-dist
+    // convention: [longitude, latitude] pairs in degrees
     let geo_trajectories = vec![
         vec![
-            [40.7128, -74.0060],
-            [40.7306, -73.9352],
-            [40.6413, -73.7781],
+            [-74.0060, 40.7128],
+            [-73.9352, 40.7306],
+            [-73.7781, 40.6413],
         ], // New York
         vec![
-            [34.0522, -118.2437],
-            [34.0522, -118.2437],
-            [33.9425, -118.4081],
+            [-118.2437, 34.0522],
+            [-118.2437, 34.0522],
+            [-118.4081, 33.9425],
         ], // Los Angeles
-        vec![[51.5074, -0.1278], [51.4700, -0.4543], [51.5055, -0.2799]], // London
+        vec![[-0.1278, 51.5074], [-0.4543, 51.4700], [-0.2799, 51.5055]], // London
     ];
 
-    let metric = Metric::new(DistanceAlgorithm::SSPD, DistanceType::Spherical);
+    let metric = Metric::new(DistanceAlgorithm::SSPD, DistanceType::Spherical).unwrap();
     match cdist(&geo_trajectories, &geo_trajectories, &metric, false, true) {
         Ok(distance_matrix) => {
             let rows = geo_trajectories.len();
@@ -179,7 +180,7 @@ fn main() {
     println!("\n5. pdist with Parallel Processing");
     println!("{}", "-".repeat(60));
 
-    let metric = Metric::new(DistanceAlgorithm::SSPD, DistanceType::Euclidean);
+    let metric = Metric::new(DistanceAlgorithm::SSPD, DistanceType::Euclidean).unwrap();
 
     // Sequential
     match pdist(&trajectories, &metric, false, true) {
@@ -205,7 +206,7 @@ fn main() {
     println!("\n6. cdist with Parallel Processing");
     println!("{}", "-".repeat(60));
 
-    let metric = Metric::new(DistanceAlgorithm::DTW, DistanceType::Euclidean);
+    let metric = Metric::new(DistanceAlgorithm::DTW, DistanceType::Euclidean).unwrap();
 
     // Sequential
     match cdist(&traj_set_a, &traj_set_b, &metric, false, true) {

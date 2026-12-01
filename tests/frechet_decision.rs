@@ -169,7 +169,7 @@ fn batch_metric_matches_bare_frechet_bitwise() {
                 .collect()
         })
         .collect();
-    let metric = Metric::new(DistanceAlgorithm::Frechet, DistanceType::Euclidean);
+    let metric = Metric::new(DistanceAlgorithm::Frechet, DistanceType::Euclidean).unwrap();
 
     let flat = pdist(&trajs, &metric, false, false).unwrap();
     let mut k = 0;

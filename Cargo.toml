@@ -2,6 +2,7 @@
 name = "traj-dist-rs"
 version = "1.0.0-rc.6"
 edition = "2024"
+rust-version = "1.85"
 authors = ["Chao Song"]
 license = "MIT"
 description = "High-performance trajectory distance & similarity measures in Rust with Python bindings"
@@ -39,3 +40,7 @@ indicatif = { version = "0.17", features = ["rayon"], optional = true }
 [dev-dependencies]
 tempfile = "3"
 rand = "0.8"
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

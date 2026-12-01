@@ -113,22 +113,54 @@ impl AsCoord for [f64; 2] {
     }
 }
 
-impl AsCoord for &[f64; 2] {
+/// Implementation of `AsCoord` for references to coordinates
+///
+/// Blanket-lifts any `AsCoord` point type through one level of reference
+/// (covers `&[f64; 2]`, `&MyPoint`, ...).
+impl<T: AsCoord + ?Sized> AsCoord for &T {
     fn x(&self) -> f64 {
-        self[0]
+        (**self).x()
     }
 
     fn y(&self) -> f64 {
-        self[1]
+        (**self).y()
     }
 }
 
-/// Implementation of `CoordSequence` for vector of 2-element f64 arrays
+/// Implementation of `CoordSequence` for coordinate slices
 ///
-/// This implementation allows `Vec<[f64; 2]>` to be used as a sequence of coordinates,
-/// which is a common representation for trajectories.
-impl CoordSequence for Vec<[f64; 2]> {
-    type Coord = [f64; 2];
+/// Any `[T]` whose elements implement [`AsCoord`] is a coordinate sequence.
+impl<T: AsCoord + Copy> CoordSequence for [T] {
+    type Coord = T;
+
+    fn len(&self) -> usize {
+        self.len()
+    }
+
+    fn get(&self, i: usize) -> Self::Coord {
+        self[i]
+    }
+}
+
+/// Implementation of `CoordSequence` for fixed-size coordinate arrays
+impl<T: AsCoord + Copy, const N: usize> CoordSequence for [T; N] {
+    type Coord = T;
+
+    fn len(&self) -> usize {
+        N
+    }
+
+    fn get(&self, i: usize) -> Self::Coord {
+        self[i]
+    }
+}
+
+/// Implementation of `CoordSequence` for vectors of coordinates
+///
+/// Blanket-lifts `Vec<T>` for any point type `T: AsCoord`, so user-defined
+/// point types work without implementing anything else.
+impl<T: AsCoord + Copy> CoordSequence for Vec<T> {
+    type Coord = T;
 
     fn len(&self) -> usize {
         self.as_slice().len()
@@ -136,5 +168,21 @@ impl CoordSequence for Vec<[f64; 2]> {
 
     fn get(&self, i: usize) -> Self::Coord {
         self.as_slice()[i]
+    }
+}
+
+/// Implementation of `CoordSequence` for shared coordinate sequences
+///
+/// Lets `&T` (e.g. `&Vec<[f64; 2]>`, `&[[f64; 2]]`, `&MyTraj`) be passed
+/// wherever a sequence is expected.
+impl<T: CoordSequence + ?Sized> CoordSequence for &T {
+    type Coord = T::Coord;
+
+    fn len(&self) -> usize {
+        (**self).len()
+    }
+
+    fn get(&self, i: usize) -> Self::Coord {
+        (**self).get(i)
     }
 }

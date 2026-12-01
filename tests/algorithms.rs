@@ -603,11 +603,13 @@ fn test_edr_dual_convention_pairwise_vs_batch() {
     // Batch computation must match the pairwise results for both conventions.
     let extra: Vec<[f64; 2]> = vec![[5.0, 5.0], [6.0, 6.0]];
     let trajs: Vec<Vec<[f64; 2]>> = vec![t0.clone(), t1.clone(), extra.clone()];
-    let paper_metric = Metric::new(DistanceAlgorithm::EDR { eps: 0.5 }, DistanceType::Euclidean);
+    let paper_metric =
+        Metric::new(DistanceAlgorithm::EDR { eps: 0.5 }, DistanceType::Euclidean).unwrap();
     let compat_metric = Metric::new(
         DistanceAlgorithm::EDRCompatTrajDist { eps: 0.5 },
         DistanceType::Euclidean,
-    );
+    )
+    .unwrap();
 
     let d_paper = pdist(&trajs, &paper_metric, false, false).unwrap();
     let d_compat = pdist(&trajs, &compat_metric, false, false).unwrap();
