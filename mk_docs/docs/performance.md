@@ -4,9 +4,9 @@ Benchmarks are summarized using the **median runtime**.
 
 ## TL;DR
 
-- `traj-dist-rs` is on average **~231x faster** than `traj-dist (Python)`
-- `traj-dist-rs` is on average **~15.3x faster** than `traj-dist (Cython)`
-- Parallel batch execution reaches up to **~61.1x speedup** over `traj-dist (Cython)` on large inputs
+- `traj-dist-rs` is on average **~232x faster** than `traj-dist (Python)`
+- `traj-dist-rs` is on average **~6.4x faster** than `traj-dist (Cython)`
+- Parallel batch execution reaches up to **~60.7x speedup** over `traj-dist (Cython)` on large inputs
 
 ## Benchmark Scope
 
@@ -16,13 +16,20 @@ Algorithms covered:
 
 - DISCRET_FRECHET
 - DTW
-- EDR
+- EDR (measured via `edr_compat_traj_dist`, the convention implemented by the Cython baseline; the paper-convention `edr` runs the identical DP with identical runtime)
 - EDWP (Euclidean only, no Cython implementation; Python baseline from [TrajCL](https://github.com/changyanchuan/TrajCL))
 - ERP
-- FRECHET (Euclidean only, Cython implementation only; no Python implementation in upstream traj-dist)
 - HAUSDORFF
 - LCSS
 - SSPD
+
+Excluded: **continuous FRECHET**. Since 1.0.0-rc.6 the upstream traj-dist
+kernel is known to be a defective approximation (e.g. it returns
+8.94427190999916 instead of the exact 10.0 for `[[0,0],[10,0]]` vs
+`[[0,0],[5,10],[10,0]]`), so its runtime does not measure the same
+computation; `traj-dist-rs` computes the exact value instead (exact
+decision predicate bisected to machine precision, O(n*m*log(1/tol))).
+See the CHANGELOG for details.
 
 Distance types:
 
@@ -44,29 +51,28 @@ Batch benchmarks compare Rust and Cython implementations.
 
 | algorithm       | distance_type   | hyperparam                         | traj-dist-rs   | traj-dist (Cython)   | traj-dist (Python)   | traj-dist-rs vs traj-dist (Cython)   | traj-dist-rs vs traj-dist (Python)   |
 |:----------------|:----------------|:-----------------------------------|:---------------|:---------------------|:---------------------|:-------------------------------------|:-------------------------------------|
-| DISCRET_FRECHET | euclidean       | eps=None; g=None                   | 0.0009 ms      | 0.0061 ms            | 0.4330 ms            | 6.78x                                | 481.11x                              |
-| DTW             | euclidean       | eps=None; g=None                   | 0.0008 ms      | 0.0069 ms            | 0.4282 ms            | 8.63x                                | 535.25x                              |
-| DTW             | spherical       | eps=None; g=None                   | 0.0026 ms      | 0.0090 ms            | 0.3717 ms            | 3.46x                                | 142.96x                              |
-| EDR             | euclidean       | eps=0.01; g=None                   | 0.0010 ms      | 0.0077 ms            | 0.2953 ms            | 7.70x                                | 295.30x                              |
-| EDR             | spherical       | eps=0.01; g=None                   | 0.0029 ms      | 0.0114 ms            | 0.2057 ms            | 3.93x                                | 70.93x                               |
-| EDWP            | euclidean       | eps=None; g=None                   | 0.0029 ms      | N/A                  | 1.1206 ms            | N/A                                  | 386.41x                              |
-| ERP             | euclidean       | eps=None; g=[-122.41443, 37.77646] | 0.0016 ms      | 0.0240 ms            | 0.2574 ms            | 15.00x                               | 160.88x                              |
-| ERP             | spherical       | eps=None; g=[-122.41443, 37.77646] | 0.0040 ms      | 0.0334 ms            | 0.8215 ms            | 8.35x                                | 205.38x                              |
-| FRECHET         | euclidean       | eps=None; g=None                   | 0.0152 ms      | 1.9191 ms            | N/A                  | 126.25x                              | N/A                                  |
-| HAUSDORFF       | euclidean       | eps=None; g=None                   | 0.0014 ms      | 0.0160 ms            | 0.3951 ms            | 11.43x                               | 282.18x                              |
-| HAUSDORFF       | spherical       | eps=None; g=None                   | 0.0249 ms      | 0.0735 ms            | 1.2738 ms            | 2.95x                                | 51.16x                               |
-| LCSS            | euclidean       | eps=0.01; g=None                   | 0.0009 ms      | 0.0058 ms            | 0.2816 ms            | 6.44x                                | 312.89x                              |
-| LCSS            | spherical       | eps=0.01; g=None                   | 0.0028 ms      | 0.0085 ms            | 0.1661 ms            | 3.04x                                | 59.32x                               |
-| SSPD            | euclidean       | eps=None; g=None                   | 0.0020 ms      | 0.0170 ms            | 0.4019 ms            | 8.50x                                | 200.93x                              |
-| SSPD            | spherical       | eps=None; g=None                   | 0.0325 ms      | 0.0746 ms            | 1.7528 ms            | 2.30x                                | 53.93x                               |
+| DISCRET_FRECHET | euclidean       | eps=None; g=None                   | 0.0011 ms      | 0.0087 ms            | 0.4626 ms            | 7.91x                                | 420.50x                              |
+| DTW             | euclidean       | eps=None; g=None                   | 0.0009 ms      | 0.0076 ms            | 0.4993 ms            | 8.44x                                | 554.72x                              |
+| DTW             | spherical       | eps=None; g=None                   | 0.0026 ms      | 0.0107 ms            | 0.4125 ms            | 4.12x                                | 158.67x                              |
+| EDR             | euclidean       | eps=0.01; g=None                   | 0.0010 ms      | 0.0068 ms            | 0.2960 ms            | 6.80x                                | 296.00x                              |
+| EDR             | spherical       | eps=0.01; g=None                   | 0.0030 ms      | 0.0174 ms            | 0.2187 ms            | 5.80x                                | 72.92x                               |
+| EDWP            | euclidean       | eps=None; g=None                   | 0.0032 ms      | N/A                  | 1.2260 ms            | N/A                                  | 383.11x                              |
+| ERP             | euclidean       | eps=None; g=[-122.41443, 37.77646] | 0.0024 ms      | 0.0224 ms            | 0.2735 ms            | 9.35x                                | 113.96x                              |
+| ERP             | spherical       | eps=None; g=[-122.41443, 37.77646] | 0.0051 ms      | 0.0261 ms            | 0.8576 ms            | 5.12x                                | 168.16x                              |
+| HAUSDORFF       | euclidean       | eps=None; g=None                   | 0.0013 ms      | 0.0162 ms            | 0.4531 ms            | 12.46x                               | 348.54x                              |
+| HAUSDORFF       | spherical       | eps=None; g=None                   | 0.0248 ms      | 0.0817 ms            | 1.3722 ms            | 3.30x                                | 55.44x                               |
+| LCSS            | euclidean       | eps=0.01; g=None                   | 0.0009 ms      | 0.0060 ms            | 0.3034 ms            | 6.67x                                | 337.17x                              |
+| LCSS            | spherical       | eps=0.01; g=None                   | 0.0027 ms      | 0.0099 ms            | 0.1702 ms            | 3.69x                                | 63.06x                               |
+| SSPD            | euclidean       | eps=None; g=None                   | 0.0025 ms      | 0.0190 ms            | 0.5225 ms            | 7.58x                                | 209.00x                              |
+| SSPD            | spherical       | eps=None; g=None                   | 0.0357 ms      | 0.0764 ms            | 2.2901 ms            | 2.14x                                | 64.15x                               |
 
 ## Key Findings
 
-- Against `traj-dist (Cython)`, the largest single-case speedup is **126.25x** on **FRECHET (euclidean)**.
-- Against `traj-dist (Python)`, the largest single-case speedup is **535.25x** on **DTW (euclidean)**.
-- On **euclidean** benchmarks, `traj-dist-rs` is on average **23.84x** faster than `traj-dist (Cython)` and **331.87x** faster than `traj-dist (Python)`.
-- On **spherical** benchmarks, `traj-dist-rs` is on average **4.00x** faster than `traj-dist (Cython)` and **97.28x** faster than `traj-dist (Python)`.
-- In batch mode, parallel Rust reaches up to **61.10x** speedup on `pdist` and **48.46x** on `cdist`.
+- Against `traj-dist (Cython)`, the largest single-case speedup is **12.46x** on **HAUSDORFF (euclidean)**.
+- Against `traj-dist (Python)`, the largest single-case speedup is **554.72x** on **DTW (euclidean)**.
+- On **euclidean** benchmarks, `traj-dist-rs` is on average **8.46x** faster than `traj-dist (Cython)` and **332.87x** faster than `traj-dist (Python)`.
+- On **spherical** benchmarks, `traj-dist-rs` is on average **4.03x** faster than `traj-dist (Cython)` and **97.07x** faster than `traj-dist (Python)`.
+- In batch mode, parallel Rust reaches up to **60.66x** speedup on `pdist` and **47.21x** on `cdist`.
 
 ## Batch Computation
 
@@ -82,18 +88,18 @@ Batch benchmarks compare Rust and Cython implementations.
 
 | Function   | Distance Type   |   Traj Length |   Distances | traj-dist (Cython) (ms)   | traj-dist-rs Seq (ms)   | traj-dist-rs Par (ms)   | Speedup (Seq)   | Speedup (Par)   |
 |:-----------|:----------------|--------------:|------------:|:--------------------------|:------------------------|:------------------------|:----------------|:----------------|
-| cdist      | euclidean       |            10 |          25 | 0.1842 ms                 | 0.0414 ms               | 0.3811 ms               | 4.45x           | 0.48x           |
-| cdist      | euclidean       |           100 |          25 | 16.4476 ms                | 0.9475 ms               | 0.8907 ms               | 17.36x          | 18.47x          |
-| cdist      | euclidean       |          1000 |          25 | 1467.9222 ms              | 126.4213 ms             | 30.2903 ms              | 11.61x          | 48.46x          |
-| cdist      | spherical       |            10 |          25 | 0.2605 ms                 | 0.1122 ms               | 0.5688 ms               | 2.32x           | 0.46x           |
-| cdist      | spherical       |           100 |          25 | 23.7994 ms                | 10.0824 ms              | 2.7441 ms               | 2.36x           | 8.67x           |
-| cdist      | spherical       |          1000 |          25 | 2691.1131 ms              | 857.7901 ms             | 239.6442 ms             | 3.14x           | 11.23x          |
-| pdist      | euclidean       |            10 |          10 | 0.1301 ms                 | 0.0090 ms               | 0.3618 ms               | 14.46x          | 0.36x           |
-| pdist      | euclidean       |           100 |          10 | 6.6328 ms                 | 0.6956 ms               | 1.1937 ms               | 9.54x           | 5.56x           |
-| pdist      | euclidean       |          1000 |          10 | 574.1788 ms               | 40.9131 ms              | 9.3981 ms               | 14.03x          | 61.10x          |
-| pdist      | spherical       |            10 |          10 | 0.1453 ms                 | 0.0478 ms               | 0.3555 ms               | 3.04x           | 0.41x           |
-| pdist      | spherical       |           100 |          10 | 10.3956 ms                | 4.3205 ms               | 2.5783 ms               | 2.41x           | 4.03x           |
-| pdist      | spherical       |          1000 |          10 | 1082.8202 ms              | 371.9546 ms             | 62.9440 ms              | 2.91x           | 17.20x          |
+| cdist      | euclidean       |            10 |          25 | 0.2234 ms                 | 0.0222 ms               | 0.3444 ms               | 10.06x          | 0.65x           |
+| cdist      | euclidean       |           100 |          25 | 18.0572 ms                | 1.3627 ms               | 0.6576 ms               | 13.25x          | 27.46x          |
+| cdist      | euclidean       |          1000 |          25 | 1470.3660 ms              | 131.9624 ms             | 31.1454 ms              | 11.14x          | 47.21x          |
+| cdist      | spherical       |            10 |          25 | 0.3427 ms                 | 0.1155 ms               | 0.6189 ms               | 2.97x           | 0.55x           |
+| cdist      | spherical       |           100 |          25 | 25.2580 ms                | 10.8127 ms              | 2.4579 ms               | 2.34x           | 10.28x          |
+| cdist      | spherical       |          1000 |          25 | 2676.5739 ms              | 911.4874 ms             | 247.5890 ms             | 2.94x           | 10.81x          |
+| pdist      | euclidean       |            10 |          10 | 0.0832 ms                 | 0.0084 ms               | 0.6745 ms               | 9.90x           | 0.12x           |
+| pdist      | euclidean       |           100 |          10 | 8.0295 ms                 | 0.5440 ms               | 0.4719 ms               | 14.76x          | 17.02x          |
+| pdist      | euclidean       |          1000 |          10 | 626.9434 ms               | 62.1448 ms              | 10.3346 ms              | 10.09x          | 60.66x          |
+| pdist      | spherical       |            10 |          10 | 0.1509 ms                 | 0.0338 ms               | 0.5559 ms               | 4.46x           | 0.27x           |
+| pdist      | spherical       |           100 |          10 | 9.7255 ms                 | 3.1323 ms               | 1.5613 ms               | 3.10x           | 6.23x           |
+| pdist      | spherical       |          1000 |          10 | 1072.3836 ms              | 437.9261 ms             | 65.2901 ms              | 2.45x           | 16.42x          |
 
 ### Notes
 

@@ -14,8 +14,8 @@ A high-performance Rust implementation of trajectory distance algorithms with Py
 
 ### Why traj-dist-rs?
 
-- **Performance**: **~231x faster** than Python implementation and **~15.3x faster** than Cython implementation on average
-- **Batch Computation**: Native `pdist` and `cdist` functions with parallel support up to **61.1x** faster than `traj-dist`
+- **Performance**: **~232x faster** than Python implementation and **~6.4x faster** than Cython implementation on average
+- **Batch Computation**: Native `pdist` and `cdist` functions with parallel support up to **60.7x** faster than `traj-dist`
 - **Zero Dependencies**: Only requires **numpy >= 1.21** - no heavy dependencies like polars, pyarrow, pandas, or shapely
 - **Safety**: Rust's memory safety guarantees eliminate common runtime errors
 - **Cross-platform**: Supports Linux, macOS, and Windows with native binaries

@@ -72,20 +72,26 @@ def load_baseline_trajectories(baseline_path: Path) -> pl.DataFrame:
 
 
 # Algorithms that don't accept distance_type parameter
-ALGORITHMS_WITHOUT_DISTANCE_TYPE = {"edwp", "frechet"}
+ALGORITHMS_WITHOUT_DISTANCE_TYPE = {"edwp"}
 
 
 def get_rust_function(algorithm_name: str):
     """Get Rust algorithm function"""
     # Algorithm name to function name mapping
+    # NOTE: EDR is benchmarked via edr_compat_traj_dist so that the Rust side
+    # computes the same convention as the Cython baseline (the paper-convention
+    # `edr` runs the identical DP and has identical runtime).
+    # Continuous FRECHET is intentionally absent: since 1.0.0-rc.6 the upstream
+    # Cython kernel is a defective approximation (documented in CHANGELOG), so
+    # its runtime does not measure the same computation and no speedup is
+    # reported for it.
     function_map = {
         "sspd": "sspd",
         "dtw": "dtw",
         "hausdorff": "hausdorff",
         "discret_frechet": "discret_frechet",
-        "frechet": "frechet",
         "lcss": "lcss",
-        "edr": "edr",
+        "edr": "edr_compat_traj_dist",
         "erp": "erp_compat_traj_dist",
         "sowd_grid": "sowd_grid",
         "edwp": "edwp",

@@ -105,6 +105,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only — it is not exact; CGAL main-source downgraded to optional add-on because
   no pip wheel >= 6.2 exists and apt needs root)
 
+#### Benchmark Methodology (performance report regenerated)
+- Continuous Fréchet is removed from the speedup comparison: the upstream
+  traj-dist kernel computes a provably incorrect value (see above), so its
+  runtime does not measure the same computation and a speedup against it is
+  meaningless. The report now carries an explanatory exclusion note instead
+- EDR and ERP are benchmarked on the Rust side via `edr_compat_traj_dist` /
+  `erp_compat_traj_dist`, matching the convention the Cython baseline implements
+  (the paper-convention `edr`/`erp_standard` run the identical DP with identical
+  runtime, so their speedups are unchanged)
+- All other algorithm comparisons are unaffected by rc.6 changes (the SSPD
+  spherical semantics fix halves values but not runtimes)
+
 ### Fixed
 
 #### ERP Standard (rolling mode) Boundary Initialization

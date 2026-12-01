@@ -235,17 +235,26 @@ The benchmark script tests the following distance algorithms:
 4. **LCSS** (Longest Common Subsequence)
 5. **EDR** (Edit Distance on Real sequence)
 6. **ERP** (Edit distance with Real Penalty)
-7. **Frechet Distance** (Continuous) — Euclidean distance only, Cython implementation only; no Python implementation in upstream traj-dist
-8. **Discret Frechet Distance**
-9. **EDwP** (Edit Distance with Projections) — Euclidean distance only, no Cython implementation
+7. **Discret Frechet Distance**
+8. **EDwP** (Edit Distance with Projections) — Euclidean distance only, no Cython implementation
 
-Algorithms 1–6 and 8 support two distance types:
+Algorithms 1–7 support two distance types:
 - **Euclidean**: Euclidean distance based on 2D coordinates
 - **Spherical**: Haversine distance based on 2D coordinates (spherical distance)
 
-Algorithm 7 (Frechet) only supports Euclidean distance. Frechet is benchmarked as Rust vs Cython only (no Python implementation available in upstream traj-dist).
+EDR and ERP are benchmarked on the Rust side via `edr_compat_traj_dist` /
+`erp_compat_traj_dist`, so both sides compute the same convention as the Cython
+baseline (the paper-convention `edr` / `erp_standard` run the identical DP with
+identical runtime).
 
-Algorithm 9 (EDwP) only supports Euclidean distance. EDwP is benchmarked as Rust vs Python (using the reference Python implementation from [TrajCL](https://github.com/changyanchuan/TrajCL)). There is no Cython implementation available for EDwP.
+**Excluded: Frechet Distance (Continuous).** Since 1.0.0-rc.6 the upstream
+traj-dist kernel is known to be a defective approximation (e.g. it returns
+8.94427190999916 instead of the exact 10.0 for `[[0,0],[10,0]]` vs
+`[[0,0],[5,10],[10,0]]`), so its runtime does not measure the same computation.
+`traj-dist-rs` computes the exact value instead (exact decision predicate
+bisected to machine precision, O(n*m*log(1/tol))); see the CHANGELOG.
+
+Algorithm 8 (EDwP) only supports Euclidean distance. EDwP is benchmarked as Rust vs Python (using the reference Python implementation from [TrajCL](https://github.com/changyanchuan/TrajCL)). There is no Cython implementation available for EDwP.
 
 ## 6. References
 

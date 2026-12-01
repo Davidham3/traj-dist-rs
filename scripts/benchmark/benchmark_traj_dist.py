@@ -102,9 +102,10 @@ def get_traj_dist_functions(implementation: str):
             "discret_frechet": {
                 "euclidean": tdist.c_discret_frechet,
             },
-            "frechet": {
-                "euclidean": tdist.c_frechet,
-            },
+            # Continuous FRECHET is excluded from the benchmark since
+            # 1.0.0-rc.6: the upstream c_frechet kernel is a defective
+            # approximation (see traj-dist-rs CHANGELOG), so its runtime is
+            # not comparable to the exact Rust kernel.
             "lcss": {
                 "euclidean": tdist.c_e_lcss,
                 "spherical": tdist.c_g_lcss,

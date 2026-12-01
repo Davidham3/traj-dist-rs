@@ -27,9 +27,9 @@ A high-performance Rust implementation of trajectory distance algorithms with Py
 ![traj-dist-rs benchmark speedup](mk_docs/docs/assets/benchmark_speedup_readme.svg)
 
 **Median benchmark summary**:
-- **~231x faster than `traj-dist (Python)`** on average
-- **~15.3x faster than `traj-dist (Cython)`** on average
-- Parallel batch `pdist` / `cdist` reaches up to **~61.1x speedup** on large inputs
+- **~232x faster than `traj-dist (Python)`** on average
+- **~6.4x faster than `traj-dist (Cython)`** on average
+- Parallel batch `pdist` / `cdist` reaches up to **~60.7x speedup** on large inputs
 
 See [performance.md](mk_docs/docs/performance.md) for the full benchmark report and additional plots.
 
