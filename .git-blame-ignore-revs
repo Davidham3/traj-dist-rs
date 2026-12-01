@@ -1,0 +1,8 @@
+# Commits whose changes git blame should look past.
+# Anything listed here stays in git log and git show; only blame attributes the
+# touched lines to the earlier commit that really introduced them.
+#
+# 865751c relaid every Python file with ruff format after black and isort were
+# dropped. Blaming a wrapped import list or a folded assert to a formatting
+# commit hides the change that put that name or assertion there in the first place.
+865751cf2573c739a65000674347534a977a2166
