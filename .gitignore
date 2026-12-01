@@ -49,9 +49,6 @@ target/
 # Documentation
 docs/_build/
 
-# pytest
-py_tests/data/cython_samples/
-
 # Traj-dist submodule
 traj-dist/.venv/
 traj-dist/build/
