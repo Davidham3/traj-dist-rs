@@ -219,9 +219,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Generated stubs stop fighting the formatter: `stub_gen` followed by `ruff format`
   is byte-idempotent, so a build no longer leaves
   `python/traj_dist_rs/_lib.pyi` modified the way black used to restyle it
-- `.git-blame-ignore-revs` records the one-time relayout commit (11 Python files,
-  each checked to have an identical AST before and after) so blame still names the
-  change that put a line there
+- The relayout touched 11 Python files and was checked to leave every AST
+  identical, so that commit's diff is layout only. `git blame` attributes the
+  reformatted lines to it: `.git-blame-ignore-revs` would hide that, but the list
+  has to be maintained and it only helps blame, so this repository does not carry
+  one
 - Cargo-side checks are untouched: `cargo fmt` and `cargo clippy -D warnings`
 
 #### Published Package Contents Trimmed
@@ -230,11 +232,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sdist from the same file list: `py_tests/` (the Python test suite plus its 3.5 MB
   of Cython reference-answer parquet fixtures), `scripts/`, the static-site plumbing
   (`mk_docs/mkdocs.yml`, `mk_docs/gen_ref_pages.py`, `mk_docs/docs/overrides/`),
-  `.github/`, `.devcontainer/`, `uv.lock`, `context7.json`, `.python-version` and
-  `.git-blame-ignore-revs`
+  `.github/`, `.devcontainer/`, `uv.lock`, `context7.json` and `.python-version`
 - The crate goes from 188 files / 5.1 MiB (2.9 MiB compressed) to 96 files /
-  918.6 KiB (191.4 KiB compressed); the sdist payload from 187 files / 5.08 MiB to
-  95 files / 0.91 MiB
+  0.9 MiB (about 190 KiB compressed); the sdist payload from 187 files / 5.08 MiB
+  to 95 files / 0.91 MiB
 - Kept on purpose: `src/`, `python/`, `tests/` with the vendored
   `tests/fixtures/frechet/*.npz` (cargo test reads them), `examples/`, `README.md`,
   `CHANGELOG.md`, `LICENSE`, `pyproject.toml`, and `mk_docs/docs/` because the

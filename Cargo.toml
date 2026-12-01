@@ -32,7 +32,6 @@ categories = ["algorithms", "science::geo", "api-bindings"]
 exclude = [
     "/.devcontainer/",
     "/.github/",
-    "/.git-blame-ignore-revs",
     "/.python-version",
     "/context7.json",
     "/mk_docs/docs/overrides/",
