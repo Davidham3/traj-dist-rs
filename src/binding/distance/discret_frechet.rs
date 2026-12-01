@@ -68,6 +68,14 @@ pub fn discret_frechet(
     }
 
     let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
+    // Pre-flight the DP matrix allocation: huge full-matrix requests
+    // would abort the process inside the allocator instead of erroring.
+    crate::binding::check_dp_budget(
+        crate::traits::DistanceCalculator::len_seq1(&calculator),
+        crate::traits::DistanceCalculator::len_seq2(&calculator),
+        use_full_matrix,
+    )?;
+
     let result = crate::distance::discret_frechet::discret_frechet(&calculator, use_full_matrix);
 
     Ok(PyDpResult { inner: result })
@@ -152,6 +160,14 @@ pub fn discret_frechet_with_matrix<'py>(
     // Create a precomputed distance calculator with flat array (zero-copy)
     let calculator =
         crate::distance::base::PrecomputedDistanceCalculator::new(distance_matrix_slice, n0, n1);
+
+    // Pre-flight the DP matrix allocation: huge full-matrix requests
+    // would abort the process inside the allocator instead of erroring.
+    crate::binding::check_dp_budget(
+        crate::traits::DistanceCalculator::len_seq1(&calculator),
+        crate::traits::DistanceCalculator::len_seq2(&calculator),
+        use_full_matrix,
+    )?;
 
     // Compute Discret Frechet using the calculator
     let result = crate::distance::discret_frechet::discret_frechet(&calculator, use_full_matrix);

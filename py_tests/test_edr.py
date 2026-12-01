@@ -49,7 +49,9 @@ class TestEDRPaperEuclidean(DistanceTestWithHyperparameters):
         metainfo_rows = _filter_metainfo(all_metainfo, "euclidean", "paper")
 
         if not metainfo_rows:
-            pytest.skip("EDR paper Euclidean distance test data not found")
+            # Policy: fail loudly, never skip (see conftest.py):
+            # a skip would silently shrink the correctness net.
+            raise RuntimeError("EDR paper Euclidean distance test data not found")
 
         for metainfo in metainfo_rows:
             eps = get_hyperparameter_value_from_metainfo(metainfo)
@@ -92,7 +94,9 @@ class TestEDRPaperSpherical(DistanceTestWithHyperparameters):
         metainfo_rows = _filter_metainfo(all_metainfo, "spherical", "paper")
 
         if not metainfo_rows:
-            pytest.skip("EDR paper Spherical distance test data not found")
+            # Policy: fail loudly, never skip (see conftest.py):
+            # a skip would silently shrink the correctness net.
+            raise RuntimeError("EDR paper Spherical distance test data not found")
 
         for metainfo in metainfo_rows:
             eps = get_hyperparameter_value_from_metainfo(metainfo)
@@ -141,7 +145,9 @@ class TestEDRCompatTrajDistEuclidean(DistanceTestWithHyperparameters):
         metainfo_rows = _filter_metainfo(all_metainfo, "euclidean", "cydist")
 
         if not metainfo_rows:
-            pytest.skip("EDR compat Euclidean distance test data not found")
+            # Policy: fail loudly, never skip (see conftest.py):
+            # a skip would silently shrink the correctness net.
+            raise RuntimeError("EDR compat Euclidean distance test data not found")
 
         for metainfo in metainfo_rows:
             eps = get_hyperparameter_value_from_metainfo(metainfo)
@@ -185,7 +191,9 @@ class TestEDRCompatTrajDistSpherical(DistanceTestWithHyperparameters):
         metainfo_rows = _filter_metainfo(all_metainfo, "spherical", "cydist")
 
         if not metainfo_rows:
-            pytest.skip("EDR compat Spherical distance test data not found")
+            # Policy: fail loudly, never skip (see conftest.py):
+            # a skip would silently shrink the correctness net.
+            raise RuntimeError("EDR compat Spherical distance test data not found")
 
         for metainfo in metainfo_rows:
             eps = get_hyperparameter_value_from_metainfo(metainfo)
@@ -303,7 +311,7 @@ class TestEDRParameterValidation(DistanceTestWithHyperparameters):
         self._check_invalid_trajectory_format()
 
     def test_edr_eps_parameter(self):
-        """Test eps parameter effect"""
+        """Test eps parameter effect and validation"""
         traj1 = [[0.0, 0.0], [1.0, 1.0]]
         traj2 = [[0.0, 0.0], [1.0, 1.0]]
 
@@ -311,11 +319,11 @@ class TestEDRParameterValidation(DistanceTestWithHyperparameters):
         distance_small = self._call_distance_function(traj1, traj2, "euclidean", 1e-6)
         assert distance_small < 1e-8
 
-        # eps < 0 should also work (won't match any points since distance is always >= 0)
-        distance_negative = self._call_distance_function(
-            traj1, traj2, "euclidean", -1.0
-        )
-        assert distance_negative == 1.0
+        # Degenerate thresholds (negative / NaN / infinite) are rejected at
+        # the boundary: they silently disable matching instead of erroring.
+        for bad_eps in (-1.0, float("nan"), float("inf")):
+            with pytest.raises(ValueError):
+                self._call_distance_function(traj1, traj2, "euclidean", bad_eps)
 
         # Very large eps should match all points
         distance_large = self._call_distance_function(traj1, traj2, "euclidean", 1e10)

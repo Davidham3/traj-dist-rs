@@ -27,7 +27,9 @@ class TestLCSSEuclidean(DistanceTestWithHyperparameters):
         euclidean_metainfo = [m for m in lcss_metainfo if m.type_d == "euclidean"]
 
         if not euclidean_metainfo:
-            pytest.skip("LCSS Euclidean distance test data not found")
+            # Policy: fail loudly, never skip (see conftest.py):
+            # a skip would silently shrink the correctness net.
+            raise RuntimeError("LCSS Euclidean distance test data not found")
 
         # Test all eps values
         for metainfo in euclidean_metainfo:
@@ -73,7 +75,9 @@ class TestLCSSSpherical(DistanceTestWithHyperparameters):
         spherical_metainfo = [m for m in lcss_metainfo if m.type_d == "spherical"]
 
         if not spherical_metainfo:
-            pytest.skip("LCSS Spherical distance test data not found")
+            # Policy: fail loudly, never skip (see conftest.py):
+            # a skip would silently shrink the correctness net.
+            raise RuntimeError("LCSS Spherical distance test data not found")
 
         # Test all eps values
         for metainfo in spherical_metainfo:
@@ -114,7 +118,7 @@ class TestLCSSParameterValidation(DistanceTestWithHyperparameters):
         self._check_invalid_trajectory_format()
 
     def test_lcss_eps_parameter(self):
-        """Test eps parameter effect"""
+        """Test eps parameter effect and validation"""
         traj1 = [[0.0, 0.0], [1.0, 1.0]]
         traj2 = [[0.0, 0.0], [1.0, 1.0]]
 
@@ -122,11 +126,11 @@ class TestLCSSParameterValidation(DistanceTestWithHyperparameters):
         distance_small = self._call_distance_function(traj1, traj2, "euclidean", 1e-6)
         assert distance_small < 1e-8
 
-        # eps < 0 should also work (won't match any points since distance is always >= 0)
-        distance_negative = self._call_distance_function(
-            traj1, traj2, "euclidean", -1.0
-        )
-        assert distance_negative == 1.0
+        # Degenerate thresholds (negative / NaN / infinite) are rejected at
+        # the boundary: they silently disable matching instead of erroring.
+        for bad_eps in (-1.0, float("nan"), float("inf")):
+            with pytest.raises(ValueError):
+                self._call_distance_function(traj1, traj2, "euclidean", bad_eps)
 
         # Very large eps should match all points
         distance_large = self._call_distance_function(traj1, traj2, "euclidean", 1e10)

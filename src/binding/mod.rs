@@ -19,6 +19,89 @@ use pyo3::prelude::*;
 #[cfg(feature = "python-binding")]
 use pyo3_stub_gen_derive::{gen_stub_pyclass, gen_stub_pyfunction, gen_stub_pymethods};
 
+/// Validate the `eps` matching threshold of the LCSS / EDR family.
+///
+/// NaN silently disables every match (distance degenerates), a negative or
+/// infinite threshold is meaningless; reject with ValueError at the boundary.
+#[cfg(feature = "python-binding")]
+pub(crate) fn check_eps(eps: f64) -> PyResult<()> {
+    if !eps.is_finite() {
+        return Err(pyo3::exceptions::PyValueError::new_err(format!(
+            "eps must be finite, got {eps}"
+        )));
+    }
+    if eps < 0.0 {
+        return Err(pyo3::exceptions::PyValueError::new_err(format!(
+            "eps must be non-negative, got {eps}"
+        )));
+    }
+    Ok(())
+}
+
+/// Upper bound on the `f64` payload of the DP matrices one call may allocate:
+/// 4 GiB.
+///
+/// DP kernels allocate the flattened `(n0+1) x (n1+1)` matrices up front; on
+/// huge inputs that allocation aborts the process inside the allocator
+/// (SIGABRT, not a Python exception). The Python bindings pre-flight against
+/// this cap and raise `ValueError` instead. Rust callers keep full control of
+/// their memory.
+///
+/// The bound is deliberately a budget rather than exact accounting: it is
+/// meant to keep a single call from aborting the process, not to reserve
+/// every transient copy a kernel may build on its way out.
+#[cfg(feature = "python-binding")]
+pub(crate) const MAX_DP_MATRIX_BYTES: usize = 4 << 30;
+
+/// Reject a call whose peak `f64` DP tables (`rows x cols`, counting every
+/// table alive at the peak) would exceed [`MAX_DP_MATRIX_BYTES`].
+#[cfg(feature = "python-binding")]
+pub(crate) fn check_matrix_allocation(rows: usize, cols: usize) -> PyResult<()> {
+    // Saturating arithmetic keeps the check total: an `usize` overflow in the cell
+    // count saturates far above the cap, so the comparison still rejects.
+    let bytes = rows
+        .saturating_mul(cols)
+        .saturating_mul(std::mem::size_of::<f64>());
+    if bytes > MAX_DP_MATRIX_BYTES {
+        return Err(pyo3::exceptions::PyValueError::new_err(format!(
+            "DP matrix of {rows} x {cols} f64 would need {} bytes, above the {} \
+             byte limit; split the computation or compute distances in chunks",
+            bytes, MAX_DP_MATRIX_BYTES
+        )));
+    }
+    Ok(())
+}
+
+/// Pre-flight for a DP kernel that keeps a single `(len0+1) x (len1+1)` table
+/// alive when `use_full_matrix` is set. Kernels that hold more (see `lcss`)
+/// call [`check_matrix_allocation`] with their own peak.
+#[cfg(feature = "python-binding")]
+pub(crate) fn check_dp_budget(len0: usize, len1: usize, use_full_matrix: bool) -> PyResult<()> {
+    if use_full_matrix {
+        check_matrix_allocation(len0.saturating_add(1), len1.saturating_add(1))?;
+    }
+    Ok(())
+}
+
+/// Validate an ERP gap point: exactly two finite coordinates. Negative
+/// coordinates are legal (they are plain coordinates, e.g. longitudes).
+#[cfg(feature = "python-binding")]
+pub(crate) fn check_gap_point(g: &[f64]) -> PyResult<()> {
+    if g.len() != 2 {
+        return Err(pyo3::exceptions::PyValueError::new_err(format!(
+            "gap point g must have exactly 2 coordinates, got {}",
+            g.len()
+        )));
+    }
+    if !g[0].is_finite() || !g[1].is_finite() {
+        return Err(pyo3::exceptions::PyValueError::new_err(format!(
+            "gap point g must be finite, got [{}, {}]",
+            g[0], g[1]
+        )));
+    }
+    Ok(())
+}
+
 /// Python wrapper for the Rust DpResult struct
 ///
 /// This class wraps the Rust DpResult and provides Python-friendly access
@@ -98,15 +181,28 @@ impl PyDpResult {
 /// Helper function to create DpResult from pickle data
 ///
 /// Deserializes the DpResult from bincode-encoded bytes.
+///
+/// Hardening: the bincode configuration carries an allocation limit, so a
+/// hostile payload that declares an astronomically large matrix is rejected
+/// with `RuntimeError` instead of aborting the process in `with_capacity`;
+/// trailing bytes after the value are rejected as well.
 #[cfg(feature = "python-binding")]
 #[gen_stub_pyfunction]
 #[pyfunction]
 pub fn __dp_result_from_pickle(
     #[gen_stub(override_type(type_repr = "bytes"))] data: &[u8],
 ) -> PyResult<PyDpResult> {
-    bincode::decode_from_slice(data, bincode::config::standard())
-        .map(|(dp_result, _)| PyDpResult { inner: dp_result })
-        .map_err(|e| {
-            pyo3::exceptions::PyRuntimeError::new_err(format!("Deserialization failed: {}", e))
-        })
+    // 1 TiB: far above any legitimate DpResult matrix, far below the
+    // declarations a hostile payload uses to trigger an allocation abort.
+    let config = bincode::config::standard().with_limit::<{ 1 << 40 }>();
+    let (dp_result, consumed) = bincode::decode_from_slice(data, config).map_err(|e| {
+        pyo3::exceptions::PyRuntimeError::new_err(format!("Deserialization failed: {}", e))
+    })?;
+    if consumed != data.len() {
+        return Err(pyo3::exceptions::PyRuntimeError::new_err(format!(
+            "Deserialization failed: {} trailing bytes after the encoded DpResult",
+            data.len() - consumed
+        )));
+    }
+    Ok(PyDpResult { inner: dp_result })
 }

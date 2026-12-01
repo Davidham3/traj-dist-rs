@@ -2,10 +2,9 @@
 # ruff: noqa: E501, F401
 
 import builtins
-import typing
-
 import numpy
 import numpy.typing
+import typing
 
 @typing.final
 class DpResult:
@@ -116,6 +115,15 @@ class Metric:
         """
 
     @staticmethod
+    def erp_compat_traj_dist(
+        g: typing.Sequence[builtins.float], type_d: builtins.str = "euclidean"
+    ) -> Metric:
+        r"""
+        ERP compatible with the original traj-dist library (the original
+        gap-penalty normalization; can differ from the standard ERP).
+        """
+
+    @staticmethod
     def edwp() -> Metric:
         r"""
         Edit Distance with Projections.
@@ -130,7 +138,8 @@ class Metric:
         Frechet Distance (continuous).
 
         Unlike Discrete Frechet, this considers all continuous points along
-        the curve segments, providing an exact solution.
+        the curve segments; the value comes from bisecting an exact decision
+        procedure (see ``frechet`` for the precision contract).
         Note: Frechet only supports Euclidean distance (not spherical distance).
         """
 
@@ -139,6 +148,11 @@ def __dp_result_from_pickle(data: bytes) -> DpResult:
     Helper function to create DpResult from pickle data
 
     Deserializes the DpResult from bincode-encoded bytes.
+
+    Hardening: the bincode configuration carries an allocation limit, so a
+    hostile payload that declares an astronomically large matrix is rejected
+    with `RuntimeError` instead of aborting the process in `with_capacity`;
+    trailing bytes after the value are rejected as well.
     """
 
 def cdist(
@@ -812,13 +826,14 @@ def frechet(
     The implementation computes the exact value by bisecting an exact
     decision procedure ([`is_frechet_distance_at_most`]: directional
     Eiter-Mannila free-space propagation) over double-precision `eps` until
-    the bracket is at relative machine precision, returning the accepting
-    end: a certified upper bound within ~1e-12 relative of the true value
-    (bit-for-bit equal to the exact optimum whenever it is representable at
-    the scale). The invariants `Frechet <= Discrete Frechet` and monotonicity
-    hold by construction. (Versions before 1.0.0-rc.6 used a simplified
-    kernel that could deviate from the exact value in both directions; e.g.
-    it returned 8.94427190999916 instead of 10.0 for `[[0,0],[10,0]]` vs
+    adjacent doubles meet, returning the accepting end: the smallest double
+    the predicate accepts, within a few ulp (~1e-15 relative, either
+    direction) of the true value — the residual is the predicate's rounding
+    envelope around critical values, not the bisection resolution. The
+    invariants `Frechet <= Discrete Frechet` and monotonicity hold by
+    construction. (Versions before 1.0.0-rc.6 used a simplified kernel that
+    could deviate from the exact value in both directions; e.g. it returned
+    8.94427190999916 instead of 10.0 for `[[0,0],[10,0]]` vs
     `[[0,0],[5,10],[10,0]]`.)
 
     # Arguments
@@ -830,8 +845,10 @@ def frechet(
 
     # Notes
     - Frechet distance only supports Euclidean distance (not spherical distance)
-    - Trajectories with fewer than 2 points return the f64::MAX sentinel
-      (1.7976931348623157e+308), consistently with the other algorithms
+    - Empty trajectories return the f64::MAX sentinel (1.7976931348623157e+308),
+      consistently with the other algorithms
+    - A one-point trajectory is measured exactly: its distance to a curve is
+      the farthest distance from that point to the curve
     - Time complexity O(n*m*log(1/tol)) per distance (~50 decision calls),
       space O(n*m)
 

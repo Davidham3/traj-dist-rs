@@ -64,6 +64,14 @@ pub fn dtw<'py>(
     let calculator: TrajectoryCalculator<PyTrajectoryType, PyTrajectoryType> =
         TrajectoryCalculator::new(&traj1, &traj2, distance_type);
 
+    // Pre-flight the DP matrix allocation: huge full-matrix requests
+    // would abort the process inside the allocator instead of erroring.
+    crate::binding::check_dp_budget(
+        crate::traits::DistanceCalculator::len_seq1(&calculator),
+        crate::traits::DistanceCalculator::len_seq2(&calculator),
+        use_full_matrix,
+    )?;
+
     // Compute DTW using the calculator
     let result = crate::distance::dtw::dtw(&calculator, use_full_matrix);
 
@@ -157,6 +165,14 @@ pub fn dtw_with_matrix<'py>(
     // Create a precomputed distance calculator with flat array (zero-copy)
     let calculator =
         crate::distance::base::PrecomputedDistanceCalculator::new(distance_matrix_slice, n0, n1);
+
+    // Pre-flight the DP matrix allocation: huge full-matrix requests
+    // would abort the process inside the allocator instead of erroring.
+    crate::binding::check_dp_budget(
+        crate::traits::DistanceCalculator::len_seq1(&calculator),
+        crate::traits::DistanceCalculator::len_seq2(&calculator),
+        use_full_matrix,
+    )?;
 
     // Compute DTW using the calculator
     let result = crate::distance::dtw::dtw(&calculator, use_full_matrix);

@@ -44,6 +44,12 @@ pub fn hausdorff(
         ))
     })?;
 
+    // Pre-flight the n x m pairwise matrix materialised by the kernel.
+    crate::binding::check_matrix_allocation(
+        crate::traits::CoordSequence::len(&traj1).saturating_mul(2),
+        crate::traits::CoordSequence::len(&traj2),
+    )?;
+
     // Hausdorff distance requires direct access to trajectory coordinates
     // to compute point-to-segment distances, so we use the CoordSequence version
     let distance = crate::distance::hausdorff::hausdorff(&traj1, &traj2, distance_type);

@@ -35,7 +35,45 @@ use crate::traits::{AsCoord, CoordSequence};
 pub fn euclidean_distance<C: AsCoord, D: AsCoord>(p1: &C, p2: &D) -> f64 {
     let dx = p1.x() - p2.x();
     let dy = p1.y() - p2.y();
-    (dx * dx + dy * dy).sqrt()
+    let d2 = dx * dx + dy * dy;
+    if d2.is_finite() {
+        d2.sqrt()
+    } else {
+        // Squares overflowed (|delta| > ~1.34e154): `hypot` scales internally
+        // and returns the correctly-rounded distance, finite whenever the
+        // true value fits in f64 (honest infinity otherwise).
+        dx.hypot(dy)
+    }
+}
+
+/// Projection parameter `t` of `point` onto the segment direction `(dx, dy)`,
+/// normalised so that `t == 0` is `seg_start` and `t == 1` is `seg_end`.
+///
+/// The direct formula `(dot / l2)` overflows to NaN for huge coordinates
+/// (both numerator and denominator exceed `f64::MAX`). On that non-finite
+/// path only, the ratio is recomputed against the unit direction, which is
+/// representable for any finite segment. Ordinary inputs keep the original
+/// bit-exact result.
+fn projection_parameter<C: AsCoord, D: AsCoord>(
+    point: &C,
+    seg_start: &D,
+    dx: f64,
+    dy: f64,
+    l2: f64,
+) -> f64 {
+    let t = ((point.x() - seg_start.x()) * dx + (point.y() - seg_start.y()) * dy) / l2;
+    if t.is_finite() {
+        return t;
+    }
+    // `l2` itself overflowed (that is why `t` is non-finite), so the segment
+    // length must come from `hypot`, not from `l2.sqrt()`.
+    let seg_len = dx.hypot(dy);
+    if !seg_len.is_finite() || seg_len == 0.0 {
+        return t;
+    }
+    let ux = dx / seg_len;
+    let uy = dy / seg_len;
+    ((point.x() - seg_start.x()) * ux + (point.y() - seg_start.y()) * uy) / seg_len
 }
 
 /// Compute pairwise Euclidean distances between two trajectories
@@ -75,8 +113,7 @@ pub fn point_to_segment<C: AsCoord>(
     let dx = seg_end.x() - seg_start.x();
     let dy = seg_end.y() - seg_start.y();
 
-    let t =
-        ((point.x() - seg_start.x()) * dx + (point.y() - seg_start.y()) * dy) / (seg_len * seg_len);
+    let t = projection_parameter(point, seg_start, dx, dy, seg_len * seg_len);
 
     if t <= 0.00001 || t >= 1.0 {
         // closest point does not fall within the line segment, take the shorter distance to an endpoint
@@ -87,7 +124,12 @@ pub fn point_to_segment<C: AsCoord>(
         let proj_y = seg_start.y() + t * dy;
         let dx2 = point.x() - proj_x;
         let dy2 = point.y() - proj_y;
-        (dx2 * dx2 + dy2 * dy2).sqrt()
+        let d2 = dx2 * dx2 + dy2 * dy2;
+        if d2.is_finite() {
+            d2.sqrt()
+        } else {
+            dx2.hypot(dy2)
+        }
     }
 }
 
@@ -134,8 +176,8 @@ pub fn project_point_to_segment<C: AsCoord, D: AsCoord, E: AsCoord>(
         return (point.x(), point.y());
     }
 
-    // Compute projection parameter t
-    let t = ((point.x() - seg_start.x()) * dx + (point.y() - seg_start.y()) * dy) / l2;
+    // Compute projection parameter t (overflow-safe for huge coordinates)
+    let t = projection_parameter(point, seg_start, dx, dy, l2);
 
     if t < 0.0 {
         // Projection falls before the segment, return start point
@@ -243,7 +285,7 @@ pub fn point_to_segment_distance<C: AsCoord, D: AsCoord, E: AsCoord>(
     let dy = s2y - s1y;
     let seg_len_sq = dx * dx + dy * dy;
 
-    let u = ((point.x() - s1x) * dx + (point.y() - s1y) * dy) / seg_len_sq;
+    let u = projection_parameter(point, seg_start, dx, dy, seg_len_sq);
 
     if !(0.00001..=1.0).contains(&u) {
         // Closest point does not fall within the segment
@@ -253,7 +295,12 @@ pub fn point_to_segment_distance<C: AsCoord, D: AsCoord, E: AsCoord>(
         let proj_y = s1y + u * dy;
         let dpx = point.x() - proj_x;
         let dpy = point.y() - proj_y;
-        (dpx * dpx + dpy * dpy).sqrt()
+        let d2 = dpx * dpx + dpy * dpy;
+        if d2.is_finite() {
+            d2.sqrt()
+        } else {
+            dpx.hypot(dpy)
+        }
     }
 }
 
@@ -280,5 +327,59 @@ mod tests {
 
         let dist = point_to_segment(&point, &seg_start, &seg_end, d_start, d_end, seg_len);
         assert!((dist - 1.0).abs() < 1e-6);
+    }
+}
+
+#[cfg(test)]
+mod overflow_tests {
+    use super::*;
+
+    #[test]
+    fn huge_coordinates_do_not_produce_nan_or_sentinel() {
+        // Distinct points ~1e200 apart: the true distances are ~1e200 and
+        // ~1.41e200, representable in f64. The naive squares overflow.
+        let s = 1e200;
+        let a = [0.0, 0.0];
+        let b = [s, 0.0];
+        let c = [0.0, s];
+        assert!((euclidean_distance(&a, &b) - s).abs() < s * 1e-15);
+        let d = euclidean_distance(&a, &c);
+        assert!(d.is_finite() && (d - s).abs() < s * 1e-15);
+        let d = euclidean_distance(&b, &c);
+        assert!(d.is_finite() && (d - s * 2f64.sqrt()).abs() < s * 1e-15);
+
+        // Projection onto a huge segment keeps a point in the middle:
+        // distance from (5e199, 1.0) to the x-axis segment is 1.0, not NaN.
+        let mid = [5e199, 1.0];
+        let d = point_to_segment_distance(&mid, &a, &b);
+        assert!(d.is_finite() && (d - 1.0).abs() < 1e-6, "got {d}");
+
+        // Same through the projection helper.
+        let proj = project_point_to_segment(&mid, &a, &b);
+        assert!((proj.0 - 5e199).abs() < 5e199 * 1e-12 && proj.1 == 0.0);
+    }
+
+    #[test]
+    fn identical_huge_trajectories_are_zero() {
+        // Every vertex of a trajectory lies on the (identical) trajectory, so
+        // the point-to-trajectory distance must be 0 at any scale; overflowed
+        // squares used to leak NaN / f64::MAX sentinels into the aggregation.
+        let s = 1e200;
+        let traj = [[0.0, 0.0], [s, 0.0], [s, s]];
+        for (i, point) in traj.iter().enumerate() {
+            let d = point_to_trajectory_simple(&traj, point);
+            assert!(d.is_finite(), "point {i}: got {d}");
+            assert!(d < 1e-9 * s, "point {i}: got {d}, expected ~0");
+        }
+    }
+
+    #[test]
+    fn normal_values_stay_bit_exact() {
+        let p1: [f64; 2] = [0.1, -0.2];
+        let p2: [f64; 2] = [3.7, 4.9];
+        assert_eq!(
+            euclidean_distance(&p1, &p2),
+            ((p2[0] - p1[0]) * (p2[0] - p1[0]) + (p2[1] - p1[1]) * (p2[1] - p1[1])).sqrt()
+        );
     }
 }

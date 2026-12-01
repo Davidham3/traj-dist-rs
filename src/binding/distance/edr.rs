@@ -60,6 +60,10 @@ pub fn edr(
     let traj1 = PyTrajectoryType::try_from(t1)?;
     let traj2 = PyTrajectoryType::try_from(t2)?;
 
+    // Reject NaN / negative / infinite thresholds at the boundary: they
+    // silently degenerate the DP instead of erroring.
+    crate::binding::check_eps(eps)?;
+
     // Parse distance type using FromStr from strum
     let distance_type = DistanceType::from_str(&dist_type).map_err(|_| {
         PyValueError::new_err(format!(
@@ -69,6 +73,14 @@ pub fn edr(
     })?;
 
     let calculator = TrajectoryCalculator::new(&traj1, &traj2, distance_type);
+    // Pre-flight the DP matrix allocation: huge full-matrix requests
+    // would abort the process inside the allocator instead of erroring.
+    crate::binding::check_dp_budget(
+        crate::traits::DistanceCalculator::len_seq1(&calculator),
+        crate::traits::DistanceCalculator::len_seq2(&calculator),
+        use_full_matrix,
+    )?;
+
     let result = crate::distance::edr::edr(&calculator, eps, use_full_matrix);
 
     Ok(PyDpResult { inner: result })
@@ -120,6 +132,10 @@ pub fn edr_with_matrix<'py>(
 ) -> PyResult<PyDpResult> {
     use numpy::{PyArrayMethods, PyUntypedArrayMethods};
 
+    // Reject NaN / negative / infinite thresholds at the boundary: they
+    // silently degenerate the DP instead of erroring.
+    crate::binding::check_eps(eps)?;
+
     // Convert Python object to NumPy array
     let array = distance_matrix
         .downcast::<numpy::PyArray2<f64>>()
@@ -155,6 +171,14 @@ pub fn edr_with_matrix<'py>(
     // Create a precomputed distance calculator with flat array (zero-copy)
     let calculator =
         crate::distance::base::PrecomputedDistanceCalculator::new(distance_matrix_slice, n0, n1);
+
+    // Pre-flight the DP matrix allocation: huge full-matrix requests
+    // would abort the process inside the allocator instead of erroring.
+    crate::binding::check_dp_budget(
+        crate::traits::DistanceCalculator::len_seq1(&calculator),
+        crate::traits::DistanceCalculator::len_seq2(&calculator),
+        use_full_matrix,
+    )?;
 
     // Compute EDR using the calculator
     let result = crate::distance::edr::edr(&calculator, eps, use_full_matrix);
@@ -206,6 +230,10 @@ pub fn edr_compat_traj_dist(
     let traj1 = PyTrajectoryType::try_from(t1)?;
     let traj2 = PyTrajectoryType::try_from(t2)?;
 
+    // Reject NaN / negative / infinite thresholds at the boundary: they
+    // silently degenerate the DP instead of erroring.
+    crate::binding::check_eps(eps)?;
+
     // Parse distance type using FromStr from strum
     let distance_type = DistanceType::from_str(&dist_type).map_err(|_| {
         PyValueError::new_err(format!(
@@ -215,6 +243,14 @@ pub fn edr_compat_traj_dist(
     })?;
 
     let calculator = TrajectoryCalculator::new(&traj1, &traj2, distance_type);
+    // Pre-flight the DP matrix allocation: huge full-matrix requests
+    // would abort the process inside the allocator instead of erroring.
+    crate::binding::check_dp_budget(
+        crate::traits::DistanceCalculator::len_seq1(&calculator),
+        crate::traits::DistanceCalculator::len_seq2(&calculator),
+        use_full_matrix,
+    )?;
+
     let result = crate::distance::edr::edr_compat_traj_dist(&calculator, eps, use_full_matrix);
 
     Ok(PyDpResult { inner: result })
@@ -245,6 +281,10 @@ pub fn edr_compat_traj_dist_with_matrix<'py>(
     use_full_matrix: bool,
 ) -> PyResult<PyDpResult> {
     use numpy::{PyArrayMethods, PyUntypedArrayMethods};
+
+    // Reject NaN / negative / infinite thresholds at the boundary: they
+    // silently degenerate the DP instead of erroring.
+    crate::binding::check_eps(eps)?;
 
     // Convert Python object to NumPy array
     let array = distance_matrix
@@ -281,6 +321,14 @@ pub fn edr_compat_traj_dist_with_matrix<'py>(
     // Create a precomputed distance calculator with flat array (zero-copy)
     let calculator =
         crate::distance::base::PrecomputedDistanceCalculator::new(distance_matrix_slice, n0, n1);
+
+    // Pre-flight the DP matrix allocation: huge full-matrix requests
+    // would abort the process inside the allocator instead of erroring.
+    crate::binding::check_dp_budget(
+        crate::traits::DistanceCalculator::len_seq1(&calculator),
+        crate::traits::DistanceCalculator::len_seq2(&calculator),
+        use_full_matrix,
+    )?;
 
     // Compute compat EDR using the calculator
     let result = crate::distance::edr::edr_compat_traj_dist(&calculator, eps, use_full_matrix);
