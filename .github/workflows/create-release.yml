@@ -72,14 +72,30 @@ jobs:
         id: auth
         uses: rust-lang/crates-io-auth-action@v1.0.6
       - name: Publish to crates.io
-        run: cargo publish
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: |
+          version=$(cargo metadata --format-version 1 --no-deps \
+            | jq -r '.packages[] | select(.name == "traj-dist-rs") | .version')
+
+          # crates.io versions are immutable, so without this guard a re-run after
+          # a partial failure (e.g. PyPI blipped but crates.io succeeded) would
+          # abort here forever and the GitHub Release could never be created.
+          if curl -fsS -H "User-Agent: traj-dist-rs-release-workflow" \
+               "https://crates.io/api/v1/crates/traj-dist-rs/$version" > /dev/null; then
+            echo "traj-dist-rs $version is already published on crates.io; skipping."
+          else
+            cargo publish
+          fi
 
   create-release:
     name: Create GitHub Release
     needs: [build-wheels-reusable, publish-pypi, publish-crates]
-    if: always()
+    # No `if:` on purpose: the default is success(), so the release is only
+    # recorded once every artifact actually reached its registry. A release that
+    # advertises wheels for a version PyPI/crates.io never accepted is worse than
+    # no release at all. Re-running after a transient failure is safe: PyPI uses
+    # skip-existing and the crates.io step below skips versions already published.
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -109,20 +125,28 @@ jobs:
           else
             VERSION="${GITHUB_REF#refs/tags/}"
           fi
-          
-          if [[ "$VERSION" =~ "alpha" || "$VERSION" =~ "beta" || "$VERSION" =~ "rc" || "$VERSION" == *"-"* ]]; then
-            echo "is_prerelease=true" >> $GITHUB_OUTPUT
-            echo "release_type=Pre-release" >> $GITHUB_OUTPUT
+
+          # Git tags carry a "v" prefix; neither registry does.
+          PYVERSION="${VERSION#v}"
+
+          if [[ "$VERSION" == *-* ]]; then
+            IS_PRERELEASE=true
+            RELEASE_TYPE=Pre-release
           else
-            echo "is_prerelease=false" >> $GITHUB_OUTPUT
-            echo "release_type=Release" >> $GITHUB_OUTPUT
+            IS_PRERELEASE=false
+            RELEASE_TYPE=Release
           fi
-          
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "pyversion=$PYVERSION" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=$IS_PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "release_type=$RELEASE_TYPE" >> "$GITHUB_OUTPUT"
+
           echo "Final Decision:"
-          echo "  Version: $VERSION"
-          echo "  Is Prerelease: ${{ steps.meta.outputs.is_prerelease }}"
-          echo "  Release Type: ${{ steps.meta.outputs.release_type }}"
+          echo "  Version:       $VERSION"
+          echo "  PyPI version:  $PYVERSION"
+          echo "  Is Prerelease: $IS_PRERELEASE"
+          echo "  Release Type:  $RELEASE_TYPE"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -137,11 +161,12 @@ jobs:
             ### Installation
 
             ```bash
-            pip install traj-dist-rs==${{ steps.meta.outputs.version }}
+            pip install traj-dist-rs==${{ steps.meta.outputs.pyversion }}
+            cargo add traj-dist-rs@${{ steps.meta.outputs.pyversion }}
             ```
 
             ### What's Changed
-            
+
             ${{ github.event.compare }}
 
           prerelease: ${{ steps.meta.outputs.is_prerelease == 'true' }}

@@ -41,7 +41,17 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["polars>=1.8.2", "pydantic>=2.12.5", "pytest>=8.3.5"]
+test = [
+    # Upper bound is load-bearing: polars 2.0.0 ships a polars-runtime-32 wheel
+    # whose compiled binary is absent on glibc 2.17, so inside the cibuildwheel
+    # manylinux2014 test container `from polars._plr import PyLazyFrame` fails
+    # (silently, via contextlib.suppress) and every read_parquet() call dies with
+    # "NameError: name 'PyLazyFrame' is not defined". Verified: 1.35.2 and 1.38.1
+    # work in manylinux2014, 2.0.0 does not.
+    "polars>=1.8.2,<2",
+    "pydantic>=2.12.5",
+    "pytest>=8.3.5",
+]
 docs = [
     "matplotlib==3.7.5",
     "mike>=2.1.3",

@@ -342,6 +342,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed all rustdoc warnings (unescaped `C[i][j]` math in discret_frechet
   docs parsed as intra-doc links; bare URL in EDwP docs)
 
+#### Wheel Test Environment
+- Pinned the `test` extra to `polars<2`. `polars 2.0.0` publishes a
+  `polars-runtime-32` wheel with no usable compiled binary on glibc 2.17, so
+  inside the cibuildwheel manylinux2014 test container polars loads without its
+  Rust module (`Polars binary is missing!`); `from polars._plr import PyLazyFrame`
+  then fails silently through `contextlib.suppress`, and every `read_parquet()`
+  in `py_tests/conftest.py` dies with `NameError: name 'PyLazyFrame' is not
+  defined`. Because the `test` extra had no upper bound, this broke Linux wheel
+  builds with no source change on our side. Verified in
+  `quay.io/pypa/manylinux2014_x86_64`: 1.35.2 and 1.38.1 load their runtime and
+  read the committed samples, 2.0.0 does not
+
 ---
 
 ## [1.0.0-rc.5] - 2026-04-20
