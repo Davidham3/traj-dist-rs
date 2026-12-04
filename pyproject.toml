@@ -42,12 +42,13 @@ dependencies = [
 
 [project.optional-dependencies]
 test = [
-    # Upper bound is load-bearing: polars 2.0.0 ships a polars-runtime-32 wheel
-    # whose compiled binary is absent on glibc 2.17, so inside the cibuildwheel
-    # manylinux2014 test container `from polars._plr import PyLazyFrame` fails
-    # (silently, via contextlib.suppress) and every read_parquet() call dies with
-    # "NameError: name 'PyLazyFrame' is not defined". Verified: 1.35.2 and 1.38.1
-    # work in manylinux2014, 2.0.0 does not.
+    # Guard against a floating major version breaking the wheel test environment.
+    # polars 2.0.0's polars-runtime-32 wheel has no usable binary on glibc 2.17,
+    # so in a manylinux2014 test container `from polars._plr import PyLazyFrame`
+    # fails (silently, via contextlib.suppress) and every read_parquet() dies
+    # with "NameError: name 'PyLazyFrame' is not defined".
+    # Linux wheels now build on manylinux_2_28, where polars 2.x is expected to
+    # work, so this bound can be revisited once that has actually been verified.
     "polars>=1.8.2,<2",
     "pydantic>=2.12.5",
     "pytest>=8.3.5",

@@ -358,6 +358,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with `The configuration 'macos-14-arm64-us-default' is not supported`; since
   the TestPyPI publish job depends on the wheel build, the retired label also
   blocked the whole release smoke test
+- Moved the Linux wheel builds from manylinux2014 (glibc 2.17) to
+  manylinux_2_28 (glibc 2.28). numpy no longer ships manylinux_2_17 wheels for
+  cp312+: `numpy>=1.21.6` resolved to 2.5.5, whose only Linux wheels are
+  manylinux_2_28, so the cp312 test install fell back to an sdist and failed on
+  `NumPy requires GCC >= 10.3` (the manylinux2014 image ships gcc 10.2.1).
+  cp311 was quietly compiling numpy from source for ~3 minutes, so the
+  manylinux2014 tag was already a false compatibility claim for cp311/cp312.
+  Supported platforms are now glibc >= 2.28 (RHEL/Alma 8+, Debian 10+,
+  Ubuntu 18.10+). This reverts the rc.2 downgrade, which was correct when numpy
+  still published 2.17 wheels but is no longer reachable
 
 ---
 
