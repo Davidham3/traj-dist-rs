@@ -353,6 +353,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   builds with no source change on our side. Verified in
   `quay.io/pypa/manylinux2014_x86_64`: 1.35.2 and 1.38.1 load their runtime and
   read the committed samples, 2.0.0 does not
+- Moved the macOS wheel job from `macos-14` to `macos-15`. GitHub retired the
+  `macos-14` label, so the job was cancelled about a second after being queued
+  with `The configuration 'macos-14-arm64-us-default' is not supported`; since
+  the TestPyPI publish job depends on the wheel build, the retired label also
+  blocked the whole release smoke test
 
 ---
 

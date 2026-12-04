@@ -55,7 +55,10 @@ jobs:
 
   build-wheels-macos:
     name: Build wheels on macOS
-    runs-on: macos-14
+    # macos-14 was retired by GitHub; the job is cancelled at once with
+    # "The configuration 'macos-14-arm64-us-default' is not supported".
+    # macos-15 is the oldest still-supported arm64 image.
+    runs-on: macos-15
 
     steps:
       - name: Checkout code
