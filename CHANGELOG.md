@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.0.0-rc.7] - 2026-12-04
+
+### Changed
+
+#### Packaging
+- Removed the `[[tool.uv.index]]` override that pointed `uv` at
+  `mirrors.aliyun.com`. `pyproject.toml` is shipped inside the sdist, so the
+  override steered every downstream build-from-source onto a third-party
+  mirror. A per-machine `~/.config/uv/uv.toml` gives the same speed-up locally
+  without leaking into the published artifacts
+- Regenerated `uv.lock` against the default index for the same reason; the
+  previous lock had ~2100 mirror URLs baked into it. `uv.lock` is excluded from
+  both the sdist and the crates.io package, so this only affects CI and
+  contributors
+
+---
+
 ## [1.0.0-rc.6] - 2026-12-01
 
 ### Added
