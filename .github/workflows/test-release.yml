@@ -58,8 +58,12 @@ jobs:
     name: Build and publish to TestPyPI
     runs-on: ubuntu-latest
     needs: [check-crates, build-wheels-reusable]
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/project/traj-dist-rs/
 
     permissions:
+      # Required for OIDC Trusted Publishing (audience: testpypi)
       id-token: write
 
     steps:
