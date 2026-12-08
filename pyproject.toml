@@ -120,7 +120,7 @@ extend-select = ["I"]
 build-frontend = "build[uv]"
 skip = "pp* cp314* *musllinux*"
 test-extras = ["test"]
-test-command = "pytest {project}/py_tests -v --ignore={project}/py_tests/test_batch_performance.py --ignore={project}/py_tests/test_debug_metainfo.py"
+test-command = "pytest {project}/py_tests -v --ignore={project}/py_tests/test_debug_metainfo.py"
 
 [tool.cibuildwheel.linux]
 # Build for x86_64 and aarch64 with both glibc and musl

@@ -26,7 +26,19 @@ cargo fmt
 # ==========================================
 echo ""
 echo "[2/13] Rust code checking (cargo clippy)..."
-cargo clippy -- -D warnings
+# Lint the features the wheel actually ships with. `default = []` in Cargo.toml,
+# so a bare `cargo clippy -- -D warnings` skips all of src/binding/ plus the
+# parallel and progress code paths, and reports success on code never checked.
+# `cargo test` stays on default features: the binding is compiled and linted
+# above, and its runtime behaviour is covered by the wheel plus the pytest steps.
+# A binding link check is possible, but only from the activated venv: pyo3 then
+# picks the 3.10 interpreter, which ships a shared libpython (Py_ENABLE_SHARED=1,
+# libpython3.10.so.1.0 in the loader cache) and `cargo test --features
+# python-binding,parallel,progress --lib` passes 111 tests. From a shell without
+# the venv, pyo3 picks a 3.12 whose libpython sits outside the loader cache, so
+# the test harness builds but fails to load at run time - a confusing failure, so
+# the gate does not depend on it.
+cargo clippy --features python-binding,parallel,progress --all-targets -- -D warnings
 
 # ==========================================
 # Step 3: Rust unit tests

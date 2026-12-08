@@ -5,6 +5,8 @@ This example demonstrates how to use batch computation functions (pdist and cdis
 to efficiently calculate distances between multiple trajectories.
 """
 
+import sys
+
 import numpy as np
 import traj_dist_rs
 
@@ -55,11 +57,16 @@ metrics = [
     ("EDwP", traj_dist_rs.Metric.edwp()),
 ]
 
+failures = []
 for name, metric in metrics:
     try:
         distances = traj_dist_rs.pdist(trajectories, metric)
         print(f"  {name:20s}: {len(distances)} distances, mean={distances.mean():.6f}")
     except Exception as e:
+        # Keep going so one unsupported metric does not hide the rest, but remember
+        # it: this example is part of the build gate, so a swallowed error here would
+        # silently pass while printing "success" at the end.
+        failures.append((name, e))
         print(f"  {name:20s}: Error - {e}")
 
 # Method 3: Using cdist (full distance matrix)
@@ -83,27 +90,31 @@ print(distance_matrix)
 print("\n4. cdist with Spherical Distance")
 print("-" * 60)
 
-# Create trajectories with geographic coordinates (latitude, longitude)
+# Geographic trajectories, each point stored as [longitude, latitude] (x, y).
+# The order matters: the spherical kernels read column 0 as the longitude and
+# column 1 as the latitude. Feeding them [latitude, longitude] is accepted without
+# a word -- both values are inside the other's valid range -- and returns a
+# plausible but wrong distance (it inflates New York <-> Los Angeles by ~25%).
 geo_trajectories = [
     np.array(
         [
-            [40.7128, -74.0060],  # New York
-            [40.7306, -73.9352],  # LaGuardia
-            [40.6413, -73.7781],  # JFK
+            [-74.0060, 40.7128],  # New York
+            [-73.9352, 40.7306],  # LaGuardia
+            [-73.7781, 40.6413],  # JFK
         ]
     ),
     np.array(
         [
-            [34.0522, -118.2437],  # Los Angeles
-            [34.0522, -118.2437],  # LAX (approximate)
-            [33.9425, -118.4081],  # Another LA area point
+            [-118.2437, 34.0522],  # Los Angeles
+            [-118.2437, 34.0522],  # repeated: a duplicated point is legal input
+            [-118.4081, 33.9425],  # LAX
         ]
     ),
     np.array(
         [
-            [51.5074, -0.1278],  # London
-            [51.4700, -0.4543],  # Heathrow
-            [51.5055, -0.2799],  # Another London area point
+            [-0.1278, 51.5074],  # London
+            [-0.4543, 51.4700],  # Heathrow
+            [-0.2799, 51.5055],  # Another London area point
         ]
     ),
 ]
@@ -113,6 +124,9 @@ distance_matrix = traj_dist_rs.cdist(geo_trajectories, geo_trajectories, metric)
 
 print("  Distance matrix (Haversine, in kilometers):")
 print(distance_matrix / 1000)  # Convert to kilometers
+# Expect New York <-> Los Angeles near 3 950 km and New York <-> London near
+# 5 550 km. SSPD averages point-to-path distances over both trajectories, so it
+# differs by a few km from a single point-to-point great-circle measurement.
 
 # Method 5: Using Metric with parameters
 print("\n5. pdist with Metric Parameters")
@@ -145,5 +159,11 @@ distance_matrix = traj_dist_rs.cdist(
 print(f"  cdist matrix shape: {distance_matrix.shape}")
 
 print("\n" + "=" * 60)
+if failures:
+    print(f"{len(failures)} of {len(metrics)} metrics failed:")
+    for name, error in failures:
+        print(f"  {name}: {error}")
+    print("=" * 60)
+    sys.exit(1)
 print("All batch computations completed successfully!")
 print("=" * 60)

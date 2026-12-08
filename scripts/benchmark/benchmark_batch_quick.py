@@ -1,4 +1,17 @@
-"""Performance benchmark for batch computation functions"""
+"""Quick eyeball benchmark for the batch functions (pdist / cdist / all algorithms).
+
+Prints wall-clock timings to stdout and nothing else: no warm-up control, no repeated
+runs, no parquet output. For the numbers that feed `mk_docs/docs/performance.md`, use
+the maintained pipeline instead - `scripts/benchmark/run_benchmark.sh`, which drives
+`benchmark_batch_traj_dist_rs.py` (config-driven, warm-up + N runs, parquet output) and
+`analyze_batch_results.py`.
+
+Provenance: this lived at `py_tests/test_batch_performance.py`, where pytest collected
+zero tests from it (its functions are `benchmark_*`, not `test_*`), and the cibuildwheel
+`test-command` had to pass `--ignore` for it. It is a benchmark, so it now lives with the
+other benchmarks and carries their `benchmark_*.py` name, which also keeps a bare `pytest`
+run from collecting it again.
+"""
 
 import time
 
