@@ -7,6 +7,18 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      # Lets us (re)build the docs for a historical tag with the *current*
+      # version of this workflow. Dispatching on a tag ref would otherwise run
+      # that tag's own copy of the file, which may be broken.
+      source-ref:
+        description: 'Git ref to build the docs from (default: the dispatched ref)'
+        required: false
+        type: string
+      version:
+        description: 'mike version to deploy, e.g. 1.0.0-rc.6 (default: derived from a v* tag, otherwise dev)'
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -20,20 +32,22 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.inputs.source-ref || github.ref }}
           fetch-depth: 0
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.94.1
+          # evcxr_jupyter 0.23.0 pulls ra_ap_* 0.0.358, which requires rustc >= 1.98
+          toolchain: 1.98.0
 
       - name: Cache Cargo Binaries
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: ~/.cargo/bin
-          key: ${{ runner.os }}-cargo-evcxr-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-evcxr-
+          # Keyed on the evcxr version, not on the repo's Cargo.lock: the cached
+          # binary is evcxr, and hashing our lockfile made every release evict it.
+          key: ${{ runner.os }}-cargo-evcxr-0.23.0
 
       - name: Install uv
         uses: astral-sh/setup-uv@v3
@@ -48,14 +62,17 @@ jobs:
       - name: Install evcxr (Rust Jupyter kernel)
         run: |
           export PATH="$HOME/.cargo/bin:$PATH"
-          
+
           if ! command -v evcxr_jupyter &> /dev/null; then
             echo "evcxr_jupyter not found, installing..."
-            cargo install evcxr_jupyter
+            # --locked keeps the dependency tree that evcxr 0.23.0 was released
+            # with; without it the resolver drifts onto versions that demand a
+            # newer rustc than the toolchain above.
+            cargo install evcxr_jupyter --version 0.23.0 --locked
           else
             echo "evcxr_jupyter found in cache, skipping install."
           fi
-          
+
           source .venv/bin/activate
           evcxr_jupyter --install
 
@@ -68,15 +85,25 @@ jobs:
       - name: Build and deploy documentation
         run: |
           export PATH="$HOME/.cargo/bin:$PATH"
+
+          # Explicit input wins; otherwise fall back to a v* tag; otherwise dev.
+          VERSION="${{ github.event.inputs.version }}"
+          if [ -z "$VERSION" ] && [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            VERSION="${GITHUB_REF#refs/tags/}"
+            VERSION="${VERSION#v}"
+          fi
+
           cd mk_docs
-          
-          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
-            VERSION=${GITHUB_REF#refs/tags/}
-            VERSION=${VERSION#v}
-            echo "Deploying Release Version: $VERSION"
-            uv run mike deploy --push --branch gh-pages --update-aliases $VERSION latest stable
+          uv run mike list
+
+          if [ -n "$VERSION" ]; then
+            echo "Deploying release version: $VERSION"
+            uv run mike deploy --push --branch gh-pages --update-aliases "$VERSION" latest stable
             uv run mike set-default --push --branch gh-pages latest
           else
-            echo "Deploying Development Version (dev)"
+            echo "Deploying development version (dev)"
             uv run mike deploy --push --branch gh-pages dev
           fi
+
+          echo "--- versions after deploy ---"
+          uv run mike list

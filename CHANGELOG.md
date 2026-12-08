@@ -24,6 +24,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   both the sdist and the crates.io package, so this only affects CI and
   contributors
 
+#### Documentation deployment
+- Fixed the docs build, which had been failing since 2026-12-04 and left the
+  published site without a `1.0.0-rc.6` entry while `latest`/`stable` still
+  pointed at rc.5. `cargo install evcxr_jupyter` was unpinned, so it resolved to
+  0.23.0 (released 2026-11-19), whose `ra_ap_*` 0.0.358 dependencies require
+  rustc >= 1.98, while the workflow pinned `toolchain: 1.94.1`. The install is
+  now `--version 0.23.0 --locked` and the toolchain is 1.98.0; `--locked` alone
+  would not have helped because 0.23.0's own lock file pins the same `ra_ap_*`
+- `deploy-docs.yml` gained `workflow_dispatch` inputs `source-ref` and `version`
+  so a historical release can be rebuilt with the current workflow. Dispatching
+  on a tag ref runs that tag's own copy of the file, which is how a broken build
+  step used to be unrecoverable for an already-published version
+- The evcxr cache key is now keyed on the evcxr version instead of the repo's
+  `Cargo.lock`, which used to evict the compiled binary on every release
+
 ---
 
 ## [1.0.0-rc.6] - 2026-12-01
