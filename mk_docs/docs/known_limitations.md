@@ -164,6 +164,16 @@ The matrix budget is a per-call budget, not exact accounting of every transient 
 it exists so that an oversized request raises instead of aborting the process inside the
 allocator. The Rust API has no such cap; Rust callers own their memory.
 
+Memory used as scratch is a separate matter, and one trade is worth naming. `sspd` and
+`hausdorff` read their geometry out of the n x m table of point-to-point distances, twice
+over: `sspd` builds one table per direction, `hausdorff` builds one plus an explicit
+transpose of it. A call on trajectories of n and m points therefore touches about
+`16 n m` bytes of scratch - roughly 1.6 GB for a 10 000 x 10 000 point pair - in addition to
+whatever the DP costs. `sspd` did not do this before 1.0.0-rc.7, where each distance was
+recomputed per segment instead; the two functions now behave alike, and that memory is what
+buys the speed. Neither allocation falls under the budget above, which covers the DP table
+and the batch output only.
+
 ## Conventions kept from the papers, and kept away from them
 
 These are library-level conventions, chosen and consistent across entry points. They are
