@@ -43,6 +43,9 @@ jobs:
       - name: Run Rust integration tests
         run: cargo test --tests --verbose
 
+      - name: Compile-check the Rust notebook used by the docs
+        run: python3 scripts/check_rust_notebook.py
+
   # Job 2: Python tests
   test-python:
     name: Test Python

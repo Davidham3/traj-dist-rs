@@ -38,6 +38,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   step used to be unrecoverable for an already-published version
 - The evcxr cache key is now keyed on the evcxr version instead of the repo's
   `Cargo.lock`, which used to evict the compiled binary on every release
+- `usage_for_rust.ipynb` called `Metric::new(...)` as if it returned a `Metric`
+  in 10 places. `Metric::new` has returned `Result<Metric, TrajDistError>` since
+  rc.6, so the Rust user guide could not be executed. It was never noticed
+  because docs deployment had been failing at the evcxr step since the same
+  release. Every call now unwraps, and `scripts/check_rust_notebook.py` flattens
+  the notebook into a `cargo check` target so this class of drift fails in CI
+  instead of at release time
 
 ---
 

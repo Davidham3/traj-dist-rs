@@ -43,6 +43,15 @@ echo "[3.5/13] README Rust examples test..."
 cargo test --test readme_examples
 
 # ==========================================
+# Step 3.6: Rust notebook compile check
+# (the docs build executes this notebook; without this it can only fail
+#  during a release docs deploy)
+# ==========================================
+echo ""
+echo "[3.6/13] Rust notebook compile check (docs)..."
+python scripts/check_rust_notebook.py
+
+# ==========================================
 # Step 4: Generate Python stub files
 # ==========================================
 echo ""
