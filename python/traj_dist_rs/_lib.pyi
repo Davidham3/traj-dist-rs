@@ -99,6 +99,11 @@ class Metric:
     ) -> Metric:
         r"""
         Edit distance with Real Penalty.
+
+        `g` is required: there is no default gap point, and `None` is rejected here
+        even though the single-pair `erp_standard()` resolves `None` to the centroid
+        of both trajectories. Use `[0.0, 0.0]` to match the default of upstream
+        traj-dist's `erp()`.
         """
     @staticmethod
     def erp_compat_traj_dist(
@@ -107,6 +112,10 @@ class Metric:
         r"""
         ERP compatible with the original traj-dist library (the original
         gap-penalty normalization; can differ from the standard ERP).
+
+        `g` is required: there is no default gap point. Use `[0.0, 0.0]` to match
+        the default of upstream traj-dist's `erp(g=None)` and of the single-pair
+        `erp_compat_traj_dist` function.
         """
     @staticmethod
     def edwp() -> Metric:
@@ -572,6 +581,11 @@ def edwp(
     # Notes
     - EDwP only supports Euclidean distance (not spherical distance)
     - Passing "spherical" as distance type will result in an error
+    - Trajectories that contribute no segment (a single point, or points that all
+      coincide with their predecessor) return the exact f64::MAX sentinel
+      (1.7976931348623157e+308) with `matrix=None`: the DP scores are normalised by
+      the combined length of both trajectories, which is zero there. This is the
+      same signal SSPD uses for "segment-based measure with no segments"
 
     # Examples
     ```python
@@ -616,7 +630,9 @@ def erp_compat_traj_dist(
     * `t1` - First trajectory (list of [longitude, latitude] pairs)
     * `t2` - Second trajectory (list of [longitude, latitude] pairs)
     * `dist_type` - Distance type: "euclidean" or "spherical"
-    * `g` - Gap point for penalty (list of [longitude, latitude] or None for centroid)
+    * `g` - Gap point for penalty (list of [longitude, latitude]). Passing `None`
+            uses the default gap point `(0.0, 0.0)`, matching upstream traj-dist's
+            `erp(g=None)`. Pass `g` explicitly for a meaningful gap penalty.
     * `use_full_matrix` - If true, compute and return the full DP matrix;
                            if false (default), return None for the matrix to save space
 
@@ -717,7 +733,11 @@ def erp_standard(
     * `t1` - First trajectory (list of [longitude, latitude] pairs)
     * `t2` - Second trajectory (list of [longitude, latitude] pairs)
     * `dist_type` - Distance type: "euclidean" or "spherical"
-    * `g` - Gap point for penalty (list of [longitude, latitude] or None for centroid)
+    * `g` - Gap point for penalty (list of [longitude, latitude]). Passing `None`
+            defaults to the centroid of the two trajectories. This differs from
+            upstream traj-dist's `erp(g=None)`, which uses `(0, 0)`, and from
+            `erp_compat_traj_dist`, which also uses `(0, 0)`; pass `g`
+            explicitly when the gap point matters.
     * `use_full_matrix` - If true, compute and return the full DP matrix;
                            if false (default), return None for the matrix to save space
 
@@ -863,6 +883,12 @@ def hausdorff(
 
     # Returns
     * Hausdorff distance as f64
+
+    # Notes
+    - A one-point trajectory is measured as the distance to that point: both
+      distance types return the real point-to-point distance rather than the
+      f64::MAX sentinel. SSPD keeps returning the sentinel for the same input
+      because it needs a segment on each side
 
     # Examples
     ```python

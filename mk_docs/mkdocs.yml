@@ -6,6 +6,8 @@ nav:
   - Installation: installation.md
   - Python User Guide: usage_for_python.ipynb
   - Rust User Guide: usage_for_rust.ipynb
+  - Algorithm Coverage: algorithm_coverage.md
+  - Known Limitations: known_limitations.md
   - Performance: performance.md
   - Benchmark Reproduction Guide: benchmark_guide.md
   - API Reference: api_reference.md

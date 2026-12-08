@@ -55,9 +55,9 @@ Examples:
     >>> distance = traj_dist_rs.frechet(t1, t2)
     >>> print(f"Frechet distance: {distance}")
     >>>
-    >>> # EDwP distance (Euclidean only)
-    >>> distance = traj_dist_rs.edwp(t1, t2)
-    >>> print(f"EDwP distance: {distance}")
+    >>> # EDwP distance (Euclidean only; returns a DpResult like DTW does)
+    >>> result = traj_dist_rs.edwp(t1, t2)
+    >>> print(f"EDwP distance: {result.distance}")
     >>>
     >>> # Batch computation with Metric API
     >>> import numpy as np
