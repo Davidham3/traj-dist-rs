@@ -2,6 +2,16 @@
 
 Benchmarks are summarized using the **median runtime**.
 
+> **Provenance.** Measured with `traj-dist-rs 1.0.0-rc.6`. Regenerate with
+> `scripts/benchmark/run_benchmark.sh`; a release that changed hot paths without
+> regenerating this report leaves the numbers below describing the earlier version.
+>
+> 1.0.0-rc.7 is such a release. It shares `sspd`'s point-distance tables between the
+> two directional means (1.25x-1.52x on a single pair, from 400x400 to 2000x2000
+> points) and clamps the Haversine near the antipode, but both changes sit below this
+> harness's resolution - roughly a factor of two at the 6-19 point trajectories timed
+> here. See the CHANGELOG entry for 1.0.0-rc.7 for the measurements behind that claim.
+
 ## TL;DR
 
 - `traj-dist-rs` is on average **~232x faster** than `traj-dist (Python)`

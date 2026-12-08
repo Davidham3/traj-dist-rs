@@ -43,6 +43,7 @@ REPORT_FILE = REPORT_DIR / "performance.md"
 README_IMAGE_PATH = "mk_docs/docs/assets/benchmark_speedup_readme.svg"
 README_PERFORMANCE_PATH = "mk_docs/docs/performance.md"
 FIGURE_REL_DIR = "assets"
+CARGO_TOML = Path("../../Cargo.toml")
 
 IMPL_LABELS = {
     "rust": LABEL_RS,
@@ -640,12 +641,38 @@ def render_batch_section(batch_df: pd.DataFrame, batch_results):
     )
 
 
+def measured_version() -> str:
+    """Version of the crate this report was generated from."""
+    for line in Path(CARGO_TOML).read_text(encoding="utf-8").splitlines():
+        if line.startswith("version = "):
+            return line.split('"')[1]
+    return "unknown"
+
+
+def render_provenance() -> list[str]:
+    """State which build the numbers below describe.
+
+    The harness cannot resolve small changes at the trajectory sizes it uses
+    (6-19 points, 1-3 us per Rust call), so a release can legitimately ship
+    without regenerating this report. Say that here, rather than letting the
+    tables imply they describe whatever version the reader is on.
+    """
+    return [
+        f"> **Provenance.** Measured with `traj-dist-rs {measured_version()}`. "
+        "Regenerate with `scripts/benchmark/run_benchmark.sh`; a release that "
+        "changed hot paths without regenerating this report leaves the numbers "
+        "below describing the earlier version.",
+        "",
+    ]
+
+
 def render_report(comparison_df: pd.DataFrame, batch_df: pd.DataFrame, batch_results):
     parts = [
         "# Performance Benchmark Report",
         "",
         "Benchmarks are summarized using the **median runtime**.",
         "",
+        *render_provenance(),
         render_tldr(comparison_df, batch_df),
         render_scope(),
         "## Figures",

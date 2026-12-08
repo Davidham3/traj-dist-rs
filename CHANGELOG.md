@@ -11,14 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.0.0-rc.7] - 2026-12-08
 
-The last release before the 1.0 API and version-number freeze, so the breaking changes
-are all here. Seven of them, and all seven are cases where the old answer was not merely
-imprecise but a wrong value a caller could not distinguish from a right one: a `NaN` for
-valid near-antipodal coordinates that each algorithm then laundered into a *different*
-wrong answer, a non-zero distance between a trajectory and itself, `0.0` ("identical")
-for input the entry point could not score at all. The behaviour-neutral work underneath
-is two refactors, and both were accepted only against a numerical baseline captured
-before the change.
+Intended as the last release before the 1.0 API and version-number freeze: the breaking
+changes are batched here so that 1.0.0 itself is additive, and if another one turns out to
+be necessary it gets its own prerelease. Seven of them, and all seven are cases where the
+old answer was not merely imprecise but a wrong value a caller could not distinguish from
+a right one: a `NaN` for valid near-antipodal coordinates that each algorithm then
+laundered into a *different* wrong answer, a non-zero distance between a trajectory and
+itself, `0.0` ("identical") for input the entry point could not score at all. The
+behaviour-neutral work underneath is two refactors, and both were accepted only against a
+numerical baseline captured before the change.
 
 ### Added
 
