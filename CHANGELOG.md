@@ -388,6 +388,13 @@ before the change.
   true for the generic distance entry points and for `CoordSequence::get`, which returns
   `Self::Coord`. Two prose corrections: `cdist` returns a flattened row-major buffer,
   not a shaped matrix, and the metrics are built with `.unwrap()` for a stated reason
+- The compile check that came with the CI fix above only proves the code compiles, which
+  is less than the kernel needs: `cargo check` accepts a bare `let metric =
+  Metric::new(..)` and the cell fails at docs-deploy time instead. It now also rejects a
+  top-level `let` without a `: Type`, and a `_` inside one, since both leave the kernel
+  with a type it cannot name. The 5 top-level bindings still bare (4 `Instant::now()`
+  timers, 1 coordinate literal) are annotated as well, so the rule has no exception in
+  the notebook
 - No cell was skipped, deleted or commented out to make the build pass, and `mkdocs
   build --strict` now exits 0 without warnings
 
