@@ -315,6 +315,46 @@
   
   
     <li class="md-nav__item">
+      <a href="../algorithm_coverage/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Algorithm Coverage
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../known_limitations/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Known Limitations
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../performance/" class="md-nav__link">
         
   
@@ -1224,6 +1264,15 @@
   <a href="#traj_dist_rs.hausdorff--returns" class="md-nav__link">
     <span class="md-ellipsis">
       Returns
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#traj_dist_rs.hausdorff--notes" class="md-nav__link">
+    <span class="md-ellipsis">
+      Notes
     </span>
   </a>
   
@@ -2342,6 +2391,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#traj_dist_rs.hausdorff--notes" class="md-nav__link">
+    <span class="md-ellipsis">
+      Notes
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#traj_dist_rs.hausdorff--examples" class="md-nav__link">
     <span class="md-ellipsis">
       Examples
@@ -2668,9 +2726,9 @@ generated using PyO3.</p>
 </span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">distance</span> <span class="o">=</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">frechet</span><span class="p">(</span><span class="n">t1</span><span class="p">,</span> <span class="n">t2</span><span class="p">)</span>
 </span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Frechet distance: </span><span class="si">{</span><span class="n">distance</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
 </span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="gp">&gt;&gt;&gt;</span>
-</span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="gp">&gt;&gt;&gt; </span><span class="c1"># EDwP distance (Euclidean only)</span>
-</span><span id="__span-0-20"><a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">distance</span> <span class="o">=</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">edwp</span><span class="p">(</span><span class="n">t1</span><span class="p">,</span> <span class="n">t2</span><span class="p">)</span>
-</span><span id="__span-0-21"><a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a><span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;EDwP distance: </span><span class="si">{</span><span class="n">distance</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+</span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="gp">&gt;&gt;&gt; </span><span class="c1"># EDwP distance (Euclidean only; returns a DpResult like DTW does)</span>
+</span><span id="__span-0-20"><a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">result</span> <span class="o">=</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">edwp</span><span class="p">(</span><span class="n">t1</span><span class="p">,</span> <span class="n">t2</span><span class="p">)</span>
+</span><span id="__span-0-21"><a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a><span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;EDwP distance: </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">distance</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
 </span><span id="__span-0-22"><a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a><span class="gp">&gt;&gt;&gt;</span>
 </span><span id="__span-0-23"><a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a><span class="gp">&gt;&gt;&gt; </span><span class="c1"># Batch computation with Metric API</span>
 </span><span id="__span-0-24"><a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
@@ -2956,6 +3014,10 @@ Note: EDwP only supports Euclidean distance (not spherical distance).</p>
     <div class="doc doc-contents ">
 
         <p>Edit distance with Real Penalty.</p>
+<p><code>g</code> is required: there is no default gap point, and <code>None</code> is rejected here
+even though the single-pair <code>erp_standard()</code> resolves <code>None</code> to the centroid
+of both trajectories. Use <code>[0.0, 0.0]</code> to match the default of upstream
+traj-dist's <code>erp()</code>.</p>
 
 
     </div>
@@ -2979,6 +3041,9 @@ Note: EDwP only supports Euclidean distance (not spherical distance).</p>
 
         <p>ERP compatible with the original traj-dist library (the original
 gap-penalty normalization; can differ from the standard ERP).</p>
+<p><code>g</code> is required: there is no default gap point. Use <code>[0.0, 0.0]</code> to match
+the default of upstream traj-dist's <code>erp(g=None)</code> and of the single-pair
+<code>erp_compat_traj_dist</code> function.</p>
 
 
     </div>
@@ -3636,6 +3701,11 @@ point-to-segment projections to handle different sampling densities.</p>
 <ul>
 <li>EDwP only supports Euclidean distance (not spherical distance)</li>
 <li>Passing "spherical" as distance type will result in an error</li>
+<li>Trajectories that contribute no segment (a single point, or points that all
+  coincide with their predecessor) return the exact f64::MAX sentinel
+  (1.7976931348623157e+308) with <code>matrix=None</code>: the DP scores are normalised by
+  the combined length of both trajectories, which is zero there. This is the
+  same signal SSPD uses for "segment-based measure with no segments"</li>
 </ul>
 <h4 id="traj_dist_rs.edwp--examples">Examples</h4>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">traj_dist_rs</span>
@@ -3687,7 +3757,9 @@ traj-dist's Python implementation.</p>
 <li><code>t1</code> - First trajectory (list of [longitude, latitude] pairs)</li>
 <li><code>t2</code> - Second trajectory (list of [longitude, latitude] pairs)</li>
 <li><code>dist_type</code> - Distance type: "euclidean" or "spherical"</li>
-<li><code>g</code> - Gap point for penalty (list of [longitude, latitude] or None for centroid)</li>
+<li><code>g</code> - Gap point for penalty (list of [longitude, latitude]). Passing <code>None</code>
+        uses the default gap point <code>(0.0, 0.0)</code>, matching upstream traj-dist's
+        <code>erp(g=None)</code>. Pass <code>g</code> explicitly for a meaningful gap penalty.</li>
 <li><code>use_full_matrix</code> - If true, compute and return the full DP matrix;
                        if false (default), return None for the matrix to save space</li>
 </ul>
@@ -3806,7 +3878,11 @@ initialization, unlike the buggy implementation in traj-dist.</p>
 <li><code>t1</code> - First trajectory (list of [longitude, latitude] pairs)</li>
 <li><code>t2</code> - Second trajectory (list of [longitude, latitude] pairs)</li>
 <li><code>dist_type</code> - Distance type: "euclidean" or "spherical"</li>
-<li><code>g</code> - Gap point for penalty (list of [longitude, latitude] or None for centroid)</li>
+<li><code>g</code> - Gap point for penalty (list of [longitude, latitude]). Passing <code>None</code>
+        defaults to the centroid of the two trajectories. This differs from
+        upstream traj-dist's <code>erp(g=None)</code>, which uses <code>(0, 0)</code>, and from
+        <code>erp_compat_traj_dist</code>, which also uses <code>(0, 0)</code>; pass <code>g</code>
+        explicitly when the gap point matters.</li>
 <li><code>use_full_matrix</code> - If true, compute and return the full DP matrix;
                        if false (default), return None for the matrix to save space</li>
 </ul>
@@ -3989,6 +4065,13 @@ could deviate from the exact value in both directions; e.g. it returned
 <h4 id="traj_dist_rs.hausdorff--returns">Returns</h4>
 <ul>
 <li>Hausdorff distance as f64</li>
+</ul>
+<h4 id="traj_dist_rs.hausdorff--notes">Notes</h4>
+<ul>
+<li>A one-point trajectory is measured as the distance to that point: both
+  distance types return the real point-to-point distance rather than the
+  f64::MAX sentinel. SSPD keeps returning the sentinel for the same input
+  because it needs a segment on each side</li>
 </ul>
 <h4 id="traj_dist_rs.hausdorff--examples">Examples</h4>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">traj_dist_rs</span>
