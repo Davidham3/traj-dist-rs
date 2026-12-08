@@ -4,7 +4,11 @@ Hausdorff algorithm test cases
 Tests the accuracy comparison between Rust implementation and original traj-dist implementation
 """
 
-from test_framework import BaseDistanceTest, load_test_data_by_metainfo
+import math
+
+import pytest
+import traj_dist_rs
+from test_framework import F64_MAX, BaseDistanceTest, load_test_data_by_metainfo
 
 
 class TestHausdorffEuclidean(BaseDistanceTest):
@@ -79,6 +83,59 @@ class TestHausdorffSpherical(BaseDistanceTest):
     def test_hausdorff_spherical_simple_case(self):
         """Test simple trajectory pair"""
         self._check_simple_case("spherical")
+
+    def test_hausdorff_spherical_single_point(self):
+        """Test single point trajectory
+
+        A one-point target trajectory has no segment to measure against. Both
+        distance types must return the real point-to-point distance; the
+        spherical branch used to fall through to its segment loop and return the
+        f64::MAX sentinel, which made it disagree with the euclidean branch.
+        """
+        self._check_single_point("spherical")
+
+    @pytest.mark.parametrize(
+        "traj1,traj2,expect_positive",
+        [
+            ([[1, 2]], [[4, 6]], True),  # point vs point
+            ([[1, 2]], [[4, 6], [7, 8]], True),  # point vs curve
+            ([[1, 2], [4, 6]], [[7, 8]], True),  # curve vs point
+            ([[1, 2]], [[1, 2]], False),  # identical points: distance is 0
+        ],
+    )
+    def test_hausdorff_single_point_branches_agree(self, traj1, traj2, expect_positive):
+        """Euclidean and spherical branches must agree on one-point inputs"""
+        euclidean = traj_dist_rs.hausdorff(traj1, traj2, "euclidean")
+        spherical = traj_dist_rs.hausdorff(traj1, traj2, "spherical")
+
+        assert euclidean != F64_MAX, "euclidean single point should not be the sentinel"
+        assert spherical != F64_MAX, (
+            f"spherical single point returned the f64::MAX sentinel while euclidean "
+            f"returned {euclidean}: the two branches disagree"
+        )
+        assert spherical >= 0.0
+        assert (spherical > 0.0) is expect_positive
+
+    def test_hausdorff_spherical_single_point_is_great_circle(self):
+        """The spherical single-point value is the great-circle distance"""
+        p1, p2 = [-122.39548, 37.77668], [-122.39539, 37.77644]
+        distance = traj_dist_rs.hausdorff([p1], [p2], "spherical")
+
+        # Haversine with the radius this library uses (R = 6378137.0 m)
+        r = 6378137.0
+        rad = math.radians
+        dlat = rad(p2[1] - p1[1])
+        dlon = rad(p2[0] - p1[0])
+        a = (
+            math.sin(dlat / 2) ** 2
+            + math.cos(rad(p1[1])) * math.cos(rad(p2[1])) * math.sin(dlon / 2) ** 2
+        )
+        expected = 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+        assert abs(distance - expected) < 1e-6, (
+            f"spherical single point Hausdorff should be the great-circle distance "
+            f"{expected}, got {distance}"
+        )
 
 
 class TestHausdorffParameterValidation(BaseDistanceTest):

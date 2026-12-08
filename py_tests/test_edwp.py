@@ -4,8 +4,9 @@ Tests for EDwP (Edit Distance with Projections) algorithm
 
 import math
 
+import pytest
 import traj_dist_rs
-from test_framework import BaseDistanceTest
+from test_framework import F64_MAX, BaseDistanceTest
 
 
 class TestEDwPMatrixConsistency(BaseDistanceTest):
@@ -53,8 +54,13 @@ class TestEDwPVsPythonReference(BaseDistanceTest):
         self._check_empty_trajectory("euclidean")
 
     def test_edwp_single_point(self):
-        """Test EDwP with single point trajectories"""
-        self._check_single_point("euclidean")
+        """Test EDwP with single point trajectories
+
+        A one-point trajectory contributes no segment, so EDwP returns the exact
+        f64::MAX sentinel rather than a distance (rc.7; it used to be 0.0).
+        """
+        result = traj_dist_rs.edwp([[0.0, 0.0]], [[1.0, 1.0]])
+        assert result.distance == F64_MAX
 
     def test_edwp_symmetry(self):
         """Test EDwP symmetry property"""
@@ -110,3 +116,62 @@ class TestEDwPBoundaryCases(BaseDistanceTest):
         dist = traj_dist_rs.edwp(traj1, traj2, False)
         assert dist.distance > 0
         assert math.isfinite(dist.distance)
+
+
+class TestEDwPDegenerateSentinel(BaseDistanceTest):
+    """EDwP returns the f64::MAX sentinel when total_length would be 0
+
+    Every DP score is normalised by the combined length of both trajectories.
+    When neither side contributes a segment (single-point and/or all-duplicate-
+    point trajectories) that length is exactly 0.0, and the divisions used to
+    produce 0.0 / NaN — 0.0 reports two *different* trajectories as identical.
+    The contract is the exact f64::MAX sentinel, the same one SSPD uses for
+    "segment-based measure with no segments".
+    """
+
+    @property
+    def algorithm_name(self) -> str:
+        return "edwp"
+
+    @pytest.mark.parametrize(
+        "traj1,traj2",
+        [
+            ([[1.0, 2.0]], [[4.0, 6.0]]),  # two different single points
+            ([[1.0, 2.0]], [[1.0, 2.0]]),  # identical single points
+            ([[1.0, 1.0], [1.0, 1.0]], [[1.0, 1.0], [1.0, 1.0]]),
+            ([[1.0, 1.0], [1.0, 1.0]], [[2.0, 2.0], [2.0, 2.0]]),
+            ([[3.0, 4.0]] * 5, [[3.0, 4.0]] * 3),
+        ],
+    )
+    def test_edwp_zero_total_length_sentinel(self, traj1, traj2):
+        """Zero total length returns the exact sentinel, in both DP modes"""
+        for use_full_matrix in (False, True):
+            result = traj_dist_rs.edwp(traj1, traj2, use_full_matrix)
+            assert result.distance == F64_MAX, (
+                f"EDwP with zero total length should return the exact f64::MAX "
+                f"sentinel (use_full_matrix={use_full_matrix}), "
+                f"got {result.distance}"
+            )
+            # The sentinel short-circuits, so no matrix is built.
+            assert result.matrix is None
+
+    def test_edwp_distinct_single_points_not_zero(self):
+        """Regression: two different single points must not report distance 0"""
+        result = traj_dist_rs.edwp([[1, 2]], [[4, 6]])
+        assert result.distance != 0.0
+
+    def test_edwp_one_sided_segment_is_not_guarded(self):
+        """Only one side contributes a segment: total_length > 0, no guard
+
+        Pins that the guard fires on total_length == 0 only, not on "either
+        trajectory has one point". A one-point vs a curve still has no valid
+        DP path, so it keeps returning the sentinel from inside the DP.
+        """
+        result = traj_dist_rs.edwp([[1.0, 2.0]], [[4.0, 6.0], [7.0, 8.0]])
+        assert result.distance == F64_MAX
+
+    def test_edwp_normal_input_still_finite(self):
+        """The guard must not swallow ordinary two-segment trajectories"""
+        result = traj_dist_rs.edwp([[0.0, 0.0], [1.0, 1.0]], [[0.0, 1.0], [1.0, 0.0]])
+        assert 0.0 < result.distance < F64_MAX
+        assert math.isfinite(result.distance)

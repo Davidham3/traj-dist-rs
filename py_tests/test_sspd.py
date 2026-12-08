@@ -4,7 +4,8 @@ SSPD (Symmetric Segment-Path Distance) algorithm test cases
 Tests the accuracy comparison between Rust implementation and original traj-dist implementation
 """
 
-from test_framework import BaseDistanceTest, load_test_data_by_metainfo
+import traj_dist_rs
+from test_framework import F64_MAX, BaseDistanceTest, load_test_data_by_metainfo
 
 
 class TestSSPDEuclidean(BaseDistanceTest):
@@ -79,6 +80,28 @@ class TestSSPDSpherical(BaseDistanceTest):
     def test_sspd_spherical_simple_case(self):
         """Test simple trajectory pair"""
         self._check_simple_case("spherical")
+
+    def test_sspd_spherical_single_point(self):
+        """Test single point trajectory
+
+        SSPD is a segment-path statistic: with fewer than two points there is no
+        segment to measure, so it keeps returning the exact f64::MAX sentinel on
+        BOTH distance types. Hausdorff does return a real distance for the same
+        input (see test_hausdorff.py); this asymmetry is deliberate.
+        """
+        self._check_single_point("spherical")
+
+    def test_sspd_single_point_sentinel_on_both_types(self):
+        """The single-point sentinel is identical for euclidean and spherical"""
+        p1 = [[116.0, 39.0]]
+        p2 = [[117.0, 40.0]]
+        curve = [[116.4, 39.4], [117.2, 40.3]]
+
+        for distance_type in ("euclidean", "spherical"):
+            assert traj_dist_rs.sspd(p1, p2, distance_type) == F64_MAX
+            assert traj_dist_rs.sspd(p1, p1, distance_type) == F64_MAX
+            assert traj_dist_rs.sspd(p1, curve, distance_type) == F64_MAX
+            assert traj_dist_rs.sspd(curve, p1, distance_type) == F64_MAX
 
 
 class TestSSPDParameterValidation(BaseDistanceTest):

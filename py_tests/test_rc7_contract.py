@@ -160,3 +160,62 @@ class TestSphericalClamp:
         assert traj_dist_rs.hausdorff(inf_traj, good, "spherical") == math.inf
 
 
+class TestDegenerateShapes:
+    """The three fixes that were already in flight when rc.7 opened."""
+
+    def test_edwp_without_a_usable_segment_is_the_sentinel(self):
+        """A pair whose combined length is zero used to return 0.0, i.e.
+        "identical". EDwP scores are normalised by that combined length."""
+        point = [[1.0, 2.0]]
+        duplicate = [[5.0, 5.0], [5.0, 5.0]]
+
+        for left, right in ((point, point), (duplicate, duplicate), (point, duplicate)):
+            result = traj_dist_rs.edwp(left, right)
+            assert result.distance == F64_MAX, (
+                f"{left} vs {right} did not return the sentinel"
+            )
+            assert result.matrix is None
+
+    def test_edwp_identical_with_segments_is_still_exactly_zero(self):
+        """The guard must not catch a pair that does have usable segments."""
+        traj = [[0.0, 0.0], [1.0, 1.0], [2.0, 0.0]]
+
+        assert traj_dist_rs.edwp(traj, traj).distance == 0.0
+
+    def test_spherical_hausdorff_one_point_is_a_real_distance(self):
+        """A one-point trajectory used to hit the spherical sentinel: the kernel
+        asked a segment question of a trajectory with no segments."""
+        a = [[0.0, 0.0]]
+        b = [[1.0, 1.0]]
+
+        got = traj_dist_rs.hausdorff(a, b, "spherical")
+
+        assert got != F64_MAX
+        # Not an antipodal pair, so the ordinary 1e-9 holds.
+        assert math.isclose(got, haversine(0.0, 0.0, 1.0, 1.0), rel_tol=1e-9)
+
+    def test_erp_g_none_resolves_per_entry_point(self):
+        """The runtime accepted ``g=None`` while the stub said it could not."""
+        t1 = [[0.0, 0.0], [2.0, 0.0], [2.0, 2.0]]
+        t2 = [[1.0, 1.0], [3.0, 1.0]]
+        centroid = np.array(t1 + t2).mean(axis=0).tolist()
+
+        assert (
+            traj_dist_rs.erp_compat_traj_dist(t1, t2, "euclidean", None).distance
+            == traj_dist_rs.erp_compat_traj_dist(
+                t1, t2, "euclidean", [0.0, 0.0]
+            ).distance
+        )
+        assert (
+            traj_dist_rs.erp_standard(t1, t2, "euclidean", None).distance
+            == traj_dist_rs.erp_standard(t1, t2, "euclidean", centroid).distance
+        )
+        # ... and the two defaults really do differ, or the assertions above are vacuous.
+        assert (
+            traj_dist_rs.erp_standard(t1, t2, "euclidean", None).distance
+            != traj_dist_rs.erp_standard(t1, t2, "euclidean", [0.0, 0.0]).distance
+        )
+
+    def test_metric_erp_still_requires_g(self):
+        with pytest.raises(TypeError):
+            traj_dist_rs.Metric.erp(None)

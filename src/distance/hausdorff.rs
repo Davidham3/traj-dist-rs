@@ -82,6 +82,12 @@ where
 /// directed function). The symmetric Hausdorff below takes `max(dh1, dh2)`, so
 /// the reversed direction is invisible in the final result. If this function is
 /// ever promoted to a public API, its direction must be labeled correctly.
+///
+/// A one-point target trajectory (`n0 == 1`) has no segment to measure against.
+/// The euclidean branch handles that case in `point_to_trajectory` by returning
+/// the real point-to-point distance; the same is done here with the great-circle
+/// distance, so both distance types agree. Without it the segment loop below
+/// never runs and every point degenerates to `f64::MAX`.
 fn directed_hausdorff_spherical_cached(
     cache1: &SphericalTrajectoryCache,
     cache2: &SphericalTrajectoryCache,
@@ -95,14 +101,21 @@ fn directed_hausdorff_spherical_cached(
     for j in 0..n1 {
         let mut dist_j0 = f64::MAX;
 
-        for i in 0..(n0 - 1) {
-            let d_ij = mdist[i * n1 + j];
-            let d_i1j = mdist[(i + 1) * n1 + j];
-            let seg_len = t1_dist[i];
+        if n0 == 1 {
+            // Single-point target: the real distance to that point
+            // (`mdist` is laid out as `i * n1 + j`, so `mdist[j]` is the
+            // distance from cache2[j] to cache1[0]).
+            dist_j0 = mdist[j];
+        } else {
+            for i in 0..(n0 - 1) {
+                let d_ij = mdist[i * n1 + j];
+                let d_i1j = mdist[(i + 1) * n1 + j];
+                let seg_len = t1_dist[i];
 
-            let dist =
-                point_to_path_cached(cache1, i, cache1, i + 1, cache2, j, d_ij, d_i1j, seg_len);
-            dist_j0 = dist_j0.min(dist);
+                let dist =
+                    point_to_path_cached(cache1, i, cache1, i + 1, cache2, j, d_ij, d_i1j, seg_len);
+                dist_j0 = dist_j0.min(dist);
+            }
         }
         dh = dh.max(dist_j0);
     }

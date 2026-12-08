@@ -25,15 +25,27 @@ use crate::distance::spherical::{
 };
 use crate::traits::{AsCoord, CoordSequence};
 
-/// SPD (Symmetric Path Distance) from t1 to t2 using specified distance type
+/// One-way segment-path distance between two trajectories.
 ///
-/// This is a helper function that computes the one-way distance from trajectory t1 to t2.
-/// It is used internally by the main `sspd` function to compute the symmetric distance.
+/// **The direction depends on `dist_type`, and it is not the same for both
+/// distance types:**
+///
+/// * `Euclidean`: mean over the points of `t1` of each point's distance to the
+///   segments of `t2`, i.e. `t1 -> t2`.
+/// * `Spherical`: mean over the points of `t2` of each point's distance to the
+///   segments of `t1`, i.e. `t2 -> t1` — the mirror image, matching the
+///   reference implementation's `_g_spd`.
+///
+/// `sspd` is unaffected by this: it averages both directions, so the swap
+/// cancels and `sspd` stays symmetric. The asymmetry matters only if this
+/// function is ever exported or reused for one-way work (a one-way distance is
+/// on the roadmap as SOWD), which is why it is spelled out here rather than
+/// left to the name.
 ///
 /// # Arguments
 ///
-/// * `t1` - The source trajectory
-/// * `t2` - The target trajectory
+/// * `t1` - first trajectory (the source for Euclidean, the target for Spherical)
+/// * `t2` - second trajectory (the target for Euclidean, the source for Spherical)
 /// * `dist_type` - The type of distance to use (Euclidean or Spherical)
 ///
 /// # Type Parameters
@@ -42,7 +54,10 @@ use crate::traits::{AsCoord, CoordSequence};
 ///
 /// # Returns
 ///
-/// Returns the one-way distance from t1 to t2, or `f64::MAX` if the inputs are invalid
+/// Returns the mean segment-path distance in the direction named above
+/// (`t1 -> t2` for Euclidean, `t2 -> t1` for Spherical), or `f64::MAX` when the
+/// inputs have no usable segment on the required side: Euclidean needs at least
+/// one point in `t1` and a segment in `t2`, Spherical the mirror image.
 fn spd<T: CoordSequence>(t1: &T, t2: &T, dist_type: DistanceType) -> f64
 where
     T::Coord: AsCoord,
@@ -247,5 +262,71 @@ mod tests {
 
         assert!(euclidean_dist > 0.0);
         assert!(spherical_dist > 0.0);
+    }
+
+    /// `spd` runs the *opposite* direction for each distance type: the mean over
+    /// `t1`'s points to `t2`'s segments for Euclidean, the mean over `t2`'s
+    /// points to `t1`'s segments for Spherical. `sspd` averages both, so nothing
+    /// user-visible depends on this today; the test pins the semantics so the
+    /// direction cannot drift again, and so that a future export of a one-way
+    /// distance starts from a stated convention.
+    #[test]
+    fn test_spd_direction_per_distance_type() {
+        use crate::distance::euclidean::point_to_trajectory_simple;
+        use crate::distance::spherical::point_to_path_simple;
+
+        // Deliberately asymmetric: 2 points vs 4 points, non-collinear.
+        let t1: Vec<[f64; 2]> = vec![[0.0, 0.0], [10.0, 0.0]];
+        let t2: Vec<[f64; 2]> = vec![[0.0, 3.0], [3.0, 3.0], [7.0, 3.0], [10.0, 1.0]];
+
+        // Independent reference for each direction, computed straight from the
+        // per-point-to-path helpers rather than from `spd` itself.
+        let t1_to_t2_eucl = t1
+            .iter()
+            .map(|p| point_to_trajectory_simple(&t2, p))
+            .sum::<f64>()
+            / t1.len() as f64;
+        let t2_to_t1_sph = t2
+            .iter()
+            .map(|p3| {
+                (0..t1.len() - 1)
+                    .map(|i| point_to_path_simple(&t1[i], &t1[i + 1], p3))
+                    .fold(f64::INFINITY, f64::min)
+            })
+            .sum::<f64>()
+            / t2.len() as f64;
+
+        let spd_eucl = spd(&t1, &t2, DistanceType::Euclidean);
+        let spd_sph = spd(&t1, &t2, DistanceType::Spherical);
+
+        assert!(
+            (spd_eucl - t1_to_t2_eucl).abs() <= 1e-9 * t1_to_t2_eucl.abs(),
+            "Euclidean spd should be the t1 -> t2 mean: got {spd_eucl}, expected {t1_to_t2_eucl}"
+        );
+        // Spherical distances are metres on a sphere; compare loosely because
+        // the cached path reuses precomputed radians.
+        assert!(
+            (spd_sph - t2_to_t1_sph).abs() <= 1e-6 * t2_to_t1_sph.abs().max(1.0),
+            "Spherical spd should be the t2 -> t1 mean: got {spd_sph}, expected {t2_to_t1_sph}"
+        );
+
+        // And the two directions really do differ, so the assertion above is not
+        // vacuous: swapping the arguments changes the answer for both types.
+        assert!(
+            (spd(&t2, &t1, DistanceType::Euclidean) - spd_eucl).abs() > 1e-9,
+            "Euclidean spd did not distinguish direction"
+        );
+        assert!(
+            (spd(&t2, &t1, DistanceType::Spherical) - spd_sph).abs() > 1e-6,
+            "Spherical spd did not distinguish direction"
+        );
+
+        // sspd is still symmetric despite the per-type direction.
+        let forward = sspd(&t1, &t2, DistanceType::Spherical);
+        let backward = sspd(&t2, &t1, DistanceType::Spherical);
+        assert!(
+            (forward - backward).abs() <= 1e-9 * forward.max(1.0),
+            "sspd must stay symmetric: {forward} vs {backward}"
+        );
     }
 }

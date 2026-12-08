@@ -22,6 +22,11 @@ use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 /// # Notes
 /// - EDwP only supports Euclidean distance (not spherical distance)
 /// - Passing "spherical" as distance type will result in an error
+/// - Trajectories that contribute no segment (a single point, or points that all
+///   coincide with their predecessor) return the exact f64::MAX sentinel
+///   (1.7976931348623157e+308) with `matrix=None`: the DP scores are normalised by
+///   the combined length of both trajectories, which is zero there. This is the
+///   same signal SSPD uses for "segment-based measure with no segments"
 ///
 /// # Examples
 /// ```python

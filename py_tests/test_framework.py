@@ -628,10 +628,13 @@ class BaseDistanceTest(ABC):
         # DTW and Hausdorff single point trajectory distance should be distance between two points
         elif self.algorithm_name in ["dtw", "hausdorff"]:
             if distance_type == "spherical":
-                # Spherical distance, uses Haversine formula
-                # Simply verify distance > 0
-                assert distance > 0, (
-                    f"{self.algorithm_name.upper()} single point trajectory distance should be greater than 0\n"
+                # The spherical branch must reach a real great-circle distance,
+                # not the f64::MAX sentinel its segment loop produces when the
+                # target trajectory has no segment (rc.7). Checking `> 0` alone
+                # would accept the sentinel.
+                assert distance > 0 and distance != F64_MAX, (
+                    f"{self.algorithm_name.upper()} single point trajectory distance should be "
+                    f"a real great-circle distance rather than the f64::MAX sentinel\n"
                     f"Actual distance: {distance}"
                 )
             else:

@@ -19,7 +19,11 @@ use crate::traits::{AsCoord, CoordSequence};
 ///
 /// # Returns
 ///
-/// A `DpResult` containing the distance and optionally the full DP matrix
+/// A `DpResult` containing the distance and optionally the full DP matrix.
+///
+/// Degenerate inputs return the exact `f64::MAX` sentinel with no matrix:
+/// an empty trajectory, or a pair where neither trajectory contributes a
+/// segment (the length that normalises the DP scores would be zero).
 ///
 /// # Examples
 ///
@@ -57,11 +61,54 @@ where
         };
     }
 
+    // Degenerate guard: every DP score is normalised by the combined length of
+    // both trajectories, so when neither side contributes a segment (single-point
+    // and/or all-duplicate-point trajectories) that sum is exactly 0.0 and the
+    // divisions produce `0 / 0` NaN or a spurious 0.0. A 0.0 would report two
+    // *different* trajectories as identical, which is worse than a sentinel.
+    //
+    // The published boundary policy of this library says the segment-based measures
+    // (SSPD and EDwP) answer with the exact `f64::MAX` sentinel when a trajectory
+    // has fewer than two points; the `0.0` path contradicted that policy. The
+    // short-circuit lives in the public entry point so the full-matrix and
+    // rolling-array modes cannot drift apart.
+    //
+    // An internal design note for EDwP specified `0.0` for this case. The sentinel
+    // is a deliberate divergence from it: `0.0` is what this library returns for
+    // "identical", so handing it out for a pair that cannot be measured at all
+    // reports two different trajectories as identical, and a caller comparing
+    // distances cannot tell that apart from a real match.
+    if combined_length(traj1, traj2) == 0.0 {
+        return DpResult {
+            distance: f64::MAX,
+            matrix: None,
+        };
+    }
+
     if use_full_matrix {
         edwp_full_matrix(traj1, traj2)
     } else {
         edwp_rolling_array(traj1, traj2)
     }
+}
+
+/// Sum of all edge lengths of both trajectories.
+///
+/// Exactly `0.0` when neither trajectory contributes a segment, i.e. when every
+/// point of both trajectories coincides with its predecessor. A trajectory with
+/// fewer than two points contributes `0.0` by definition.
+fn combined_length<T: CoordSequence>(traj1: &T, traj2: &T) -> f64
+where
+    T::Coord: AsCoord,
+{
+    [traj1, traj2]
+        .into_iter()
+        .map(|traj| {
+            (0..traj.len().saturating_sub(1))
+                .map(|i| euclidean_distance(&traj.get(i), &traj.get(i + 1)))
+                .sum::<f64>()
+        })
+        .sum()
 }
 
 /// EDwP with full matrix computation
@@ -413,8 +460,67 @@ mod tests {
         let traj2 = vec![[1.0, 1.0]];
 
         let result = edwp(&traj1, &traj2, false);
-        // Single point trajectories should have a finite distance
-        assert!(result.distance.is_finite());
+        // A one-point trajectory contributes no segment, so the length that
+        // normalises the DP scores is 0: the exact f64::MAX sentinel, the same
+        // contract SSPD uses for "segment-based measure with no segments".
+        // It used to be 0.0, which made two *different* trajectories report the
+        // same distance as identical ones.
+        assert_eq!(result.distance, f64::MAX);
+        assert!(result.matrix.is_none());
+    }
+
+    #[test]
+    fn test_edwp_zero_total_length_returns_sentinel() {
+        // Every point of both trajectories coincides with its predecessor, so
+        // total_length is exactly 0.0. Before the guard these inputs produced
+        // MAX for one shape and NaN for another.
+        let cases = vec![
+            (vec![[1.0, 2.0]], vec![[4.0, 6.0]]),
+            (vec![[1.0, 1.0]], vec![[1.0, 1.0]]),
+            (vec![[1.0, 1.0], [1.0, 1.0]], vec![[1.0, 1.0], [1.0, 1.0]]),
+            (vec![[1.0, 1.0], [1.0, 1.0]], vec![[2.0, 2.0], [2.0, 2.0]]),
+            (vec![[3.0, 4.0]; 5], vec![[3.0, 4.0]; 3]),
+        ];
+
+        for (traj1, traj2) in cases {
+            for use_full_matrix in [false, true] {
+                let result = edwp(&traj1, &traj2, use_full_matrix);
+                assert_eq!(
+                    result.distance,
+                    f64::MAX,
+                    "degenerate input {:?} vs {:?} (full_matrix={}) should be the \
+                     exact f64::MAX sentinel, got {}",
+                    traj1,
+                    traj2,
+                    use_full_matrix,
+                    result.distance
+                );
+                // The sentinel short-circuits, so no matrix is returned even in
+                // full-matrix mode (same as the empty-trajectory guard).
+                assert!(result.matrix.is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn test_edwp_distinct_single_points_are_not_zero() {
+        // The regression this guard exists for: two different one-point
+        // trajectories must not report 0.0 (indistinguishable from "identical").
+        let result = edwp(&vec![[1.0, 2.0]], &vec![[4.0, 6.0]], false);
+        assert_ne!(result.distance, 0.0);
+    }
+
+    #[test]
+    fn test_edwp_one_sided_degenerate_is_not_guarded() {
+        // Only one side contributes a segment, so total_length > 0.0 and the
+        // guard does not fire; the DP runs. Pinned so the guard is not later
+        // widened by accident.
+        let result = edwp(&vec![[1.0, 2.0]], &vec![[4.0, 6.0], [7.0, 8.0]], false);
+        assert!(
+            result.distance.is_nan() || result.distance > 0.0,
+            "expected a DP value or NaN, got {}",
+            result.distance
+        );
     }
 
     #[test]

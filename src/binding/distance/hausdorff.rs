@@ -15,6 +15,12 @@ use std::str::FromStr;
 /// # Returns
 /// * Hausdorff distance as f64
 ///
+/// # Notes
+/// - A one-point trajectory is measured as the distance to that point: both
+///   distance types return the real point-to-point distance rather than the
+///   f64::MAX sentinel. SSPD keeps returning the sentinel for the same input
+///   because it needs a segment on each side
+///
 /// # Examples
 /// ```python
 /// import traj_dist_rs

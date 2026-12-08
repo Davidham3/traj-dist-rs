@@ -11,6 +11,7 @@ use traj_dist_rs::distance::edr::edr;
 use traj_dist_rs::distance::erp::erp_standard;
 use traj_dist_rs::distance::hausdorff::hausdorff;
 use traj_dist_rs::distance::lcss::lcss;
+use traj_dist_rs::distance::spherical::great_circle_distance;
 use traj_dist_rs::distance::sspd::sspd;
 
 mod common;
@@ -125,6 +126,19 @@ fn test_single_point_trajectories() {
     let dist = hausdorff(&p1, &p2, DistanceType::Euclidean);
     assert_valid_distance(dist);
     assert!((dist - sqrt_2).abs() < 1e-6);
+
+    // Hausdorff single point with spherical distance: the great-circle distance
+    // to that point, not the f64::MAX sentinel the segment loop used to produce
+    // (rc.7). Both distance types now agree on "there is a real distance".
+    let dist_sph = hausdorff(&p1, &p2, DistanceType::Spherical);
+    assert_valid_distance(dist_sph);
+    assert_ne!(dist_sph, f64::MAX);
+    let expected_sph = great_circle_distance(&p1[0], &p2[0]);
+    assert!(
+        (dist_sph - expected_sph).abs() < 1e-6,
+        "Spherical Hausdorff single point should be the great-circle distance \
+         {expected_sph}, got {dist_sph}"
+    );
 
     // LCSS single point should work
     let calculator = TrajectoryCalculator::new(&p1, &p2, DistanceType::Euclidean);
@@ -378,11 +392,39 @@ fn test_edwp_single_point() {
     let p1: Vec<[f64; 2]> = vec![[0.0, 0.0]];
     let p2: Vec<[f64; 2]> = vec![[1.0, 1.0]];
 
-    // EDwP single point should work and return finite distance
+    // EDwP is a segment-based measure: with no segment on either side the length
+    // that normalises the DP scores is 0, so it returns the exact f64::MAX
+    // sentinel, just like SSPD (rc.7; it used to return 0.0, which reported two
+    // different trajectories as identical).
     let result = traj_dist_rs::distance::edwp::edwp(&p1, &p2, false);
-    assert_valid_dp_result(&result);
-    // Single point distance should be finite
-    assert!(result.distance.is_finite());
+    assert_eq!(result.distance, f64::MAX);
+    assert!(result.matrix.is_none());
+
+    // Identical one-point trajectories use the same sentinel (SSPD does too).
+    let result = traj_dist_rs::distance::edwp::edwp(&p1, &p1, false);
+    assert_eq!(result.distance, f64::MAX);
+}
+
+/// Test EDwP trajectories made of duplicate points (zero total length)
+#[test]
+fn test_edwp_zero_total_length() {
+    let dup_a: Vec<[f64; 2]> = vec![[1.0, 1.0], [1.0, 1.0]];
+    let dup_b: Vec<[f64; 2]> = vec![[2.0, 2.0], [2.0, 2.0]];
+    let dup_c: Vec<[f64; 2]> = vec![[3.0, 4.0], [3.0, 4.0], [3.0, 4.0]];
+
+    for (traj1, traj2) in [(&dup_a, &dup_b), (&dup_a, &dup_a), (&dup_a, &dup_c)] {
+        for use_full_matrix in [false, true] {
+            let result = traj_dist_rs::distance::edwp::edwp(traj1, traj2, use_full_matrix);
+            assert_eq!(
+                result.distance,
+                f64::MAX,
+                "zero-total-length input should return the exact f64::MAX sentinel \
+                 (full_matrix={}): got {}",
+                use_full_matrix,
+                result.distance
+            );
+        }
+    }
 }
 
 /// Test EDwP identical trajectories
@@ -393,6 +435,94 @@ fn test_edwp_identical() {
     // EDwP identical should be 0
     let result = traj_dist_rs::distance::edwp::edwp(&traj, &traj, false);
     assert_identical_distance(result.distance);
+}
+
+/// A one-point trajectory must be handled the same way by both distance types.
+///
+/// The Euclidean branch has always special-cased a one-point target
+/// (`point_to_trajectory`, `l_t == 1`); the spherical branch used to fall through
+/// to its segment loop and return `f64::MAX`. rc.7 mirrors the special case, so
+/// the two branches agree that a real distance exists.
+#[test]
+fn test_one_point_target_branches_agree() {
+    let point: Vec<[f64; 2]> = vec![[116.0, 39.0]];
+    let other_point: Vec<[f64; 2]> = vec![[117.0, 40.0]];
+    let curve: Vec<[f64; 2]> = vec![[116.4, 39.4], [117.2, 40.3], [118.0, 41.0]];
+
+    // Hausdorff: point vs point, point vs curve, and curve vs point all used to
+    // return f64::MAX on the spherical branch while the Euclidean branch
+    // returned a real value.
+    for (t1, t2) in [
+        (&point, &other_point),
+        (&point, &curve),
+        (&curve, &point),
+        (&point, &point),
+    ] {
+        let euclidean = hausdorff(t1, t2, DistanceType::Euclidean);
+        let spherical = hausdorff(t1, t2, DistanceType::Spherical);
+
+        assert_valid_distance(euclidean);
+        assert_valid_distance(spherical);
+        assert_ne!(
+            spherical,
+            f64::MAX,
+            "spherical Hausdorff hit the sentinel for {:?} vs {:?}",
+            t1,
+            t2
+        );
+
+        // Sentinels now match on both branches (never one sentinel + one value).
+        assert_eq!(euclidean == f64::MAX, spherical == f64::MAX);
+
+        // Point vs point: the spherical value is exactly the great-circle distance.
+        if t1.len() == 1 && t2.len() == 1 {
+            let expected = great_circle_distance(&t1[0], &t2[0]);
+            assert!(
+                (spherical - expected).abs() < 1e-6,
+                "spherical Hausdorff {:?} vs {:?}: expected great-circle distance \
+                 {expected}, got {spherical}",
+                t1,
+                t2
+            );
+        }
+    }
+
+    // Point vs curve: the `curve -> point` direction dominates, so the symmetric
+    // Hausdorff distance is the distance from the *farthest* curve vertex to the
+    // point (this is the value the Euclidean branch has always returned, and the
+    // spherical branch now reproduces).
+    for (t1, t2) in [(&point, &curve), (&curve, &point)] {
+        let (the_point, the_curve) = if t1.len() == 1 { (t1, t2) } else { (t2, t1) };
+        let farthest = (0..the_curve.len())
+            .map(|i| great_circle_distance(&the_point[0], &the_curve[i]))
+            .fold(f64::MIN, f64::max);
+        let spherical = hausdorff(t1, t2, DistanceType::Spherical);
+        assert!(
+            (spherical - farthest).abs() <= farthest * 1e-9,
+            "spherical Hausdorff {:?} vs {:?} should be the distance to the farthest \
+             vertex {farthest}, got {spherical}",
+            t1,
+            t2
+        );
+    }
+}
+
+/// SSPD keeps its sentinel on both distance types for fewer than two points.
+///
+/// This is deliberately NOT relaxed by the one-point fix above: SSPD is a
+/// segment-path statistic and has no segment to measure.
+#[test]
+fn test_sspd_single_point_sentinel_both_branches() {
+    let p1: Vec<[f64; 2]> = vec![[116.0, 39.0]];
+    let p2: Vec<[f64; 2]> = vec![[117.0, 40.0]];
+    let curve: Vec<[f64; 2]> = vec![[116.4, 39.4], [117.2, 40.3]];
+
+    for dist_type in [DistanceType::Euclidean, DistanceType::Spherical] {
+        assert_eq!(sspd(&p1, &p2, dist_type), f64::MAX);
+        assert_eq!(sspd(&p1, &p1, dist_type), f64::MAX);
+        assert_eq!(sspd(&p1, &curve, dist_type), f64::MAX);
+        assert_eq!(sspd(&curve, &p1, dist_type), f64::MAX);
+    }
 }
 
 #[test]
