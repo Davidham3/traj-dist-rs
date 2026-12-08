@@ -2052,7 +2052,7 @@ Licensed under the Apache License, Version 2.0.
 <p>Now let's add the required dependencies. In this Jupyter notebook, we're using the local version of the project for demonstration purposes.</p>
 <p>In a normal Rust project, you would add <code>traj-dist-rs</code> to your <code>Cargo.toml</code> file:</p>
 <div class="highlight"><pre><span></span><span class="k">[dependencies]</span>
-<span class="n">traj-dist-rs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">version</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"1.0.0-rc.4"</span><span class="p">,</span><span class="w"> </span><span class="n">features</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"parallel"</span><span class="p">,</span><span class="w"> </span><span class="s2">"progress"</span><span class="p">]</span><span class="w"> </span><span class="p">}</span>
+<span class="n">traj-dist-rs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">version</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"1.0.0-rc.7"</span><span class="p">,</span><span class="w"> </span><span class="n">features</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"parallel"</span><span class="p">,</span><span class="w"> </span><span class="s2">"progress"</span><span class="p">]</span><span class="w"> </span><span class="p">}</span>
 </pre></div>
 <p>The <code>parallel</code> feature enables Rayon parallel processing for batch computation (<code>pdist</code> and <code>cdist</code>), which can significantly speed up calculations (typically 1.5x-3x faster).</p>
 </div>
@@ -2324,7 +2324,8 @@ println!("Hausdorff distance: {:.6}", hausdorff_dist);</div>
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h2 id="using-spherical-distance">Using Spherical Distance<a class="anchor-link" href="#using-spherical-distance">¶</a></h2><p>For geographic coordinates (latitude/longitude), use spherical distance:</p>
+<h2 id="using-spherical-distance">Using Spherical Distance<a class="anchor-link" href="#using-spherical-distance">¶</a></h2><p>For geographic coordinates, use spherical distance (unit: meters).
+Coordinates follow the traj-dist convention: <code>[longitude, latitude]</code> pairs in degrees (x = longitude, y = latitude).</p>
 </div>
 </div>
 </div>
@@ -2347,35 +2348,35 @@ println!("Hausdorff distance: {:.6}", hausdorff_dist);</div>
 </div>
 </clipboard-copy>
 </div>
-<div class="highlight-ipynb hl-rust"><pre><span></span><span class="c1">// Geographic coordinates as [latitude, longitude]</span>
+<div class="highlight-ipynb hl-rust"><pre><span></span><span class="c1">// Geographic coordinates as [longitude, latitude]</span>
 <span class="c1">// NYC trajectory</span>
 <span class="kd">let</span><span class="w"> </span><span class="n">geo_traj1</span><span class="p">:</span><span class="w"> </span><span class="nb">Vec</span><span class="o">&lt;</span><span class="p">[</span><span class="kt">f64</span><span class="p">;</span><span class="w"> </span><span class="mi">2</span><span class="p">]</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="fm">vec!</span><span class="p">[</span>
-<span class="w">    </span><span class="p">[</span><span class="mf">40.7128</span><span class="p">,</span><span class="w"> </span><span class="o">-</span><span class="mf">74.0060</span><span class="p">],</span>
-<span class="w">    </span><span class="p">[</span><span class="mf">40.7589</span><span class="p">,</span><span class="w"> </span><span class="o">-</span><span class="mf">73.9851</span><span class="p">],</span>
-<span class="w">    </span><span class="p">[</span><span class="mf">40.7831</span><span class="p">,</span><span class="w"> </span><span class="o">-</span><span class="mf">73.9712</span><span class="p">]</span>
+<span class="w">    </span><span class="p">[</span><span class="o">-</span><span class="mf">74.0060</span><span class="p">,</span><span class="w"> </span><span class="mf">40.7128</span><span class="p">],</span>
+<span class="w">    </span><span class="p">[</span><span class="o">-</span><span class="mf">73.9851</span><span class="p">,</span><span class="w"> </span><span class="mf">40.7589</span><span class="p">],</span>
+<span class="w">    </span><span class="p">[</span><span class="o">-</span><span class="mf">73.9712</span><span class="p">,</span><span class="w"> </span><span class="mf">40.7831</span><span class="p">]</span>
 <span class="p">];</span>
 <span class="c1">// Similar NYC trajectory</span>
 <span class="kd">let</span><span class="w"> </span><span class="n">geo_traj2</span><span class="p">:</span><span class="w"> </span><span class="nb">Vec</span><span class="o">&lt;</span><span class="p">[</span><span class="kt">f64</span><span class="p">;</span><span class="w"> </span><span class="mi">2</span><span class="p">]</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="fm">vec!</span><span class="p">[</span>
-<span class="w">    </span><span class="p">[</span><span class="mf">40.7228</span><span class="p">,</span><span class="w"> </span><span class="o">-</span><span class="mf">74.0160</span><span class="p">],</span>
-<span class="w">    </span><span class="p">[</span><span class="mf">40.7689</span><span class="p">,</span><span class="w"> </span><span class="o">-</span><span class="mf">73.9951</span><span class="p">],</span>
-<span class="w">    </span><span class="p">[</span><span class="mf">40.7931</span><span class="p">,</span><span class="w"> </span><span class="o">-</span><span class="mf">73.9812</span><span class="p">]</span>
+<span class="w">    </span><span class="p">[</span><span class="o">-</span><span class="mf">74.0160</span><span class="p">,</span><span class="w"> </span><span class="mf">40.7228</span><span class="p">],</span>
+<span class="w">    </span><span class="p">[</span><span class="o">-</span><span class="mf">73.9951</span><span class="p">,</span><span class="w"> </span><span class="mf">40.7689</span><span class="p">],</span>
+<span class="w">    </span><span class="p">[</span><span class="o">-</span><span class="mf">73.9812</span><span class="p">,</span><span class="w"> </span><span class="mf">40.7931</span><span class="p">]</span>
 <span class="p">];</span>
 
 <span class="fm">println!</span><span class="p">(</span><span class="s">"Geographic Trajectory 1 (NYC): {:?}"</span><span class="p">,</span><span class="w"> </span><span class="n">geo_traj1</span><span class="p">);</span>
 <span class="fm">println!</span><span class="p">(</span><span class="s">"Geographic Trajectory 2 (Similar to NYC): {:?}"</span><span class="p">,</span><span class="w"> </span><span class="n">geo_traj2</span><span class="p">);</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-6">// Geographic coordinates as [latitude, longitude]
+<div class="clipboard-copy-txt" id="cell-6">// Geographic coordinates as [longitude, latitude]
 // NYC trajectory
 let geo_traj1: Vec&lt;[f64; 2]&gt; = vec![
-    [40.7128, -74.0060],
-    [40.7589, -73.9851],
-    [40.7831, -73.9712]
+    [-74.0060, 40.7128],
+    [-73.9851, 40.7589],
+    [-73.9712, 40.7831]
 ];
 // Similar NYC trajectory
 let geo_traj2: Vec&lt;[f64; 2]&gt; = vec![
-    [40.7228, -74.0160],
-    [40.7689, -73.9951],
-    [40.7931, -73.9812]
+    [-74.0160, 40.7228],
+    [-73.9951, 40.7689],
+    [-73.9812, 40.7931]
 ];
 
 println!("Geographic Trajectory 1 (NYC): {:?}", geo_traj1);
@@ -2391,14 +2392,14 @@ println!("Geographic Trajectory 2 (Similar to NYC): {:?}", geo_traj2);</div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>Geographic Trajectory 1 (NYC): [[40.7128, -74.006], [40.7589, -73.9851], [40.7831, -73.9712]]
+<pre>Geographic Trajectory 1 (NYC): [[-74.006, 40.7128], [-73.9851, 40.7589], [-73.9712, 40.7831]]
 </pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>Geographic Trajectory 2 (Similar to NYC): [[40.7228, -74.016], [40.7689, -73.9951], [40.7931, -73.9812]]
+<pre>Geographic Trajectory 2 (Similar to NYC): [[-74.016, 40.7228], [-73.9951, 40.7689], [-73.9812, 40.7931]]
 </pre>
 </div>
 </div>
@@ -2465,14 +2466,14 @@ println!("SSPD spherical distance: {:.2} meters", sspd_dist);
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>SSPD spherical distance: 1836.07 meters
+<pre>SSPD spherical distance: 1257.64 meters
 </pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>DTW spherical distance: 3464.2392876330396 meters
+<pre>DTW spherical distance: 4189.536246848626 meters
 </pre>
 </div>
 </div>
@@ -3084,7 +3085,7 @@ let traj2: Vec&lt;[f64; 2]&gt; = vec![[0.1, 0.1], [1.1, 1.1], [2.1, 2.1]];
 <span class="kd">let</span><span class="w"> </span><span class="n">metric</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Metric</span><span class="p">::</span><span class="n">new</span><span class="p">(</span>
 <span class="w">    </span><span class="n">DistanceAlgorithm</span><span class="p">::</span><span class="n">SSPD</span><span class="p">,</span>
 <span class="w">    </span><span class="n">DistanceType</span><span class="p">::</span><span class="n">Euclidean</span>
-<span class="p">);</span>
+<span class="p">).</span><span class="n">unwrap</span><span class="p">();</span>
 
 <span class="c1">// Compute pairwise distances (compressed format)</span>
 <span class="kd">let</span><span class="w"> </span><span class="n">distances</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">pdist</span><span class="p">(</span><span class="o">&amp;</span><span class="n">trajectories</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">metric</span><span class="p">,</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="kc">false</span><span class="p">).</span><span class="n">unwrap</span><span class="p">();</span>
@@ -3105,7 +3106,7 @@ println!("Number of trajectories: {}", trajectories.len());
 let metric = Metric::new(
     DistanceAlgorithm::SSPD,
     DistanceType::Euclidean
-);
+).unwrap();
 
 // Compute pairwise distances (compressed format)
 let distances = pdist(&amp;trajectories, &amp;metric, true, false).unwrap();
@@ -3192,7 +3193,7 @@ println!("Distances: {:?}", distances);</vec<[f64;></div>
 <span class="kd">let</span><span class="w"> </span><span class="n">metric</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Metric</span><span class="p">::</span><span class="n">new</span><span class="p">(</span>
 <span class="w">    </span><span class="n">DistanceAlgorithm</span><span class="p">::</span><span class="n">DTW</span><span class="p">,</span>
 <span class="w">    </span><span class="n">DistanceType</span><span class="p">::</span><span class="n">Euclidean</span>
-<span class="p">);</span>
+<span class="p">).</span><span class="n">unwrap</span><span class="p">();</span>
 
 <span class="c1">// Compute cross-distance matrix</span>
 <span class="kd">let</span><span class="w"> </span><span class="n">distance_matrix</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">cdist</span><span class="p">(</span><span class="o">&amp;</span><span class="n">trajectories_a</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">trajectories_b</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">metric</span><span class="p">,</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="kc">false</span><span class="p">).</span><span class="n">unwrap</span><span class="p">();</span>
@@ -3221,7 +3222,7 @@ println!("Collection B: {} trajectories", trajectories_b.len());
 let metric = Metric::new(
     DistanceAlgorithm::DTW,
     DistanceType::Euclidean
-);
+).unwrap();
 
 // Compute cross-distance matrix
 let distance_matrix = cdist(&amp;trajectories_a, &amp;trajectories_b, &amp;metric, true, false).unwrap();
@@ -3364,7 +3365,7 @@ for dis in distance_matrix.iter() {
 <span class="kd">let</span><span class="w"> </span><span class="n">metric</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Metric</span><span class="p">::</span><span class="n">new</span><span class="p">(</span>
 <span class="w">    </span><span class="n">DistanceAlgorithm</span><span class="p">::</span><span class="n">SSPD</span><span class="p">,</span>
 <span class="w">    </span><span class="n">DistanceType</span><span class="p">::</span><span class="n">Euclidean</span>
-<span class="p">);</span>
+<span class="p">).</span><span class="n">unwrap</span><span class="p">();</span>
 
 <span class="c1">// Sequential computation</span>
 <span class="kd">let</span><span class="w"> </span><span class="n">start</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Instant</span><span class="p">::</span><span class="n">now</span><span class="p">();</span>
@@ -3398,7 +3399,7 @@ println!("Number of trajectories: {}", trajectories.len());
 let metric = Metric::new(
     DistanceAlgorithm::SSPD,
     DistanceType::Euclidean
-);
+).unwrap();
 
 // Sequential computation
 let start = Instant::now();
@@ -3432,21 +3433,21 @@ println!("Results match: {}", distances_seq.len() == distances_par.len());</f64>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>Sequential time: 1.903s
+<pre>Sequential time: 1.402s
 </pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>Parallel time: 0.693s
+<pre>Parallel time: 0.447s
 </pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>Speedup: 2.75x
+<pre>Speedup: 3.14x
 </pre>
 </div>
 </div>
@@ -3494,15 +3495,15 @@ println!("Results match: {}", distances_seq.len() == distances_par.len());</f64>
 <span class="kd">let</span><span class="w"> </span><span class="n">traj2</span><span class="p">:</span><span class="w"> </span><span class="nb">Vec</span><span class="o">&lt;</span><span class="p">[</span><span class="kt">f64</span><span class="p">;</span><span class="w"> </span><span class="mi">2</span><span class="p">]</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="fm">vec!</span><span class="p">[[</span><span class="mf">0.1</span><span class="p">,</span><span class="w"> </span><span class="mf">0.1</span><span class="p">],</span><span class="w"> </span><span class="p">[</span><span class="mf">1.1</span><span class="p">,</span><span class="w"> </span><span class="mf">1.1</span><span class="p">],</span><span class="w"> </span><span class="p">[</span><span class="mf">2.1</span><span class="p">,</span><span class="w"> </span><span class="mf">2.1</span><span class="p">]];</span>
 
 <span class="c1">// Create metrics for different algorithms</span>
-<span class="kd">let</span><span class="w"> </span><span class="n">metric_sspd</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Metric</span><span class="p">::</span><span class="n">new</span><span class="p">(</span><span class="n">DistanceAlgorithm</span><span class="p">::</span><span class="n">SSPD</span><span class="p">,</span><span class="w"> </span><span class="n">DistanceType</span><span class="p">::</span><span class="n">Euclidean</span><span class="p">);</span>
-<span class="kd">let</span><span class="w"> </span><span class="n">metric_dtw</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Metric</span><span class="p">::</span><span class="n">new</span><span class="p">(</span><span class="n">DistanceAlgorithm</span><span class="p">::</span><span class="n">DTW</span><span class="p">,</span><span class="w"> </span><span class="n">DistanceType</span><span class="p">::</span><span class="n">Euclidean</span><span class="p">);</span>
-<span class="kd">let</span><span class="w"> </span><span class="n">metric_hausdorff</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Metric</span><span class="p">::</span><span class="n">new</span><span class="p">(</span><span class="n">DistanceAlgorithm</span><span class="p">::</span><span class="n">Hausdorff</span><span class="p">,</span><span class="w"> </span><span class="n">DistanceType</span><span class="p">::</span><span class="n">Euclidean</span><span class="p">);</span>
-<span class="kd">let</span><span class="w"> </span><span class="n">metric_discret_frechet</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Metric</span><span class="p">::</span><span class="n">new</span><span class="p">(</span><span class="n">DistanceAlgorithm</span><span class="p">::</span><span class="n">DiscretFrechet</span><span class="p">,</span><span class="w"> </span><span class="n">DistanceType</span><span class="p">::</span><span class="n">Euclidean</span><span class="p">);</span>
+<span class="kd">let</span><span class="w"> </span><span class="n">metric_sspd</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Metric</span><span class="p">::</span><span class="n">new</span><span class="p">(</span><span class="n">DistanceAlgorithm</span><span class="p">::</span><span class="n">SSPD</span><span class="p">,</span><span class="w"> </span><span class="n">DistanceType</span><span class="p">::</span><span class="n">Euclidean</span><span class="p">).</span><span class="n">unwrap</span><span class="p">();</span>
+<span class="kd">let</span><span class="w"> </span><span class="n">metric_dtw</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Metric</span><span class="p">::</span><span class="n">new</span><span class="p">(</span><span class="n">DistanceAlgorithm</span><span class="p">::</span><span class="n">DTW</span><span class="p">,</span><span class="w"> </span><span class="n">DistanceType</span><span class="p">::</span><span class="n">Euclidean</span><span class="p">).</span><span class="n">unwrap</span><span class="p">();</span>
+<span class="kd">let</span><span class="w"> </span><span class="n">metric_hausdorff</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Metric</span><span class="p">::</span><span class="n">new</span><span class="p">(</span><span class="n">DistanceAlgorithm</span><span class="p">::</span><span class="n">Hausdorff</span><span class="p">,</span><span class="w"> </span><span class="n">DistanceType</span><span class="p">::</span><span class="n">Euclidean</span><span class="p">).</span><span class="n">unwrap</span><span class="p">();</span>
+<span class="kd">let</span><span class="w"> </span><span class="n">metric_discret_frechet</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Metric</span><span class="p">::</span><span class="n">new</span><span class="p">(</span><span class="n">DistanceAlgorithm</span><span class="p">::</span><span class="n">DiscretFrechet</span><span class="p">,</span><span class="w"> </span><span class="n">DistanceType</span><span class="p">::</span><span class="n">Euclidean</span><span class="p">).</span><span class="n">unwrap</span><span class="p">();</span>
 
 <span class="c1">// Algorithms with parameters</span>
-<span class="kd">let</span><span class="w"> </span><span class="n">metric_lcss</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Metric</span><span class="p">::</span><span class="n">new</span><span class="p">(</span><span class="n">DistanceAlgorithm</span><span class="p">::</span><span class="n">LCSS</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">eps</span><span class="p">:</span><span class="w"> </span><span class="mf">0.5</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="n">DistanceType</span><span class="p">::</span><span class="n">Euclidean</span><span class="p">);</span>
-<span class="kd">let</span><span class="w"> </span><span class="n">metric_edr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Metric</span><span class="p">::</span><span class="n">new</span><span class="p">(</span><span class="n">DistanceAlgorithm</span><span class="p">::</span><span class="n">EDR</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">eps</span><span class="p">:</span><span class="w"> </span><span class="mf">0.5</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="n">DistanceType</span><span class="p">::</span><span class="n">Euclidean</span><span class="p">);</span>
-<span class="kd">let</span><span class="w"> </span><span class="n">metric_erp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Metric</span><span class="p">::</span><span class="n">new</span><span class="p">(</span><span class="n">DistanceAlgorithm</span><span class="p">::</span><span class="n">ERP</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">g</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mf">0.0</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0</span><span class="p">]</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="n">DistanceType</span><span class="p">::</span><span class="n">Euclidean</span><span class="p">);</span>
+<span class="kd">let</span><span class="w"> </span><span class="n">metric_lcss</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Metric</span><span class="p">::</span><span class="n">new</span><span class="p">(</span><span class="n">DistanceAlgorithm</span><span class="p">::</span><span class="n">LCSS</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">eps</span><span class="p">:</span><span class="w"> </span><span class="mf">0.5</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="n">DistanceType</span><span class="p">::</span><span class="n">Euclidean</span><span class="p">).</span><span class="n">unwrap</span><span class="p">();</span>
+<span class="kd">let</span><span class="w"> </span><span class="n">metric_edr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Metric</span><span class="p">::</span><span class="n">new</span><span class="p">(</span><span class="n">DistanceAlgorithm</span><span class="p">::</span><span class="n">EDR</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">eps</span><span class="p">:</span><span class="w"> </span><span class="mf">0.5</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="n">DistanceType</span><span class="p">::</span><span class="n">Euclidean</span><span class="p">).</span><span class="n">unwrap</span><span class="p">();</span>
+<span class="kd">let</span><span class="w"> </span><span class="n">metric_erp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Metric</span><span class="p">::</span><span class="n">new</span><span class="p">(</span><span class="n">DistanceAlgorithm</span><span class="p">::</span><span class="n">ERP</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">g</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mf">0.0</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0</span><span class="p">]</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="n">DistanceType</span><span class="p">::</span><span class="n">Euclidean</span><span class="p">).</span><span class="n">unwrap</span><span class="p">();</span>
 
 <span class="c1">// Use metrics with batch computation</span>
 <span class="kd">let</span><span class="w"> </span><span class="n">trajectories</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="fm">vec!</span><span class="p">[</span><span class="n">traj1</span><span class="p">,</span><span class="w"> </span><span class="n">traj2</span><span class="p">];</span>
@@ -3518,15 +3519,15 @@ println!("Results match: {}", distances_seq.len() == distances_par.len());</f64>
 let traj2: Vec&lt;[f64; 2]&gt; = vec![[0.1, 0.1], [1.1, 1.1], [2.1, 2.1]];
 
 // Create metrics for different algorithms
-let metric_sspd = Metric::new(DistanceAlgorithm::SSPD, DistanceType::Euclidean);
-let metric_dtw = Metric::new(DistanceAlgorithm::DTW, DistanceType::Euclidean);
-let metric_hausdorff = Metric::new(DistanceAlgorithm::Hausdorff, DistanceType::Euclidean);
-let metric_discret_frechet = Metric::new(DistanceAlgorithm::DiscretFrechet, DistanceType::Euclidean);
+let metric_sspd = Metric::new(DistanceAlgorithm::SSPD, DistanceType::Euclidean).unwrap();
+let metric_dtw = Metric::new(DistanceAlgorithm::DTW, DistanceType::Euclidean).unwrap();
+let metric_hausdorff = Metric::new(DistanceAlgorithm::Hausdorff, DistanceType::Euclidean).unwrap();
+let metric_discret_frechet = Metric::new(DistanceAlgorithm::DiscretFrechet, DistanceType::Euclidean).unwrap();
 
 // Algorithms with parameters
-let metric_lcss = Metric::new(DistanceAlgorithm::LCSS { eps: 0.5 }, DistanceType::Euclidean);
-let metric_edr = Metric::new(DistanceAlgorithm::EDR { eps: 0.5 }, DistanceType::Euclidean);
-let metric_erp = Metric::new(DistanceAlgorithm::ERP { g: [0.0, 0.0] }, DistanceType::Euclidean);
+let metric_lcss = Metric::new(DistanceAlgorithm::LCSS { eps: 0.5 }, DistanceType::Euclidean).unwrap();
+let metric_edr = Metric::new(DistanceAlgorithm::EDR { eps: 0.5 }, DistanceType::Euclidean).unwrap();
+let metric_erp = Metric::new(DistanceAlgorithm::ERP { g: [0.0, 0.0] }, DistanceType::Euclidean).unwrap();
 
 // Use metrics with batch computation
 let trajectories = vec![traj1, traj2];
@@ -3704,7 +3705,7 @@ println!("Hausdorff: {:.6}s, distance: {:.6}", hausdorff_time.as_secs_f64(), res
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>SSPD: 0.000006s, distance: 0.000000
+<pre>SSPD: 0.000004s, distance: 0.000000
 </pre>
 </div>
 </div>
@@ -3718,14 +3719,14 @@ println!("Hausdorff: {:.6}s, distance: {:.6}", hausdorff_time.as_secs_f64(), res
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>Hausdorff: 0.000004s, distance: 0.000000
+<pre>Hausdorff: 0.000003s, distance: 0.000000
 </pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>Discret Frechet: 0.000001s, distance: 0
+<pre>Discret Frechet: 0.000002s, distance: 0
 </pre>
 </div>
 </div>
@@ -3774,7 +3775,7 @@ println!("Hausdorff: {:.6}s, distance: {:.6}", hausdorff_time.as_secs_f64(), res
 <span class="w">        </span><span class="p">.</span><span class="n">map</span><span class="p">(</span><span class="o">|</span><span class="n">i</span><span class="o">|</span><span class="w"> </span><span class="p">{</span>
 <span class="w">            </span><span class="kd">let</span><span class="w"> </span><span class="n">lat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">start_lat</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="kt">f64</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mf">0.001</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="p">(</span><span class="n">rand</span><span class="p">::</span><span class="n">random</span><span class="p">::</span><span class="o">&lt;</span><span class="kt">f64</span><span class="o">&gt;</span><span class="p">()</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mf">0.5</span><span class="p">)</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mf">0.02</span><span class="p">;</span>
 <span class="w">            </span><span class="kd">let</span><span class="w"> </span><span class="n">lon</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">start_lon</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="kt">f64</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mf">0.001</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="p">(</span><span class="n">rand</span><span class="p">::</span><span class="n">random</span><span class="p">::</span><span class="o">&lt;</span><span class="kt">f64</span><span class="o">&gt;</span><span class="p">()</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mf">0.5</span><span class="p">)</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mf">0.02</span><span class="p">;</span>
-<span class="w">            </span><span class="p">[</span><span class="n">lat</span><span class="p">,</span><span class="w"> </span><span class="n">lon</span><span class="p">]</span>
+<span class="w">            </span><span class="p">[</span><span class="n">lon</span><span class="p">,</span><span class="w"> </span><span class="n">lat</span><span class="p">]</span>
 <span class="w">        </span><span class="p">})</span>
 <span class="w">        </span><span class="p">.</span><span class="n">collect</span><span class="p">()</span>
 <span class="p">}</span>
@@ -3792,7 +3793,7 @@ fn create_gps_trajectory(start_lat: f64, start_lon: f64, num_points: usize) -&gt
         .map(|i| {
             let lat = start_lat + i as f64 * 0.001 + (rand::random::<f64>() - 0.5) * 0.02;
             let lon = start_lon + i as f64 * 0.001 + (rand::random::<f64>() - 0.5) * 0.02;
-            [lat, lon]
+            [lon, lat]
         })
         .collect()
 }
@@ -3814,14 +3815,14 @@ println!("GPS Trajectory 2 (first 3 points): {:?}", &amp;gps_traj2[..3]);</f64><
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>GPS Trajectory 1 (first 3 points): [[40.71632227563494, -74.01313446892993], [40.72211667846692, -73.99785300084177], [40.71289214149067, -73.9951648879393]]
+<pre>GPS Trajectory 1 (first 3 points): [[-74.00750569586803, 40.72169800535823], [-73.99516745033627, 40.72275601838985], [-74.00166468335912, 40.72201605604725]]
 </pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>GPS Trajectory 2 (first 3 points): [[40.70306589209602, -74.01012756581545], [40.72213338601127, -74.01036991195832], [40.70882506522294, -74.00826720561129]]
+<pre>GPS Trajectory 2 (first 3 points): [[-74.015904378304, 40.704551489697145], [-73.99602116418923, 40.7194032424556], [-74.00444232208969, 40.71872091944766]]
 </pre>
 </div>
 </div>
@@ -3883,21 +3884,21 @@ println!("Hausdorff spherical distance: {:.2} meters", hausdorff_dist);</div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>SSPD spherical distance: 262.45 meters
+<pre>SSPD spherical distance: 258.08 meters
 </pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>DTW spherical distance: 13955.733536019052 meters
+<pre>DTW spherical distance: 17685.419910742505 meters
 </pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>Hausdorff spherical distance: 439.10 meters
+<pre>Hausdorff spherical distance: 1901.76 meters
 </pre>
 </div>
 </div>

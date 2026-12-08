@@ -889,7 +889,7 @@
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nb">cd</span><span class="w"> </span>/path/to/traj-dist-dev
 </span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/Davidham3/traj-dist.git
 </span></code></pre></div>
-<p><strong>Note</strong>: This version of traj-dist has upgraded the precision of spherical distance calculations from float to double, making it a more reasonable baseline implementation.</p>
+<p><strong>Note</strong>: This version of traj-dist has upgraded the precision of spherical distance calculations from float to double, and fixed the spherical SSPD sum→mean bug (upstream PR bguillouet/traj-dist#23), making it a more reasonable baseline implementation.</p>
 <h3 id="12-clone-traj-dist-rs">1.2. Clone traj-dist-rs</h3>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="nb">cd</span><span class="w"> </span>/path/to/traj-dist-dev
 </span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/Davidham3/traj-dist-rs.git
@@ -1025,15 +1025,25 @@
 <li><strong>LCSS</strong> (Longest Common Subsequence)</li>
 <li><strong>EDR</strong> (Edit Distance on Real sequence)</li>
 <li><strong>ERP</strong> (Edit distance with Real Penalty)</li>
-<li><strong>Frechet Distance</strong> (Continuous) — Euclidean distance only, Cython implementation only; no Python implementation in upstream traj-dist</li>
 <li><strong>Discret Frechet Distance</strong></li>
 <li><strong>EDwP</strong> (Edit Distance with Projections) — Euclidean distance only, no Cython implementation</li>
 </ol>
-<p>Algorithms 1–6 and 8 support two distance types:
+<p>Algorithms 1–6 support two distance types:
 - <strong>Euclidean</strong>: Euclidean distance based on 2D coordinates
 - <strong>Spherical</strong>: Haversine distance based on 2D coordinates (spherical distance)</p>
-<p>Algorithm 7 (Frechet) only supports Euclidean distance. Frechet is benchmarked as Rust vs Cython only (no Python implementation available in upstream traj-dist).</p>
-<p>Algorithm 9 (EDwP) only supports Euclidean distance. EDwP is benchmarked as Rust vs Python (using the reference Python implementation from <a href="https://github.com/changyanchuan/TrajCL">TrajCL</a>). There is no Cython implementation available for EDwP.</p>
+<p>Algorithm 7 (Discret Frechet) is Euclidean-only — like the Cython baseline,
+which implements only its Euclidean variant.</p>
+<p>EDR and ERP are benchmarked on the Rust side via <code>edr_compat_traj_dist</code> /
+<code>erp_compat_traj_dist</code>, so both sides compute the same convention as the Cython
+baseline (the paper-convention <code>edr</code> / <code>erp_standard</code> run the identical DP with
+identical runtime).</p>
+<p><strong>Excluded: Frechet Distance (Continuous).</strong> Since 1.0.0-rc.6 the upstream
+traj-dist kernel is known to be a defective approximation (e.g. it returns
+8.94427190999916 instead of the exact 10.0 for <code>[[0,0],[10,0]]</code> vs
+<code>[[0,0],[5,10],[10,0]]</code>), so its runtime does not measure the same computation.
+<code>traj-dist-rs</code> computes the exact value instead (exact decision predicate
+bisected to machine precision, O(n<em>m</em>log(1/tol))); see the CHANGELOG.</p>
+<p>Algorithm 8 (EDwP) only supports Euclidean distance. EDwP is benchmarked as Rust vs Python (using the reference Python implementation from <a href="https://github.com/changyanchuan/TrajCL">TrajCL</a>). There is no Cython implementation available for EDwP.</p>
 <h2 id="6-references">6. References</h2>
 <ul>
 <li><strong>traj-dist</strong>: Original Python/Cython implementation, with improved spherical distance precision</li>

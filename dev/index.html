@@ -333,6 +333,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#degenerate-and-non-finite-inputs" class="md-nav__link">
+    <span class="md-ellipsis">
+      Degenerate and Non-Finite Inputs
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#batch-computation" class="md-nav__link">
     <span class="md-ellipsis">
       Batch Computation
@@ -580,6 +589,15 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#degenerate-and-non-finite-inputs" class="md-nav__link">
+    <span class="md-ellipsis">
+      Degenerate and Non-Finite Inputs
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#batch-computation" class="md-nav__link">
     <span class="md-ellipsis">
       Batch Computation
@@ -645,13 +663,13 @@
 <p><strong>traj-dist-rs</strong> is a high-performance trajectory distance calculation library written in Rust, providing both native Rust APIs and Python bindings via PyO3. It is based on the original <a href="https://github.com/bguillouet/traj-dist">traj-dist</a> library with additional algorithms (e.g., EDwP), focusing on performance optimization and modern language features.</p>
 <h3 id="why-traj-dist-rs">Why traj-dist-rs?</h3>
 <ul>
-<li><strong>Performance</strong>: <strong>~231x faster</strong> than Python implementation and <strong>~15.3x faster</strong> than Cython implementation on average</li>
-<li><strong>Batch Computation</strong>: Native <code>pdist</code> and <code>cdist</code> functions with parallel support up to <strong>61.1x</strong> faster than <code>traj-dist</code></li>
+<li><strong>Performance</strong>: <strong>~232x faster</strong> than Python implementation and <strong>~6.4x faster</strong> than Cython implementation on average</li>
+<li><strong>Batch Computation</strong>: Native <code>pdist</code> and <code>cdist</code> functions with parallel support up to <strong>60.7x</strong> faster than <code>traj-dist</code></li>
 <li><strong>Zero Dependencies</strong>: Only requires <strong>numpy &gt;= 1.21</strong> - no heavy dependencies like polars, pyarrow, pandas, or shapely</li>
 <li><strong>Safety</strong>: Rust's memory safety guarantees eliminate common runtime errors</li>
 <li><strong>Cross-platform</strong>: Supports Linux, macOS, and Windows with native binaries</li>
 <li><strong>Dual API</strong>: Use it from Python or Rust with minimal overhead</li>
-<li><strong>Accuracy</strong>: All algorithms verified against original implementation with &lt; 1e-8 error margin</li>
+<li><strong>Accuracy</strong>: All algorithms verified against the original implementation with &lt; 1e-8 error margin (baseline: the patched traj-dist fork; note spherical SSPD intentionally returns the mean, so its values are half of the unpatched upstream — see CHANGELOG 1.0.0-rc.6)</li>
 </ul>
 <h2 id="features">Features</h2>
 <h3 id="supported-distance-algorithms">Supported Distance Algorithms</h3>
@@ -716,6 +734,46 @@
 <li><strong>Euclidean</strong> - 2D Euclidean distance (all algorithms)</li>
 <li><strong>Spherical</strong> - Haversine distance for geographic coordinates (all algorithms except Frechet, Discret Frechet, and EDwP)</li>
 </ul>
+<p>Geographic input follows the traj-dist convention: <code>[longitude, latitude]</code> pairs in degrees (<code>x</code> = longitude, <code>y</code> = latitude).</p>
+<h3 id="degenerate-and-non-finite-inputs">Degenerate and Non-Finite Inputs</h3>
+<p>All algorithms share one uniform policy (since 1.0.0-rc.6; previously each algorithm had its own mix of sentinels):</p>
+<table>
+<thead>
+<tr>
+<th>Input</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Any coordinate is NaN</td>
+<td><code>NaN</code> (dominates everything else)</td>
+</tr>
+<tr>
+<td>Any coordinate is ±Inf (no NaN)</td>
+<td><code>Infinity</code></td>
+</tr>
+<tr>
+<td>One trajectory empty</td>
+<td><code>f64::MAX</code> (the "no similarity" sentinel); LCSS / EDR / EDR-compat instead return <code>1.0</code> when no point pair lies within <code>eps</code> — the maximum of their normalised <code>[0, 1]</code> scale, matching the Cython baseline</td>
+</tr>
+<tr>
+<td>One-point trajectory vs non-empty</td>
+<td>the exact DP value, no sentinel (DTW, Hausdorff, Discret Frechet, ERP and both compat variants; LCSS / EDR return <code>1.0</code> only when the point matches nothing, and an exact value once <code>eps</code> is large enough to match)</td>
+</tr>
+<tr>
+<td>SSPD / EDwP with a trajectory of &lt; 2 points</td>
+<td><code>f64::MAX</code> (segment-based measure, no segments exist)</td>
+</tr>
+</tbody>
+</table>
+<p>Additional notes:</p>
+<ul>
+<li><code>frechet(point, curve)</code> returns the distance from the point to the farthest vertex of the curve (the exact continuous Fréchet distance for a degenerate curve); the <code>is_frechet_distance_at_most</code> predicate accepts one-point curves and raises <code>ValueError</code> on empty ones.</li>
+<li>The <code>*_with_matrix</code> entry points consume a caller-supplied distance matrix verbatim: coordinate-level screening does not apply there (trust boundary — the matrix values are the inputs).</li>
+<li>Degenerate hyperparameters are rejected up front with <code>ValueError</code>: negative/NaN/infinite <code>eps</code> (LCSS, EDR), non-finite or malformed ERP gap points <code>g</code>, and gap arrays whose length mismatches the matrix shape.</li>
+<li>Values around ±1e155+ coordinates (where naive <code>dx*dx + dy*dy</code> overflows) are computed with scaling fallbacks, so results stay finite whenever the true distance fits in <code>f64</code>.</li>
+</ul>
 <h3 id="batch-computation">Batch Computation</h3>
 <ul>
 <li><strong><code>pdist</code></strong> - Pairwise distance matrix for trajectory collections (compressed format)</li>
@@ -745,7 +803,10 @@
 <p>If you used the original <code>traj-dist</code> library for trajectory similarity measurement, this library is compatible and offers significant performance improvements:</p>
 <ul>
 <li><strong>Algorithm compatibility</strong>: Core algorithms (SSPD, DTW, Hausdorff, LCSS, EDR, ERP, Frechet, Discret Frechet) supported, plus EDwP (not in original traj-dist)</li>
-<li><strong>Performance</strong>: 3-10x faster than Cython implementation</li>
+<li><strong>Known intentional divergence</strong>: spherical SSPD returns the mean of the two directional distances (per the SSPD definition); the unpatched traj-dist returns twice that value (upstream bug, see CHANGELOG 1.0.0-rc.6)</li>
+<li><strong>Known intentional divergence</strong>: <code>edr()</code> follows the paper definition (Chen et al., SIGMOD 2005, Definition 2): the DP base case is <code>pi[i][0] = i</code>, <code>pi[0][j] = j</code> and points match when the distance is <code>&lt;= eps</code>, so dropping leading points is no longer free and values can be larger than traj-dist returns (e.g. <code>[[0,0],[10,0],[11,0],[12,0]]</code> vs <code>[[10,0],[11,0],[12,0]]</code> with <code>eps=0.5</code>: 0.25 here vs 0.0 there). Use <code>edr_compat_traj_dist()</code> / <code>Metric.edr_compat_traj_dist()</code> to reproduce the original traj-dist behavior (zero-initialized boundary, strict <code>&lt;</code>) bit-for-bit</li>
+<li><strong>Behavior change (no compat entry, on purpose)</strong>: <code>frechet()</code> now computes the continuous Fréchet distance exactly, via an exact Eiter–Mannila decision predicate (directional free-space propagation) bisected to machine precision. The previous implementation, inherited from traj-dist, was a defective approximation: e.g. <code>[[0,0],[10,0]]</code> vs <code>[[0,0],[5,10],[10,0]]</code> returned 8.94427190999916, below the provable lower bound 10.0, and results could violate <code>d_cont &lt;= d_discrete</code>. Values will change systematically, usually upward. Unlike <code>edr</code>, no <code>frechet_compat_traj_dist()</code> is offered: the old numbers were errors, not an alternative convention.</li>
+<li><strong>Performance</strong>: ~6.4x faster than Cython implementation on average (~8.5x for Euclidean distances; ~232x vs. the pure-Python traj-dist implementation). See <code>mk_docs/docs/performance.md</code> for the full 1.0.0-rc.6 benchmark.</li>
 </ul>
 
 
