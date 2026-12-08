@@ -9,7 +9,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [1.0.0-rc.7] - 2026-12-04
+## [1.0.0-rc.7] - 2026-12-08
+
+The last release before the 1.0 API and version-number freeze, so the breaking changes
+are all here. Seven of them, and all seven are cases where the old answer was not merely
+imprecise but a wrong value a caller could not distinguish from a right one: a `NaN` for
+valid near-antipodal coordinates that each algorithm then laundered into a *different*
+wrong answer, a non-zero distance between a trajectory and itself, `0.0` ("identical")
+for input the entry point could not score at all. The behaviour-neutral work underneath
+is two refactors, and both were accepted only against a numerical baseline captured
+before the change.
+
+### Added
+
+#### Two Documentation Pages For Contracts That Lived Only In Source Comments
+- `mk_docs/docs/known_limitations.md`: the degenerate-input contract as one table (NaN
+  dominates, infinite coordinates, the `f64::MAX` sentinel and which algorithms answer
+  on the `[0, 1]` scale instead, single-point trajectories, identical input), how to
+  detect "not computable" in calling code, every numeric divergence from traj-dist and
+  why, input rejection and resource limits, the conventions kept from the papers and the
+  ones kept away from them (EDR's two conventions, strict `<` in the match predicate,
+  unnormalised DTW cost), the continuous Frechet kernel, and numerical notes - the
+  euclidean kernel's inherited `1e-5` snap band with its measured error decay, and the
+  conditioning of the Haversine near the antipode. It ends with a self-check snippet
+  that runs the assumptions a caller's own code tends to make; the snippet is extracted
+  and executed, exit 0
+- `mk_docs/docs/algorithm_coverage.md`: capability matrix by algorithm and distance
+  type, which measures are Euclidean-only and what that costs, return types (`float` vs
+  `DpResult`, and what the matrix field holds), relationship to traj-dist including SOWD
+  not being implemented, migration notes for the API shape, hyperparameter units and
+  ranges
+- README and the docs index link both, and their contract rows now match this release
+  (identical-input exactness, the near-antipode clamp, the sentinel)
+- `python/traj_dist_rs/__init__.py`'s module docstring claimed `edwp` returns a float;
+  it returns a `DpResult`. `_lib.pyi` regenerated from the current Rust doc comments, so
+  the stubs state ERP's two default-gap behaviours, EDwP's sentinel, and Hausdorff on a
+  one-point trajectory
+
+#### 140 Tests Pinning The Contracts In This Release
+- `py_tests/test_rc7_contract.py` (55 tests): one test per behaviour change in this
+  release - the near-antipode clamp, degenerate shapes, `*_with_matrix` input
+  validation, batch pre-flight and arbitrary iterables, the Frechet NaN threshold,
+  `g=None` per entry point
+- `py_tests/test_precision_envelope.py` (26 tests): identical input returns exact `0`
+  across 10 measures x 6 coordinate scales (`1e-8` to `1e300`) x 2 distance types, plus
+  pins for the inherited `1e-5` snap band, so softening that band later requires a
+  CHANGELOG entry rather than passing as a cleanup
+- `py_tests/test_c_order_contract.py` (59 tests): both zero-copy doors - the
+  `*_with_matrix` distance matrix and the `(N, 2)` trajectory array - accept C order
+  only and reject Fortran-ordered, transposed, broadcast and strided input with
+  `ValueError`. Neither message had any test. The contract is worth pinning because the
+  shorter-looking NumPy API (`is_contiguous()`, `PyReadonlyArray::as_slice`) also
+  accepts Fortran order and would then read the buffer in memory order: the same call
+  returns a plausible wrong number instead of raising. The file pins the other side of
+  the line too - a `1xN` or `Nx1` array is C- *and* F-contiguous, so those shapes
+  compute today
 
 ### Changed
 
@@ -45,6 +99,320 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   release. Every call now unwraps, and `scripts/check_rust_notebook.py` flattens
   the notebook into a `cargo check` target so this class of drift fails in CI
   instead of at release time
+
+#### Breaking Changes In This Release (summary)
+- Near-antipodal spherical coordinates return a real distance instead of `NaN` (and
+  instead of the four other wrong answers the algorithms produced from that `NaN`)
+- `sspd(t, t)` and `hausdorff(t, t)` return exactly `0.0` where they used to return a
+  rounding residual of `~1e-15` of the coordinate scale
+- `*_with_matrix` entry points reject `NaN`, infinite and negative cells with
+  `ValueError` instead of computing from them
+- `edwp` returns the `f64::MAX` sentinel for pairs whose combined length is zero,
+  where it returned `0.0` - the value this library uses for "identical"
+- Spherical `hausdorff` returns the great-circle distance when the target has one
+  point, where it returned the sentinel
+- `erp_compat_traj_dist(g=None)` resolves the gap point to `(0, 0)` instead of the
+  centroid of both trajectories (a numeric change on every call that relied on `None`)
+- `is_frechet_distance_at_most` raises `ValueError` on a NaN `eps` instead of
+  answering `False`
+- The continuous Frechet decision procedure's contract for a NaN `eps` is the only one
+  of these that has no migration path other than "pass a real threshold"; everything
+  else has either a compatible entry point or an explicit argument. traj-dist has none
+  of these fixes, so each one widens the intentional divergence recorded in
+  `mk_docs/docs/known_limitations.md`
+
+#### `erp_compat_traj_dist(g=None)` Resolves To `(0, 0)`
+- Upstream traj-dist resolves `g = np.zeros(dim)` in all three places that handle it, so
+  the centroid default silently broke the compatibility this entry point exists to
+  provide: passing `g=None`, which is how traj-dist's `erp(g=None)` is spelled, got a
+  different number from the same call in traj-dist. `g=None` now answers exactly what
+  passing `g=[0, 0]` answers, verified equal bit for bit; the two differ whenever the
+  centroid is not the origin, which is every real dataset
+- `erp_standard(g=None)` keeps resolving to the centroid of both trajectories - the
+  standard formulation's gap point is meant to be a representative location, and `(0,
+  0)` is the Gulf of Guinea for any real dataset. `Metric.erp*` still requires `g` and
+  rejects `None`
+
+#### `pdist` / `cdist` Accept Any Iterable Of Trajectories
+- Widening, not breaking: the generated stub advertises `typing.Sequence`, but the
+  implementation required an actual `list`. A tuple, a generator or an object-dtype
+  array passed type checking and then raised `TypeError: ... cannot be converted to
+  'PyList'`
+
+#### `sspd`'s Scratch Memory Is Now O(n x m)
+- About `16 n m` bytes - one point-distance table per direction, roughly 1.6 GB for a
+  `10 000 x 10 000` point pair. `hausdorff` has had this profile all along (one table
+  plus an explicit transpose); `sspd` did not allocate before. That memory is what buys
+  the speed under *Performance*, and no allocation budget covers it: the 4 GiB limit is
+  for the DP table and the batch output only. Documented under "Input rejection and
+  resource limits"
+
+#### The One-Way `spd` Direction Is Documented Per Distance Type
+- No behaviour change. The Euclidean branch averages `t1 -> t2`, the spherical branch
+  `t2 -> t1` - mirror images, matching the reference implementation's `_g_spd`. `sspd`
+  averages both directions, so nothing user-visible depends on it, but the doc comment
+  stated one direction for both. Pinned by a unit test that recomputes both directions
+  and asserts which one each branch implements, so a future refactor that unifies them
+  has to say so
+
+### Performance
+
+#### `sspd` Reads Each Point Distance Once Instead Of Four Times
+- The two directional means now share precomputed tables - the `n x m` point distances
+  and the segment lengths of each trajectory - instead of building them per direction,
+  in which shape every point pair was evaluated once per segment it belongs to and every
+  segment length once per probe point. For spherical input the trig cache is also built
+  once per trajectory rather than once per direction
+- Measured (minimum of 15 interleaved rounds, one pinned core, three independent
+  builds per side, order alternating within and across rounds; the timing columns are
+  the spread across the three builds, the speedup column runs from the conservative
+  reading - fastest old build over slowest new build - to the optimistic one; every
+  build of the new shape beat every build of the old one at every size):
+
+  | Pair (points) | Recomputed (ms) | Shared tables (ms) | Speedup |
+  |---|---|---|---|
+  | euclidean 400 × 400 | 5.2 – 5.7 | 3.8 – 4.1 | 1.25× – 1.52× |
+  | euclidean 1 000 × 1 000 | 34.2 – 37.4 | 24.3 – 27.2 | 1.26× – 1.54× |
+  | euclidean 2 000 × 2 000 | 142.8 – 151.0 | 101.8 – 113.7 | 1.26× – 1.48× |
+  | spherical 200 × 200 | 22.5 – 27.2 | 17.3 – 19.6 | 1.15× – 1.57× |
+  | spherical 800 × 600 | 274.6 – 323.9 | 226.4 – 241.6 | 1.14× – 1.43× |
+  | spherical 2 000 × 2 000 | 2511.5 – 2736.5 | 1915.7 – 2060.1 | 1.22× – 1.43× |
+
+- Output is unchanged bit for bit, and the shape was chosen for that reason: each
+  direction gets its own table, built in the argument order its kernel names distances
+  in, so no kernel is fed a value it would not have computed itself and `d(a, b)` is
+  never traded for `d(b, a)`. Accepted against a 312-cell numerical baseline frozen
+  before the change (312/312 identical) plus
+  `test_sspd_matches_the_table_free_reference_bit_for_bit` (9 shapes x both distance
+  types, against a table-free reference kept in the test module)
+- Rejected: one table read transposed, the shape `hausdorff` uses. It agreed bit for
+  bit with the recomputed mirror over 4 500 spherical measurements, including
+  near-antipodal coordinates where `1 - a` is smallest and a last-bit difference is
+  amplified most, but its speed difference sat inside the instrument's noise
+- `sspd` and `hausdorff` now cost about the same for the same pair (within ~6% at 400
+  × 400 and 1 000 × 1 000, both distance types): both read the same shape of table
+
+#### The Published Performance Report Was Not Regenerated For This Release
+
+- `mk_docs/docs/performance.md` still carries the 1.0.0-rc.6 measurement, and this
+  release did change code inside what that report times: the shared tables above, plus
+  the Haversine clamp and the segment-endpoint guard under *Fixed*. Its trajectories are
+  6-19 points, where one Rust call costs 1-3 µs
+- Re-measuring it was attempted and then rejected on measurement rather than on
+  preference. The engine times one implementation after another in sequential blocks,
+  and a fresh run moved the table by more than this release's code change. The row that
+  moved most, EDR spherical, went `5.80x -> 2.69x` against a Cython baseline whose Rust
+  side rc.7 does not touch at all; the Euclidean rows for `DTW`, `LCSS` and
+  `DISCRET_FRECHET`, also untouched, came back `1.09-1.22x` "slower"; and the Cython
+  baseline itself, an extension installed in February that rc.7 cannot reach, moved
+  `0.65-2.14x` between two runs of identical code
+- Both builds were then compared directly: the wheel built from the `v1.0.0-rc.6` tag
+  against this tree, same engine, same input parquet, alternating whole rounds, one
+  pinned core. At five rounds per side no cell separated; narrowed to the cells whose
+  hot path did change (`sspd`, `hausdorff`, both distance types) plus two untouched
+  controls, with 15 alternating rounds per side, still no cell separated - rounds of one
+  and the same build spread from 2.3 to 4.9 µs for `dtw` spherical, which is wider than
+  any gap between the builds
+- The published averages therefore carry a resolution of roughly a factor of two at
+  these sizes, and a replacement would too: the same run resampled once says `~232x /
+  ~6.4x` becomes `~207x / ~6.1x` overall, `8.46x` becomes `8.85x` for Euclidean and
+  `4.03x` becomes `2.87x` for spherical, and there is no way to tell from those numbers
+  how much of that is the library. Regenerating the report before a tag would replace
+  one draw with another and attribute the difference to rc.7
+- The speedups above are claimed only where the instrument does resolve a difference:
+  milliseconds per call, intervals that do not overlap, output identical bit for bit.
+  Making the report able to see a 20% change is its own change - interleaving the
+  implementations inside the timing loop, pinning, reporting a minimum with an interval
+  instead of a median, and timing more than one trajectory size - and is not something
+  to land between here and the tag
+
+### Fixed
+
+#### Near-Antipodal Spherical Coordinates No Longer Return `NaN`
+- The Haversine argument is mathematically at most `1` but rounds to
+  `1.0000000000000002` for ordinary in-range coordinates in the band `|lat| >= 80` with
+  `delta-lon` near `180`, so `sqrt(1 - a)` produced `NaN` - for coordinates a caller had
+  no way to suspect. That `NaN` was then turned into a *different* wrong answer per
+  algorithm, because the DP `min`/`max` reductions return the non-NaN operand: for `A =
+  [[0, -87.5], [0, -87.5]]` and `B = [[180, 87.5], [180, 87.5]]` (true distance = half
+  the circumference) `dtw` returned `nan`, `hausdorff` returned `f64::MAX` (the
+  *degenerate input* sentinel), `sspd` returned `inf`, and `lcss`/`edr` returned `1.0`
+  (their saturated scale). `frechet` was unaffected (Euclidean only)
+- The argument is now clamped to `[0, 1]` with `f64::clamp`, chosen over `min`/`max`
+  precisely because those return the non-NaN operand and would launder a NaN coordinate
+  into a finite distance: the crate-wide "NaN dominates" policy is preserved. `sspd` and
+  `hausdorff` return `20037508.342789244`, `dtw` and `erp_standard` return
+  `40075016.68557849` (accumulated cost over two cells, not a per-point distance)
+- Clamping does not fix conditioning, and the page says so: as `a -> 1` an error `e`
+  in the argument moves the distance by about `R*e/sqrt(1 - a)`, and below `1 - a ~
+  1e-16` the answer saturates at `pi * R`. Measured against a closed form for the same
+  geometry the worst deviation is `2` cm (`1e-9` relative); the exact antipode (`lat =
+  ±90`, never affected by the bug) returns `pi * R` exactly
+- traj-dist has the same unclamped formula, so this is a deliberate break with
+  bug-for-bug parity
+
+#### `sspd` And `hausdorff` Reported A Distance Between A Trajectory And Itself
+- The euclidean point-to-segment kernel had no guard for a probe point that *is* one
+  of the segment's endpoints. Its projection parameter is `dot / (seg_len * seg_len)`;
+  for the segment's own end vertex that division rounds to `1.0 - 1 ulp` often enough to
+  take the interior branch, whose perpendicular residual is `~1e-15` of the coordinate
+  scale. On 400 random trajectories (2-6 points, scales `1e-8` / `1` / `1e8` / `1e155`)
+  `sspd(t, t)` and `hausdorff(t, t)` were non-zero for **96 of 400**, reading out as
+  `~1e140` at scale `1e155`. The eight DP-based measures were already exact 400/400
+- The guard tests bit-equality, not proximity, so it changes nothing else: an on-path
+  point that is not a vertex keeps the inherited `1e-5` snap band, and because `NaN !=
+  NaN` the NaN-dominates policy cannot route through it. All ten measures are now exact
+  for identical input at every scale tested (`1e-8` to `1e300`), so `== 0.0` is a valid
+  identity test for every entry point
+- Blast radius measured rather than assumed: a 312-cell baseline (52 pairs x 3
+  algorithms x 2 distance types) came back 310/312 bit-identical, the 2 exceptions being
+  exactly the euclidean `sspd` / `hausdorff` cells of the corpus's one identical pair;
+  600 non-identical pairs (2.2M segment evaluations, including pairs sharing exact
+  vertices) stayed bit-identical. Against traj-dist, which has no guard, the split over
+  800 identical-input measurements moves from `328` both-exact-zero / `280`
+  only-this-library-zero / `148` both-nonzero-bit-identical to `328` / `472` / `0`
+
+#### `*_with_matrix` Entry Points Validate Their Cells
+- A caller-supplied distance matrix, and the ERP gap-distance arrays, bypass the
+  coordinate scan `TrajectoryCalculator` performs, which left these as the only public
+  surface with no non-finite policy at all. The DP kernels reduce with `f64::min` /
+  `f64::max`, so a `NaN` cell vanished and the call answered with something that looked
+  meaningful: `discret_frechet_with_matrix` and `erp_compat_traj_dist_with_matrix`
+  returned `0.0` - "identical trajectories" - for undefined input, and `dtw_with_matrix`
+  accepted `-inf` and returned `-inf`
+- A `NaN`, infinite or negative cell now raises `ValueError` naming the flat index.
+  Coverage: 7 entry points, 11 checks (7 matrices plus the 2 gap arrays for each ERP
+  variant)
+
+#### `edwp` Answered "Identical" Where It Could Not Score
+- Every EDwP DP score is normalised by the combined length of both trajectories, so
+  when that sum is exactly `0.0` (single-point and/or all-duplicate-point inputs) the
+  divisions yield `0/0` or a spurious `0.0` - and `0.0` is the value this library uses
+  for "identical", so a caller comparing distances was told two different trajectories
+  were the same. It now returns the exact `f64::MAX` sentinel with `matrix=None`, the
+  same signal `sspd` uses for "segment-based measure with no segments". The guard sits
+  in the public entry point so the full-matrix and rolling-array modes cannot drift
+  apart; identical trajectories that do have a usable segment still return exactly `0.0`
+
+#### Spherical `hausdorff` On A One-Point Trajectory Returned The Sentinel
+- The directed loop walks segments of the target, so with `n0 == 1` it never ran and
+  every point degenerated to `f64::MAX`; the Euclidean branch already handled the case
+  in `point_to_trajectory`, so the two distance types now agree. `hausdorff([[0, 0]],
+  [[1, 1]], "spherical")` returns `157425.5` m. Empty trajectories still short-circuit
+  to the sentinel, and `sspd` keeps returning it for a one-point input because it needs
+  a segment on each side
+- The test that was supposed to catch this asserted `distance > 0`, which the sentinel
+  satisfies; the shared assertion in `py_tests/test_framework.py` is now `> 0` *and* `!=
+  f64::MAX`
+
+#### `is_frechet_distance_at_most` Answered A NaN Threshold
+- It returned `False`, indistinguishable from a real "not within `eps`" and
+  inconsistent with `lcss` / `edr` / `Metric.*`, which reject non-finite `eps`. An
+  uncertain comparison is not evidence that the distance exceeds the threshold, so a NaN
+  `eps` now raises `ValueError`. Infinite and negative thresholds are still answered
+  (`True` / `False`): those are well-formed questions
+
+#### Batch Output Allocation Could Kill The Interpreter Instead Of Raising
+- The batch result is the largest allocation a call makes and was the only one outside
+  the DP allocation budget: `cdist` over two 100 000-trajectory collections asks for 75
+  GiB and `pdist` over 200 000 trajectories for 149 GiB, and Rust's default allocator
+  handler aborts, so the old failure mode was an uncatchable kill of the user's whole
+  Python session mid-pipeline - `except Exception` cannot see it. Both now pre-flight
+  the buffer and raise `ValueError` above `MAX_DP_MATRIX_BYTES`, before any trajectory
+  is converted
+
+#### The 1.0.0-rc.6 Entry Overstated Identical-Input Exactness
+- rc.6 states "identical trajectories at scale 1e200 now return 0 for every
+  algorithm". On 300 random trajectories per scale that parenthetical was not true of
+  the release it describes: in rc.6 `sspd` and `hausdorff` returned a rounding residual
+  instead of `0` for **71 of 300** trajectories at `1e200` (`1e155` / `1e250` / `1e300`:
+  74 / 67 / 74), bounded by `2e-15` and `4.4e-15` of the coordinate scale. The other
+  eight algorithms were exact 400/400 at every scale, and the rest of the rc.6 sentence
+  stands - the hypot/scaled paths do turn what used to leak `NaN` or the sentinel into
+  finite values. The claim was over-read from a single axis-aligned sample. This release
+  makes the sentence true
+- The residual was not reference parity either: over 800 identical-input measurements
+  the Cython baseline returned a residual where this library returned exact `0` in
+  **280** cases, and the reverse never happened. The endpoint branch is `t <= 1e-5 || t
+  >= 1.0` here versus `u < 1e-5 || u > 1` upstream, so a point exactly at a segment's
+  end landed on the endpoint branch (exactly `0`) here and on the interior branch
+  (residual) there - the two libraries disagreed about which vertices of their own
+  trajectories were exact
+
+#### The Development Gate Linted None Of The Binding Code
+- `Cargo.toml` has `default = []`, so `cargo clippy -- -D warnings` in
+  `scripts/pre_build.sh` skipped every file under `src/binding/` plus the parallel and
+  progress paths and reported success on code it had never looked at. It now lints the
+  feature set the wheel ships (`--features python-binding,parallel,progress
+  --all-targets`); the first run with the features on produced four errors
+- `cargo test` stays on default features, and the comment says why with measured
+  facts: linking the test harness against `libpython` works only from an activated venv
+  (3.10, `Py_ENABLE_SHARED=1`, 111 tests pass), while from a shell without it pyo3 picks
+  a 3.12 whose `libpython` sits outside the loader cache and the harness fails to load
+  at run time - a failure that reads as a broken machine rather than a missing `PATH`
+  entry
+
+#### An Example Had Its Coordinates Swapped And Reported Success On Failure
+- `examples/python/batch_computation.py` stored its geographic trajectories as
+  `[latitude, longitude]`, but the spherical kernels read column 0 as longitude and
+  column 1 as latitude. Both values fall inside the other's valid range, so the wrong
+  order is accepted without a word and returns a plausible wrong distance: it inflated
+  New York - Los Angeles to 4925 km where the correct order gives 3947.6 km, and New
+  York - London to 8212 km vs 5553.7 km. The example is what users copy and what the
+  docs site renders, so the order is fixed, commented with why it matters, and the
+  expected magnitudes are printed next to the matrix
+- The same script swallowed every metric failure - `except Exception: print("Error -
+  ...")` followed by "All batch computations completed successfully!" and exit 0 -
+  inside a build gate running under `set -e`. Failures are collected and the example
+  exits 1, so a broken example stops the build instead of congratulating itself
+- `py_tests/test_batch_performance.py` moved to
+  `scripts/benchmark/benchmark_batch_quick.py`. Its functions are named `benchmark_*`,
+  so pytest collected 0 tests from it, yet it was counted as coverage for "large dataset
+  performance tests" and `cibuildwheel`'s `test-command` carried a dedicated `--ignore`
+  for it. It prints timings, does no warm-up, takes no repeated samples and writes no
+  parquet, which is what the benchmark directory's other scripts do, so it is now named
+  and placed for what it is; the `--ignore` that then pointed at nothing is gone from
+  `pyproject.toml`
+
+#### The Documentation Site Was Rendering Rust That Does Not Compile
+- The deploy job had been failing earlier than any of this, at the evcxr install step,
+  since 2026-12-04 (see *Documentation deployment* above), so `usage_for_rust.ipynb` had
+  not been executed since rc.5 and its breakage was invisible. `mkdocs-jupyter` runs the
+  notebooks with `allow_errors: false`, so once evcxr could be installed the notebook
+  became the next thing standing between the site and a deploy: it still used the
+  pre-rc.6 `Metric::new` signature, and 10 call sites passed the `Result` straight into
+  `pdist` / `cdist` (`E0308 expected &Metric, found &Result<Metric, ...>`)
+- Unwrapping was not sufficient. 48 further top-level `let` bindings needed explicit
+  types, because the evcxr kernel stores cross-cell variables and reports "Couldn't
+  automatically determine type of variable" whenever rust-analyzer cannot name the type,
+  true for the generic distance entry points and for `CoordSequence::get`, which returns
+  `Self::Coord`. Two prose corrections: `cdist` returns a flattened row-major buffer,
+  not a shaped matrix, and the metrics are built with `.unwrap()` for a stated reason
+- No cell was skipped, deleted or commented out to make the build pass, and `mkdocs
+  build --strict` now exits 0 without warnings
+
+### Internal
+
+#### The Python Bindings Gave Up Seven Hand-Rolled Zero-Copy Prologues
+- The `shape -> C-order -> data` sequence that all seven `*_with_matrix` functions
+  repeated is now one helper (`with_flat_cells`) that hands the cells to a closure using
+  ndarray's safe `as_slice`. `unsafe {}` blocks under `src/binding/`: 9 → 2
+- The two that remain are documented with the reason they cannot be removed:
+  `PyReadonlyArray` ties every safe view to `&self`, so a `TrajectoryRef` that lives for
+  `'a` cannot be built safely, and `CoordSequence::Coord = PointRef<'a>` needs a
+  lifetime `Vec::as_flattened` refuses to give (that idea was tried and does not
+  compile). The layout the remaining pointer arithmetic depends on is pinned by a const
+  assertion
+- Verified behaviour-neutral in the strictest sense the harnesses allow: a 311-case /
+  994-value golden snapshot, a 67-case probe that records each input's exception type,
+  exact message and float result, and the 312-cell numerical baseline are all
+  byte-identical before and after
+- One earlier internal claim was measured and dropped rather than kept: `sspd`'s
+  Euclidean branch was first left table-free because a shared table measured 19-21%
+  *slower*. That measurement was sequential and unpinned, and the same protocol put two
+  builds with line-for-line identical Euclidean code 25% apart. Alternating the two
+  sides within each round separated the effect cleanly at every size, in favour of
+  sharing, so both branches share
 
 ---
 
