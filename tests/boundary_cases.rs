@@ -394,3 +394,24 @@ fn test_edwp_identical() {
     let result = traj_dist_rs::distance::edwp::edwp(&traj, &traj, false);
     assert_identical_distance(result.distance);
 }
+
+#[test]
+fn test_identical_trajectory_is_exact_zero_for_segment_measures() {
+    // SSPD and Hausdorff were the only algorithms that could answer non-zero for an
+    // identical pair: the projection parameter of a segment's own end vertex rounds to
+    // `1.0 - 1 ulp` often enough to take the interior branch, whose perpendicular
+    // residual is ~1e-15 of the coordinate scale. `skewed` is the measured offender
+    // (euclidean sspd returned 1.0467283057891835e-16 for it before the guard), and
+    // `huge` shows the same artifact at a scale where it reads 1e140 rather than 1e-16.
+    let skewed: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]];
+    let huge: Vec<[f64; 2]> = vec![[0.0, 0.0], [1e155, 1e155], [2e155, 2e155]];
+
+    for dist_type in [DistanceType::Euclidean, DistanceType::Spherical] {
+        assert_eq!(sspd(&skewed, &skewed, dist_type), 0.0);
+        assert_eq!(hausdorff(&skewed, &skewed, dist_type), 0.0);
+    }
+
+    // `huge` is euclidean only: coordinates that absurd are not valid lon/lat.
+    assert_eq!(sspd(&huge, &huge, DistanceType::Euclidean), 0.0);
+    assert_eq!(hausdorff(&huge, &huge, DistanceType::Euclidean), 0.0);
+}

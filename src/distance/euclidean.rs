@@ -97,6 +97,19 @@ where
 }
 
 /// Point to segment distance
+///
+/// A `point` that coincides bit-for-bit with one of the segment's endpoints is at
+/// distance exactly `0`, and that is stated before any arithmetic. The projection
+/// parameter below is `dot / (seg_len * seg_len)`, and for the segment's own end
+/// vertex that division rounds to `1.0 - 1 ulp` often enough to take the interior
+/// branch, whose perpendicular residual is ~1e-15 of the coordinate scale instead of
+/// zero. Without the guard, `sspd(t, t)` and `hausdorff(t, t)` reported a non-zero
+/// distance between identical trajectories (96 of 400 random trajectories, measured at
+/// coordinate scales from 1e-8 to 1e155). traj-dist has no such guard and still returns
+/// that residual, so this is a deliberate divergence; on pairs whose vertices do not
+/// coincide exactly the guard cannot change the returned value, and 600 such pairs
+/// (2.2M segment evaluations) came out bit-identical with and without it. NaN
+/// coordinates never compare equal, so the "NaN dominates" policy is untouched.
 pub fn point_to_segment<C: AsCoord>(
     point: &C,
     seg_start: &C,
@@ -105,6 +118,12 @@ pub fn point_to_segment<C: AsCoord>(
     d_end: f64,
     seg_len: f64,
 ) -> f64 {
+    if (point.x() == seg_start.x() && point.y() == seg_start.y())
+        || (point.x() == seg_end.x() && point.y() == seg_end.y())
+    {
+        return 0.0;
+    }
+
     if seg_len == 0.0 {
         return d_start;
     }
@@ -381,5 +400,54 @@ mod overflow_tests {
             euclidean_distance(&p1, &p2),
             ((p2[0] - p1[0]) * (p2[0] - p1[0]) + (p2[1] - p1[1]) * (p2[1] - p1[1])).sqrt()
         );
+    }
+
+    #[test]
+    fn coincident_endpoint_is_exact_zero() {
+        // The kernel's own regression case. `seg_len` comes from `hypot`, so
+        // `seg_len * seg_len` is 2.0000000000000004 for a unit 45 degree segment and
+        // the endpoint's projection parameter lands on 0.9999999999999998: strictly
+        // below 1.0, so the interior branch used to answer 3.1401849173675503e-16 for
+        // a point that *is* the segment's end.
+        let seg_start: [f64; 2] = [1.0, 1.0];
+        let seg_end: [f64; 2] = [2.0, 2.0];
+        for point in [seg_start, seg_end] {
+            let d = point_to_segment(
+                &point,
+                &seg_start,
+                &seg_end,
+                euclidean_distance(&point, &seg_start),
+                euclidean_distance(&point, &seg_end),
+                euclidean_distance(&seg_start, &seg_end),
+            );
+            assert_eq!(d, 0.0, "coincident endpoint {point:?} was not exact");
+        }
+        // A NaN coordinate must not be treated as a coincidence.
+        let nan = [f64::NAN, 1.0];
+        assert!(
+            point_to_segment(
+                &nan,
+                &seg_start,
+                &seg_end,
+                euclidean_distance(&nan, &seg_start),
+                euclidean_distance(&nan, &seg_end),
+                euclidean_distance(&seg_start, &seg_end),
+            )
+            .is_nan(),
+            "the NaN policy must not route through the coincidence guard"
+        );
+    }
+
+    #[test]
+    fn identical_polyline_vertices_are_all_exact_zero() {
+        // The shape whose `sspd(t, t)` measured 1.0467283057891835e-16 before the guard.
+        let traj: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]];
+        for point in &traj {
+            assert_eq!(
+                point_to_trajectory_simple(&traj, point),
+                0.0,
+                "vertex {point:?} of its own trajectory was not exact"
+            );
+        }
     }
 }

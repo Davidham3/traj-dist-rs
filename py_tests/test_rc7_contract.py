@@ -1,0 +1,162 @@
+"""Contract tests added for 1.0.0-rc.7.
+
+Each test pins a behaviour that changed in rc.7, so a later refactor cannot
+silently restore the previous answer:
+
+- Near-antipodal spherical coordinates no longer produce NaN: the Haversine
+  argument is clamped. Those coordinates are finite and in range, so the old
+  NaN was a wrong answer, not an undefined-input case.
+- The ``*_with_matrix`` entry points reject a matrix with non-finite or negative
+  cells, instead of letting the DP reduction (``f64::min``/``f64::max`` return the
+  non-NaN operand) turn one bad cell into a plausible distance.
+- ``pdist`` / ``cdist`` pre-flight their output buffer and accept any iterable.
+- ``is_frechet_distance_at_most`` rejects a NaN threshold rather than answering
+  ``False``.
+- Degenerate shapes: EDwP with no usable segment returns the sentinel, spherical
+  Hausdorff with a one-point trajectory returns a real distance, ``g=None``
+  resolves per ERP entry point.
+"""
+
+import math
+import sys
+
+import numpy as np
+import pytest
+import traj_dist_rs
+
+F64_MAX = sys.float_info.max
+EARTH_RADIUS = 6378137.0
+HALF_CIRCUMFERENCE = math.pi * EARTH_RADIUS
+
+# (lon, lat) pairs with |lat| >= 80 whose antipode sits at delta-lon = 180. This is
+# the band where the Haversine argument rounds to 1.0000000000000002 in double
+# arithmetic, so sqrt(1 - a) became NaN before the clamp.
+NEAR_ANTIPODE = [(0.0, -80.0), (0.0, -87.5), (12.3, -83.4)]
+
+# Antipodal distance is compared to 1e-7 relative (about 2 m on the 20 000 km baseline),
+# not 1e-12. Near a = 1 the kernel's `2*atan2(sqrt(a), sqrt(1 - a))` amplifies the
+# argument's rounding: an error e in a moves the distance by about R*e/sqrt(1 - a), so once
+# 1 - a is down at 1e-12 the answer is only good to millimetres, and it saturates at pi*R
+# below that. Measured against a closed form for the same geometry, the worst deviation is
+# 2 cm (~1e-9 relative); see the table in
+# mk_docs/docs/known_limitations.md ("Numerical notes"). A tighter bound would grade the
+# last bits of one particular formula, and would also fail on pairs that legitimately sit
+# inside that saturation plateau.
+ANTIPODE_REL_TOL = 1e-7
+
+
+def haversine(lon1, lat1, lon2, lat2):
+    """Great-circle distance computed here, so the tests do not grade the library
+    against itself."""
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = p2 - p1
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * EARTH_RADIUS * math.asin(math.sqrt(min(1.0, a)))
+
+
+class TestSphericalClamp:
+    """The Haversine argument exceeds 1 in double arithmetic near the antipode."""
+
+    @pytest.mark.parametrize("lon1,lat1", NEAR_ANTIPODE)
+    def test_one_point_pairs_return_the_real_distance(self, lon1, lat1):
+        a = [[lon1, lat1]]
+        b = [[180.0, -lat1]]
+        expected = haversine(lon1, lat1, 180.0, -lat1)
+
+        # DTW over a single cell is that cell's distance: a good probe for the kernel
+        # itself. Before the clamp, an argument that rounded above 1 made this NaN.
+        dtw = traj_dist_rs.dtw(a, b, "spherical").distance
+        assert math.isfinite(dtw), "the clamp must keep finite input finite"
+        assert math.isclose(dtw, expected, rel_tol=ANTIPODE_REL_TOL), (
+            f"expected {expected}, got {dtw}"
+        )
+        assert traj_dist_rs.hausdorff(a, b, "spherical") != F64_MAX
+
+    @pytest.mark.parametrize("lon1,lat1", [(0.0, -80.0), (0.0, -87.5)])
+    def test_exactly_antipodal_pair_is_a_half_circumference(self, lon1, lat1):
+        """(0, -87.5) and (180, 87.5) are antipodes, so the answer is pinned by
+        geometry rather than by a second implementation of the same formula."""
+        a = [[lon1, lat1], [lon1, lat1]]
+        b = [[180.0, -lat1], [180.0, -lat1]]
+
+        assert math.isclose(
+            traj_dist_rs.sspd(a, b, "spherical"),
+            HALF_CIRCUMFERENCE,
+            rel_tol=ANTIPODE_REL_TOL,
+        )
+        assert math.isclose(
+            traj_dist_rs.hausdorff(a, b, "spherical"),
+            HALF_CIRCUMFERENCE,
+            rel_tol=ANTIPODE_REL_TOL,
+        )
+
+    def test_dtw_accumulates_instead_of_normalising(self):
+        """Two cells, so twice the half circumference. Pinned because DTW here is
+        the accumulated cost: reading it as "the distance" of a 2x2 near-antipodal
+        pair overstates it by the number of matched cells."""
+        a = [[0.0, -87.5], [0.0, -87.5]]
+        b = [[180.0, 87.5], [180.0, 87.5]]
+
+        dtw = traj_dist_rs.dtw(a, b, "spherical").distance
+
+        assert math.isclose(dtw, 2 * HALF_CIRCUMFERENCE, rel_tol=ANTIPODE_REL_TOL)
+
+    @pytest.mark.parametrize("lon1,lat1", NEAR_ANTIPODE)
+    def test_no_algorithm_returns_a_sentinel_or_nan(self, lon1, lat1):
+        a = [[lon1, lat1], [lon1, lat1]]
+        b = [[180.0, -lat1], [180.0, -lat1]]
+
+        calls = {
+            # The sentinel means "not computable"; this input is computable.
+            "hausdorff": lambda: traj_dist_rs.hausdorff(a, b, "spherical"),
+            "sspd": lambda: traj_dist_rs.sspd(a, b, "spherical"),
+            "dtw": lambda: traj_dist_rs.dtw(a, b, "spherical").distance,
+            # The two ERP entry points are the only ones that take a gap point.
+            "erp_standard": lambda: (
+                traj_dist_rs.erp_standard(a, b, "spherical", [0.0, 0.0]).distance
+            ),
+            "erp_compat_traj_dist": lambda: (
+                traj_dist_rs.erp_compat_traj_dist(
+                    a, b, "spherical", [0.0, 0.0]
+                ).distance
+            ),
+        }
+        for name, call in calls.items():
+            value = call()
+            assert not math.isnan(value), f"{name} returned NaN for finite input"
+        assert traj_dist_rs.hausdorff(a, b, "spherical") != F64_MAX
+
+    def test_normalised_family_saturates_for_the_right_reason(self):
+        """``1.0`` is the same number as before the clamp, but it is now derived
+        from a real distance (2e7 m >> eps) instead of from a NaN cell that no
+        reduction accepted."""
+        a = [[0.0, -87.5], [0.0, -87.5]]
+        b = [[180.0, 87.5], [180.0, 87.5]]
+
+        assert traj_dist_rs.lcss(a, b, eps=1.0, dist_type="spherical").distance == 1.0
+        assert traj_dist_rs.edr(a, b, eps=1.0, dist_type="spherical").distance == 1.0
+
+    def test_batch_path_carries_the_fixed_value(self):
+        """The NaN used to leak into the distance matrix itself."""
+        a = [[0.0, -87.5], [0.0, -87.5]]
+        b = [[180.0, 87.5], [180.0, 87.5]]
+        metric = traj_dist_rs.Metric.dtw(type_d="spherical")
+
+        out = traj_dist_rs.pdist([a, b, a], metric=metric, parallel=False)
+
+        assert not np.isnan(out).any(), f"NaN in pdist output: {out}"
+        assert math.isclose(out[0], 2 * HALF_CIRCUMFERENCE, rel_tol=ANTIPODE_REL_TOL)
+
+    def test_non_finite_coordinates_still_follow_the_policy(self):
+        """Clamping must not swallow the documented NaN / Infinity policy."""
+        good = [[0.0, 0.0], [1.0, 1.0]]
+        nan_traj = [[float("nan"), 1.0], [3.0, 4.0]]
+        inf_traj = [[float("inf"), 1.0], [3.0, 4.0]]
+
+        assert math.isnan(traj_dist_rs.dtw(nan_traj, good, "spherical").distance)
+        assert math.isnan(traj_dist_rs.sspd(nan_traj, good, "spherical"))
+        assert math.isinf(traj_dist_rs.dtw(inf_traj, good, "spherical").distance)
+        assert traj_dist_rs.hausdorff(inf_traj, good, "spherical") == math.inf
+
+

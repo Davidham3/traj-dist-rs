@@ -48,6 +48,26 @@ use crate::traits::{AsCoord, CoordSequence};
 const RAD: f64 = std::f64::consts::PI / 180.0;
 const R: f64 = 6378137.0; // Earth radius in meters
 
+/// Clamp a value to `[lo, hi]` before handing it to a transcendental function
+/// whose domain is tighter than floating point can represent.
+///
+/// The Haversine argument, and the arguments of the `asin` / `acos` in the
+/// cross-track and along-track formulas, are mathematically bounded, but in
+/// double arithmetic they land a fraction of an ulp outside that bound for
+/// ordinary coordinates (near-antipodal pairs at `|lat| >= 80` give
+/// `a = 1.0000000000000002`). `sqrt` / `asin` / `acos` then return `NaN` for
+/// input that is finite and valid.
+///
+/// Unlike [`f64::min`] / [`f64::max`], and unlike a hand-written
+/// `if x < lo { lo } else if x > hi { hi } else { x }` written with `min` /
+/// `max`, a `NaN` argument stays `NaN`: the crate-wide policy is that a `NaN`
+/// coordinate produces a `NaN` distance, and a clamp must not launder it into a
+/// finite one.
+#[inline]
+fn clamp_domain(x: f64, lo: f64, hi: f64) -> f64 {
+    x.clamp(lo, hi)
+}
+
 /// Cache for spherical distance calculations on a single trajectory
 ///
 /// Precomputes longitude/latitude in radians and cos(latitude) for each point,
@@ -133,6 +153,7 @@ pub fn great_circle_distance_cached(
     let sin_dlon_half = (dlon * 0.5).sin();
     let a = sin_dlat_half * sin_dlat_half
         + cache1.cos_lat[i] * cache2.cos_lat[j] * sin_dlon_half * sin_dlon_half;
+    let a = clamp_domain(a, 0.0, 1.0);
     let c = 2.0 * a.sqrt().atan2((1.0 - a).sqrt());
     R * c
 }
@@ -153,6 +174,7 @@ pub fn great_circle_distance<C: AsCoord, D: AsCoord>(p1: &C, p2: &D) -> f64 {
     let cos_lat1 = (RAD * lat1).cos();
     let cos_lat2 = (RAD * lat2).cos();
     let a = sin_dlat_half * sin_dlat_half + cos_lat1 * cos_lat2 * sin_dlon_half * sin_dlon_half;
+    let a = clamp_domain(a, 0.0, 1.0);
     let c = 2.0 * a.sqrt().atan2((1.0 - a).sqrt());
     R * c
 }
@@ -176,12 +198,12 @@ fn cross_track_distance<C: AsCoord>(p1: &C, p2: &C, p3: &C, d13: f64) -> f64 {
     let theta13 = initial_bearing(p1, p3);
     let theta12 = initial_bearing(p1, p2);
 
-    ((d13 / R).sin() * (theta13 - theta12).sin()).asin() * R
+    clamp_domain((d13 / R).sin() * (theta13 - theta12).sin(), -1.0, 1.0).asin() * R
 }
 
 /// Along-track distance from the start point to the closest point on the path
 fn along_track_distance(crt: f64, d13: f64) -> f64 {
-    ((d13 / R).cos() / (crt / R).cos()).acos() * R
+    clamp_domain((d13 / R).cos() / (crt / R).cos(), -1.0, 1.0).acos() * R
 }
 
 /// Point to path distance between point 3 and path from point 1 to point 2
@@ -242,7 +264,7 @@ fn cross_track_distance_cached(
     let theta13 = initial_bearing_cached(cache1, i, cache3, k);
     let theta12 = initial_bearing_cached(cache1, i, cache2, j);
 
-    ((d13 / R).sin() * (theta13 - theta12).sin()).asin() * R
+    clamp_domain((d13 / R).sin() * (theta13 - theta12).sin(), -1.0, 1.0).asin() * R
 }
 
 /// Point to path distance using cached values
@@ -340,5 +362,140 @@ mod tests {
 
         assert_eq!(cache.len(), 0);
         assert!(cache.is_empty());
+    }
+
+    /// The Haversine argument `a` rounds to slightly above 1 for ordinary
+    /// coordinates near the antipode, which used to make `sqrt(1 - a)` return
+    /// `NaN` and thus the whole distance `NaN`.
+    #[test]
+    fn test_great_circle_near_antipode_is_not_nan() {
+        // Found by a dense sweep over |lat| with delta-lon = 180 degrees:
+        // these pairs give a = 1.0000000000000002.
+        let pairs: [([f64; 2], [f64; 2]); 4] = [
+            ([0.0, -87.5], [180.0, 87.5]),
+            ([0.0, 87.5], [180.0, -87.5]),
+            ([12.34, -80.0], [-167.66, 80.0]),
+            ([-74.006, -88.9], [105.994, 88.9]),
+        ];
+        let half_circumference = std::f64::consts::PI * R;
+        for (p1, p2) in pairs {
+            let d = great_circle_distance(&p1, &p2);
+            assert!(
+                !d.is_nan(),
+                "great_circle_distance({p1:?}, {p2:?}) = NaN for finite coordinates"
+            );
+            assert!(d.is_finite(), "expected a finite distance, got {d}");
+            // Near-antipodal pairs are within a few metres of half a
+            // great circle; this also rules out a clamp that silently returns 0.
+            assert!(
+                (d - half_circumference).abs() < 1e5,
+                "expected {p1:?} -> {p2:?} to be near {half_circumference}, got {d}"
+            );
+        }
+    }
+
+    /// The cached path must agree with the plain one on the same inputs,
+    /// including the clamped ones.
+    #[test]
+    fn test_near_antipode_cached_matches_uncached() {
+        let traj1: Vec<[f64; 2]> = (0..40).map(|k| [0.0, -90.0 + k as f64 * 2.25]).collect();
+        let traj2: Vec<[f64; 2]> = traj1.iter().map(|p| [180.0, -p[1]]).collect();
+        let cache1 = SphericalTrajectoryCache::from_trajectory(&traj1);
+        let cache2 = SphericalTrajectoryCache::from_trajectory(&traj2);
+
+        for (i, p1) in traj1.iter().enumerate() {
+            for (j, p2) in traj2.iter().enumerate() {
+                let uncached = great_circle_distance(p1, p2);
+                let cached = great_circle_distance_cached(&cache1, i, &cache2, j);
+                assert!(!uncached.is_nan(), "uncached NaN at ({i}, {j})");
+                assert!(!cached.is_nan(), "cached NaN at ({i}, {j})");
+                assert!(
+                    (uncached - cached).abs() < 1e-6,
+                    "Mismatch at ({i}, {j}): uncached={uncached} cached={cached}"
+                );
+            }
+        }
+    }
+
+    /// `clamp_domain` must not launder a `NaN` argument into a finite one: the
+    /// crate-wide policy is that a `NaN` coordinate yields a `NaN` distance.
+    #[test]
+    fn test_clamp_domain_preserves_nan() {
+        assert!(clamp_domain(f64::NAN, 0.0, 1.0).is_nan());
+        assert!(clamp_domain(f64::NAN, -1.0, 1.0).is_nan());
+        assert_eq!(clamp_domain(1.0 + f64::EPSILON, 0.0, 1.0), 1.0);
+        assert_eq!(clamp_domain(-f64::EPSILON, 0.0, 1.0), 0.0);
+        assert_eq!(clamp_domain(0.5, 0.0, 1.0), 0.5);
+        assert!(clamp_domain(f64::INFINITY, 0.0, 1.0).is_finite());
+    }
+
+    /// A `NaN` coordinate must still produce a `NaN` distance after the clamp,
+    /// both through the plain and the cached entry points.
+    #[test]
+    fn test_nan_coordinate_still_yields_nan_distance() {
+        let bad: [f64; 2] = [f64::NAN, 10.0];
+        let good: [f64; 2] = [10.0, 20.0];
+        assert!(great_circle_distance(&bad, &good).is_nan());
+        assert!(great_circle_distance(&good, &bad).is_nan());
+
+        let traj1: Vec<[f64; 2]> = vec![bad, good];
+        let traj2: Vec<[f64; 2]> = vec![good, bad];
+        let cache1 = SphericalTrajectoryCache::from_trajectory(&traj1);
+        let cache2 = SphericalTrajectoryCache::from_trajectory(&traj2);
+        assert!(great_circle_distance_cached(&cache1, 0, &cache2, 0).is_nan());
+        assert!(great_circle_distance_cached(&cache1, 1, &cache2, 1).is_nan());
+    }
+
+    /// Random finite coordinates must never produce `NaN`, whatever the shape:
+    /// this is the property the unclamped Haversine broke.
+    #[test]
+    fn test_no_nan_for_random_finite_coordinates() {
+        use rand::Rng;
+        let mut rng = rand::thread_rng();
+        let mut clamped_hits = 0usize;
+
+        for _ in 0..20_000 {
+            // Bias a third of the samples towards the antipodal band where the
+            // Haversine argument overflows.
+            let (lat1, lat2) = if rng.gen_bool(1.0 / 3.0) {
+                let lat = rng.gen_range(80.0..=90.0) * if rng.gen_bool(0.5) { 1.0 } else { -1.0 };
+                (lat, -lat)
+            } else {
+                (rng.gen_range(-90.0..=90.0), rng.gen_range(-90.0..=90.0))
+            };
+            let lon1: f64 = rng.gen_range(-180.0..=180.0);
+            let lon2: f64 = if rng.gen_bool(0.5) {
+                lon1 + 180.0
+            } else {
+                rng.gen_range(-180.0..=180.0)
+            };
+            let lon2: f64 = ((lon2 + 180.0).rem_euclid(360.0)) - 180.0;
+
+            let p1: [f64; 2] = [lon1, lat1];
+            let p2: [f64; 2] = [lon2, lat2];
+            let d = great_circle_distance(&p1, &p2);
+            assert!(!d.is_nan(), "NaN for finite input {p1:?} -> {p2:?}");
+            assert!(d.is_finite(), "non-finite {d} for {p1:?} -> {p2:?}");
+            assert!(d >= 0.0, "negative distance {d}");
+            assert!(
+                d <= std::f64::consts::PI * R + 1.0,
+                "{d} exceeds half a great circle"
+            );
+
+            // Count how often the clamp actually engaged: it must be rare, but
+            // never impossible, otherwise this test would pass without the fix.
+            let rad = std::f64::consts::PI / 180.0;
+            let dlat = rad * (lat2 - lat1);
+            let dlon = rad * (lon2 - lon1);
+            let a = (dlat * 0.5).sin().powi(2)
+                + (rad * lat1).cos() * (rad * lat2).cos() * (dlon * 0.5).sin().powi(2);
+            if a > 1.0 {
+                clamped_hits += 1;
+            }
+        }
+        assert!(
+            clamped_hits > 0,
+            "sample did not exercise the clamp: {clamped_hits} hits"
+        );
     }
 }
