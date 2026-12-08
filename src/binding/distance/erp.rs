@@ -24,7 +24,9 @@ use std::str::FromStr;
 /// * `t1` - First trajectory (list of [longitude, latitude] pairs)
 /// * `t2` - Second trajectory (list of [longitude, latitude] pairs)
 /// * `dist_type` - Distance type: "euclidean" or "spherical"
-/// * `g` - Gap point for penalty (list of [longitude, latitude] or None for centroid)
+/// * `g` - Gap point for penalty (list of [longitude, latitude]). Passing `None`
+///         uses the default gap point `(0.0, 0.0)`, matching upstream traj-dist's
+///         `erp(g=None)`. Pass `g` explicitly for a meaningful gap penalty.
 /// * `use_full_matrix` - If true, compute and return the full DP matrix;
 ///                        if false (default), return None for the matrix to save space
 ///
@@ -67,37 +69,14 @@ pub fn erp_compat_traj_dist(
     let traj1 = PyTrajectoryType::try_from(t1)?;
     let traj2 = PyTrajectoryType::try_from(t2)?;
 
-    // Compute centroid if g is None
+    // Default gap point: (0, 0), matching upstream traj-dist's `erp(g=None)`.
+    // The previous default here was the centroid of the two trajectories, which
+    // silently broke the compatibility this function exists to provide.
     let gap_point = if let Some(g_vec) = g {
         crate::binding::check_gap_point(&g_vec)?;
         [g_vec[0], g_vec[1]]
     } else {
-        // Compute centroid of both trajectories
-        let n1 = traj1.len();
-        let n2 = traj2.len();
-        if n1 == 0 || n2 == 0 {
-            return Err(PyValueError::new_err(
-                "Cannot compute centroid for empty trajectory",
-            ));
-        }
-
-        let mut sum_x = 0.0;
-        let mut sum_y = 0.0;
-
-        for i in 0..n1 {
-            let p = traj1.get(i);
-            sum_x += p.x();
-            sum_y += p.y();
-        }
-
-        for j in 0..n2 {
-            let p = traj2.get(j);
-            sum_x += p.x();
-            sum_y += p.y();
-        }
-
-        let total = (n1 + n2) as f64;
-        [sum_x / total, sum_y / total]
+        [0.0, 0.0]
     };
 
     // Parse distance type using FromStr from strum
@@ -140,7 +119,11 @@ pub fn erp_compat_traj_dist(
 /// * `t1` - First trajectory (list of [longitude, latitude] pairs)
 /// * `t2` - Second trajectory (list of [longitude, latitude] pairs)
 /// * `dist_type` - Distance type: "euclidean" or "spherical"
-/// * `g` - Gap point for penalty (list of [longitude, latitude] or None for centroid)
+/// * `g` - Gap point for penalty (list of [longitude, latitude]). Passing `None`
+///         defaults to the centroid of the two trajectories. This differs from
+///         upstream traj-dist's `erp(g=None)`, which uses `(0, 0)`, and from
+///         `erp_compat_traj_dist`, which also uses `(0, 0)`; pass `g`
+///         explicitly when the gap point matters.
 /// * `use_full_matrix` - If true, compute and return the full DP matrix;
 ///                        if false (default), return None for the matrix to save space
 ///
@@ -328,6 +311,11 @@ pub fn erp_compat_traj_dist_with_matrix<'py>(
     let dist_data_ptr = dist_view.as_ptr();
     let distance_matrix_slice = unsafe { std::slice::from_raw_parts(dist_data_ptr, n0 * n1) };
 
+    // Reject hostile cells before the DP runs: this path never sees
+    // coordinates, so the kernels' f64::min / f64::max reductions would
+    // silently skip a NaN cell and clip a negative one to zero.
+    crate::binding::check_distance_matrix("distance_matrix", distance_matrix_slice)?;
+
     // Convert seq0_gap_dists to slice (zero-copy)
     let seq0_array = seq0_gap_dists
         .downcast::<numpy::PyArray1<f64>>()
@@ -359,6 +347,11 @@ pub fn erp_compat_traj_dist_with_matrix<'py>(
             seq1_slice.len()
         )));
     }
+
+    // The gap arrays hold distances from each point to the gap point, so they
+    // get the same policy as the matrix cells.
+    crate::binding::check_distance_matrix("seq0_gap_dists", seq0_slice)?;
+    crate::binding::check_distance_matrix("seq1_gap_dists", seq1_slice)?;
 
     // Create a precomputed distance calculator with extra distances (zero-copy)
     let calculator = crate::distance::base::PrecomputedDistanceCalculator::with_extra_distances(
@@ -478,6 +471,11 @@ pub fn erp_standard_with_matrix<'py>(
     let dist_data_ptr = dist_view.as_ptr();
     let distance_matrix_slice = unsafe { std::slice::from_raw_parts(dist_data_ptr, n0 * n1) };
 
+    // Reject hostile cells before the DP runs: this path never sees
+    // coordinates, so the kernels' f64::min / f64::max reductions would
+    // silently skip a NaN cell and clip a negative one to zero.
+    crate::binding::check_distance_matrix("distance_matrix", distance_matrix_slice)?;
+
     // Convert seq0_gap_dists to slice (zero-copy)
     let seq0_array = seq0_gap_dists
         .downcast::<numpy::PyArray1<f64>>()
@@ -509,6 +507,11 @@ pub fn erp_standard_with_matrix<'py>(
             seq1_slice.len()
         )));
     }
+
+    // The gap arrays hold distances from each point to the gap point, so they
+    // get the same policy as the matrix cells.
+    crate::binding::check_distance_matrix("seq0_gap_dists", seq0_slice)?;
+    crate::binding::check_distance_matrix("seq1_gap_dists", seq1_slice)?;
 
     // Create a precomputed distance calculator with extra distances (zero-copy)
     let calculator = crate::distance::base::PrecomputedDistanceCalculator::with_extra_distances(

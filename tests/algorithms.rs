@@ -633,3 +633,53 @@ fn test_edr_dual_convention_pairwise_vs_batch() {
         );
     }
 }
+
+/// Reference values for the gap point the Python `erp_compat_traj_dist` default
+/// uses, `(0.0, 0.0)`, matching upstream traj-dist's `erp(g=None)`.
+///
+/// The default itself lives in the binding layer (`src/binding/distance/erp.rs`),
+/// so this test pins the core-side numbers that default must produce and records
+/// that the choice is observable: for these trajectories the DP really does visit
+/// a gap point, so a different default (the centroid of the two trajectories, as
+/// this binding used to compute) yields a different distance.
+#[test]
+fn test_erp_compat_default_gap_point_reference() {
+    use traj_dist_rs::distance::batch::{DistanceAlgorithm, Metric, pdist};
+
+    // Unequal lengths -> the DP has to insert a gap, so `g` is observable.
+    let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [10.0, 0.0], [20.0, 0.0]];
+    let traj2: Vec<[f64; 2]> = vec![[0.0, 0.0], [20.0, 0.0]];
+    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
+
+    let at_origin = erp_compat_traj_dist(&calculator, &[0.0, 0.0], false).distance;
+    assert!(
+        (at_origin - 10.0).abs() < 1e-9,
+        "ERP compat with the default gap point (0, 0) should be 10.0, got {at_origin}"
+    );
+
+    // The centroid of the two trajectories, i.e. the previous default.
+    let centroid = [10.0, 0.0];
+    let at_centroid = erp_compat_traj_dist(&calculator, &centroid, false).distance;
+    assert_ne!(
+        at_origin, at_centroid,
+        "the gap point should be observable for this fixture, otherwise the test \
+         proves nothing about the default"
+    );
+
+    // Same reference value through the batch Metric entry point, which has no
+    // default at all (g is part of DistanceAlgorithm::ERPCompatTrajDist).
+    let metric = Metric::new(
+        DistanceAlgorithm::ERPCompatTrajDist { g: [0.0, 0.0] },
+        DistanceType::Euclidean,
+    )
+    .unwrap();
+    drop(calculator);
+    let trajs = vec![traj1, traj2];
+    let batch = pdist(&trajs, &metric, false, false).unwrap();
+    assert!(
+        (batch[0] - at_origin).abs() < 1e-9,
+        "batch and pairwise ERP compat should agree: batch={}, pairwise={}",
+        batch[0],
+        at_origin
+    );
+}

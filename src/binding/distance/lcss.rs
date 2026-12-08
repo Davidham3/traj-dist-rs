@@ -166,6 +166,11 @@ pub fn lcss_with_matrix<'py>(
     let data_ptr = view.as_ptr();
     let distance_matrix_slice = unsafe { std::slice::from_raw_parts(data_ptr, n0 * n1) };
 
+    // Reject hostile cells before the DP runs: this path never sees
+    // coordinates, so the kernels' f64::min / f64::max reductions would
+    // silently skip a NaN cell and clip a negative one to zero.
+    crate::binding::check_distance_matrix("distance_matrix", distance_matrix_slice)?;
+
     // Create a precomputed distance calculator with flat array (zero-copy)
     let calculator =
         crate::distance::base::PrecomputedDistanceCalculator::new(distance_matrix_slice, n0, n1);

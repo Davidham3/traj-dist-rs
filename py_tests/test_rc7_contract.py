@@ -160,6 +160,151 @@ class TestSphericalClamp:
         assert traj_dist_rs.hausdorff(inf_traj, good, "spherical") == math.inf
 
 
+class TestMatrixValidation:
+    """The precomputed-matrix surface used to have no non-finite policy at all."""
+
+    # label -> (value, substring the error must contain)
+    HOSTILE = {
+        "NaN": (float("nan"), ": NaN"),
+        "inf": (float("inf"), ": inf"),
+        "-inf": (float("-inf"), ": -inf"),
+        "negative": (-1.0, ": -1"),
+    }
+
+    @pytest.mark.parametrize("label,bad_and_match", HOSTILE.items())
+    @pytest.mark.parametrize(
+        ("fn", "kwargs"),
+        [
+            ("dtw_with_matrix", {}),
+            ("edr_with_matrix", {"eps": 0.5}),
+            ("edr_compat_traj_dist_with_matrix", {"eps": 0.5}),
+            ("lcss_with_matrix", {"eps": 0.5}),
+            ("discret_frechet_with_matrix", {}),
+        ],
+    )
+    def test_rejected(self, label, bad_and_match, fn, kwargs):
+        bad, expected = bad_and_match
+        matrix = np.array([[0.0, 1.0], [2.0, bad]])
+
+        with pytest.raises(ValueError, match=expected):
+            getattr(traj_dist_rs, fn)(matrix, **kwargs)
+
+    @pytest.mark.parametrize("bad", [float("nan"), float("inf"), -1.0])
+    def test_erp_with_matrix_rejects_before_checking_the_gap_arrays(self, bad):
+        """The matrix is checked first, so a caller with two problems gets told
+        about the one that changes the number."""
+        matrix = np.array([[0.0, 1.0], [2.0, bad]])
+
+        with pytest.raises(ValueError, match="invalid distance at flat index"):
+            traj_dist_rs.erp_standard_with_matrix(matrix, np.zeros(2), np.zeros(2))
+
+    def test_clean_matrix_still_works(self):
+        """The scan must not reject anything it used to accept."""
+        matrix = np.array([[1.0, 2.0], [3.0, 0.5]])
+
+        assert traj_dist_rs.dtw_with_matrix(matrix).distance == 1.5
+
+    def test_index_of_the_offending_cell_is_reported(self):
+        matrix = np.array([[1.0, 2.0], [3.0, float("nan")]])
+
+        with pytest.raises(ValueError, match="flat index 3"):
+            traj_dist_rs.dtw_with_matrix(matrix)
+
+
+class TestBatchContract:
+    """Allocation pre-flight and the stub/runtime gap."""
+
+    def test_huge_batch_is_a_valueerror_not_an_abort(self):
+        """540k trajectories would ask for 1.16 TB. An allocation failure aborts
+        the interpreter, which ``except Exception`` cannot catch, so the binding must
+        refuse up front."""
+        n = 540_000
+        assert n * (n - 1) // 2 == 145_799_730_000  # cells; 1.16 TiB at 8 bytes each
+        trajectories = [[[0.0, 0.0], [1.0, 1.0]]] * n
+        metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+
+        with pytest.raises(ValueError, match="above the MAX_DP_MATRIX_BYTES limit"):
+            traj_dist_rs.pdist(trajectories, metric=metric, parallel=False)
+
+    def test_cdist_output_is_also_pre_flighted(self):
+        metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+        one = [[0.0, 0.0], [1.0, 1.0]]
+        trajectories_a = [one] * 100_000
+        trajectories_b = [one] * 100_000  # 1e10 cells = 74.5 GiB
+
+        with pytest.raises(ValueError, match="cdist result"):
+            traj_dist_rs.cdist(
+                trajectories_a, trajectories_b, metric=metric, parallel=False
+            )
+
+    @pytest.mark.parametrize(
+        "kind", ["list", "tuple", "generator", "numpy_object_array"]
+    )
+    def test_any_iterable_is_accepted(self, kind):
+        """The stub advertises ``typing.Sequence``; a tuple used to type-check and
+        then fail with "'tuple' object cannot be converted to 'PyList'"."""
+        t1 = [[0.0, 0.0], [1.0, 1.0]]
+        t2 = [[0.0, 1.0], [1.0, 0.0]]
+        metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+        expected = traj_dist_rs.pdist([t1, t2], metric=metric)
+
+        if kind == "list":
+            arg = [t1, t2]
+        elif kind == "tuple":
+            arg = (t1, t2)
+        elif kind == "generator":
+            arg = (t for t in (t1, t2))
+        else:
+            arg = np.empty(2, dtype=object)
+            arg[0], arg[1] = t1, t2
+
+        np.testing.assert_allclose(traj_dist_rs.pdist(arg, metric=metric), expected)
+
+    def test_cdist_accepts_tuples(self):
+        t1 = [[0.0, 0.0], [1.0, 1.0]]
+        t2 = [[0.0, 1.0], [1.0, 0.0]]
+        metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+
+        np.testing.assert_allclose(
+            traj_dist_rs.cdist((t1,), (t2,), metric=metric),
+            traj_dist_rs.cdist([t1], [t2], metric=metric),
+        )
+
+    def test_non_iterable_is_a_valueerror(self):
+        metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+
+        with pytest.raises(ValueError, match="iterable"):
+            traj_dist_rs.pdist(42, metric=metric)
+
+    def test_length_checks_survive(self):
+        metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+
+        with pytest.raises(ValueError, match="at least 2 trajectories"):
+            traj_dist_rs.pdist(([[0.0, 0.0], [1.0, 1.0]],), metric=metric)
+        with pytest.raises(ValueError, match="second collection"):
+            traj_dist_rs.cdist(([[0.0, 0.0], [1.0, 1.0]],), (), metric=metric)
+
+
+class TestFrechetEps:
+    """The only threshold-taking entry point that used to accept NaN silently."""
+
+    P = [[0.0, 0.0], [10.0, 0.0]]
+    Q = [[0.0, 0.0], [5.0, 10.0], [10.0, 0.0]]
+
+    def test_nan_rejected(self):
+        with pytest.raises(ValueError, match="NaN"):
+            traj_dist_rs.is_frechet_distance_at_most(self.P, self.Q, float("nan"))
+
+    @pytest.mark.parametrize(
+        "eps,value", [(float("inf"), True), (-1.0, False), (0.0, False)]
+    )
+    def test_other_thresholds_still_answer(self, eps, value):
+        """Only NaN is a caller bug. An infinite or negative threshold is a
+        well-formed question with a well-formed answer, so it is still answered:
+        rejecting those would be a gratuitous breaking change."""
+        assert traj_dist_rs.is_frechet_distance_at_most(self.P, self.Q, eps) is value
+
+
 class TestDegenerateShapes:
     """The three fixes that were already in flight when rc.7 opened."""
 

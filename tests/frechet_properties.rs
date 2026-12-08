@@ -208,12 +208,15 @@ fn assert_self_certified(tag: &str, a: &Vec<[f64; 2]>, b: &Vec<[f64; 2]>) -> f64
         "{tag}: predicate rejects above d={d}"
     );
     if d > 0.0 {
-        // `frechet` bisects the predicate until the bracket hi - lo is below
-        // 1e-12 * max(1, hi) and returns the accepting end, so acceptance at
-        // d.next_down() is legitimate (it may sit inside the final bracket).
-        // Rejection is provable one bracket-width further down: 1e-11 is 10x
-        // the bracket width and far above the predicate's ~1e-13 rounding
-        // envelope, so d - 1e-11 * max(1, d) is below the rejecting end lo.
+        // `frechet` bisects the predicate until the bracket holds adjacent
+        // doubles and returns the accepting end, so `d` sits within a few ulp
+        // (~1e-16 relative) of the smallest accepting double it tested. That
+        // makes acceptance at `d.next_down()` legitimate and expected: it
+        // happens for about half of random pairs (measured 99/200), whenever the optimum
+        // coincides with the untested endpoint-lower-bound seed. Rejection is
+        // still provable 1e-11 relative below, because that is five orders of
+        // magnitude below the ulp scale the bisection resolves at and stays
+        // under the optimum, which `d` upper-bounds.
         let below = d - 1e-11 * d.max(1.0);
         if below > 0.0 {
             assert!(

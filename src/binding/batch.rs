@@ -6,7 +6,6 @@ use crate::distance::distance_type::DistanceType;
 use numpy::{PyArray1, PyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use pyo3::types::PyList;
 use pyo3_stub_gen::{
     define_stub_info_gatherer, derive::gen_stub_pyclass, derive::gen_stub_pyfunction,
 };
@@ -115,6 +114,11 @@ impl PyMetric {
     }
 
     /// Edit distance with Real Penalty.
+    ///
+    /// `g` is required: there is no default gap point, and `None` is rejected here
+    /// even though the single-pair `erp_standard()` resolves `None` to the centroid
+    /// of both trajectories. Use `[0.0, 0.0]` to match the default of upstream
+    /// traj-dist's `erp()`.
     #[staticmethod]
     #[pyo3(signature = (g, type_d = "euclidean"))]
     fn erp(g: Vec<f64>, type_d: &str) -> PyResult<Self> {
@@ -126,6 +130,10 @@ impl PyMetric {
 
     /// ERP compatible with the original traj-dist library (the original
     /// gap-penalty normalization; can differ from the standard ERP).
+    ///
+    /// `g` is required: there is no default gap point. Use `[0.0, 0.0]` to match
+    /// the default of upstream traj-dist's `erp(g=None)` and of the single-pair
+    /// `erp_compat_traj_dist` function.
     #[staticmethod]
     #[pyo3(signature = (g, type_d = "euclidean"))]
     fn erp_compat_traj_dist(g: Vec<f64>, type_d: &str) -> PyResult<Self> {
@@ -182,6 +190,27 @@ fn build_calculator(algorithm: DistanceAlgorithm, type_d: &str) -> PyResult<Metr
 // ===================================================================================
 // 2. Update pdist and cdist signatures
 // ===================================================================================
+
+/// Collect an arbitrary iterable of trajectories into a `Vec` of items.
+///
+/// Both batch functions advertise `trajectories` as a `typing.Sequence` in the
+/// generated stub, while the implementation used to require an actual `list`: a
+/// tuple, a generator or a row-yielding array passed type checking and then
+/// raised `TypeError: ... cannot be converted to 'PyList'`. Iterating whatever
+/// `iter()` accepts keeps the runtime at least as permissive as the annotation.
+#[cfg(feature = "python-binding")]
+fn collect_trajectory_items<'py>(
+    trajectories: &Bound<'py, PyAny>,
+) -> PyResult<Vec<Bound<'py, PyAny>>> {
+    trajectories
+        .try_iter()
+        .map_err(|_| {
+            PyValueError::new_err(
+                "trajectories must be an iterable of trajectories (list, tuple, generator, ...)",
+            )
+        })?
+        .collect::<Result<Vec<_>, _>>()
+}
 
 /// Compute pairwise distances between trajectories
 ///
@@ -253,22 +282,30 @@ fn build_calculator(algorithm: DistanceAlgorithm, type_d: &str) -> PyResult<Metr
 pub fn pdist<'py>(
     py: Python<'py>,
     #[gen_stub(override_type(type_repr="typing.Sequence[typing.List[typing.List[float]] | numpy.ndarray]", imports=("typing", "numpy")))]
-    trajectories: &Bound<'py, PyList>,
+    trajectories: &Bound<'py, PyAny>,
     metric: &PyMetric,
     parallel: bool,
     show_progress: bool,
 ) -> PyResult<Py<PyArray1<f64>>> {
-    if trajectories.len() < 2 {
+    let items = collect_trajectory_items(trajectories)?;
+
+    if items.len() < 2 {
         return Err(PyValueError::new_err(
             "pdist requires at least 2 trajectories",
         ));
     }
 
+    // Pre-flight the output buffer before converting anything: it is the largest
+    // allocation a batch call makes and the only one not guarded by the DP budget,
+    // and an allocation failure aborts the process rather than raising.
+    let cells = items.len().saturating_mul(items.len().saturating_sub(1)) / 2;
+    crate::binding::check_batch_output("pdist result", cells)?;
+
     // Convert each trajectory to PyTrajectoryType
-    let trajectories: Vec<PyTrajectoryType> = trajectories
+    let trajectories: Vec<PyTrajectoryType> = items
         .iter()
         .map(|t| {
-            PyTrajectoryType::try_from(&t)
+            PyTrajectoryType::try_from(t)
                 .map_err(|e| PyValueError::new_err(format!("Failed to convert trajectory: {}", e)))
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -365,30 +402,37 @@ pub fn pdist<'py>(
 pub fn cdist<'py>(
     py: Python<'py>,
     #[gen_stub(override_type(type_repr="typing.Sequence[typing.List[typing.List[float]] | numpy.ndarray]", imports=("typing", "numpy")))]
-    trajectories_a: &Bound<'py, PyList>,
+    trajectories_a: &Bound<'py, PyAny>,
     #[gen_stub(override_type(type_repr="typing.Sequence[typing.List[typing.List[float]] | numpy.ndarray]", imports=("typing", "numpy")))]
-    trajectories_b: &Bound<'py, PyList>,
+    trajectories_b: &Bound<'py, PyAny>,
     metric: &PyMetric,
     parallel: bool,
     show_progress: bool,
 ) -> PyResult<Py<PyArray2<f64>>> {
-    if trajectories_a.is_empty() {
+    let items_a = collect_trajectory_items(trajectories_a)?;
+    let items_b = collect_trajectory_items(trajectories_b)?;
+
+    if items_a.is_empty() {
         return Err(PyValueError::new_err(
             "cdist requires at least 1 trajectory in the first collection",
         ));
     }
 
-    if trajectories_b.is_empty() {
+    if items_b.is_empty() {
         return Err(PyValueError::new_err(
             "cdist requires at least 1 trajectory in the second collection",
         ));
     }
 
+    // Pre-flight the output buffer before converting anything (see the note in `pdist`).
+    let cells = items_a.len().saturating_mul(items_b.len());
+    crate::binding::check_batch_output("cdist result", cells)?;
+
     // Convert each trajectory to PyTrajectoryType
-    let trajectories_a: Vec<PyTrajectoryType> = trajectories_a
+    let trajectories_a: Vec<PyTrajectoryType> = items_a
         .iter()
         .map(|t| {
-            PyTrajectoryType::try_from(&t).map_err(|e| {
+            PyTrajectoryType::try_from(t).map_err(|e| {
                 PyValueError::new_err(format!(
                     "Failed to convert trajectory in first collection: {}",
                     e
@@ -397,10 +441,10 @@ pub fn cdist<'py>(
         })
         .collect::<Result<Vec<_>, _>>()?;
 
-    let trajectories_b: Vec<PyTrajectoryType> = trajectories_b
+    let trajectories_b: Vec<PyTrajectoryType> = items_b
         .iter()
         .map(|t| {
-            PyTrajectoryType::try_from(&t).map_err(|e| {
+            PyTrajectoryType::try_from(t).map_err(|e| {
                 PyValueError::new_err(format!(
                     "Failed to convert trajectory in second collection: {}",
                     e

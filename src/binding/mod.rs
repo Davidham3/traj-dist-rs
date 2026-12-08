@@ -102,6 +102,58 @@ pub(crate) fn check_gap_point(g: &[f64]) -> PyResult<()> {
     Ok(())
 }
 
+/// Validate the cells of a caller-supplied distance matrix (and the ERP gap
+/// distance arrays that accompany it).
+///
+/// A precomputed matrix bypasses the coordinate scan `TrajectoryCalculator`
+/// performs (it never sees coordinates), so before this check the `*_with_matrix`
+/// entry points were the only public surface with no non-finite policy at all:
+/// the DP kernels reduce with `f64::min` / `f64::max`, which return the *non-NaN*
+/// operand, so a `NaN` cell vanished and the call answered with something that
+/// looked meaningful (`discret_frechet` and `erp_compat_traj_dist` returned
+/// `0.0`, i.e. "identical trajectories"), and a negative cell was clipped to
+/// `0.0` rather than reported. Reject hostile cells at the boundary, the same
+/// way [`check_eps`] and [`check_gap_point`] reject hostile hyper-parameters.
+///
+/// The scan is `O(cells)`, against a DP that is `O(cells)` at minimum and
+/// allocates `8 * cells` bytes up front, so it is not the cost that matters.
+#[cfg(feature = "python-binding")]
+pub(crate) fn check_distance_matrix(name: &str, cells: &[f64]) -> PyResult<()> {
+    for (idx, &value) in cells.iter().enumerate() {
+        if value.is_nan() || value.is_infinite() || value < 0.0 {
+            return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                "{name} contains an invalid distance at flat index {idx}: {value}. Cells must \
+                 be finite and non-negative: a NaN cell is silently skipped by the DP kernels \
+                 and a negative one is clipped to zero, so both produce a plausible but wrong \
+                 distance instead of an error."
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Pre-flight for the *output* buffer of a batch call (`pdist` / `cdist`).
+///
+/// Every DP entry point already pre-flights its tables, but the batch result
+/// was the one allocation left unguarded, and it is the largest one a caller can
+/// ask for: `cdist` over two 100 000-trajectory collections is 75 GiB, `pdist`
+/// over 200 000 trajectories is 149 GiB. Rust's default allocator error handler
+/// aborts, so the failure mode was an uncatchable kill of the user's whole
+/// Python session mid-pipeline — exactly what [`check_matrix_allocation`] was
+/// written to avoid.
+#[cfg(feature = "python-binding")]
+pub(crate) fn check_batch_output(what: &str, cells: usize) -> PyResult<()> {
+    let bytes = cells.saturating_mul(std::mem::size_of::<f64>());
+    if bytes > MAX_DP_MATRIX_BYTES {
+        return Err(pyo3::exceptions::PyValueError::new_err(format!(
+            "{what} of {cells} f64 distances would need {bytes} bytes, above the \
+             MAX_DP_MATRIX_BYTES limit of {MAX_DP_MATRIX_BYTES} bytes; split the collection \
+             into chunks"
+        )));
+    }
+    Ok(())
+}
+
 /// Python wrapper for the Rust DpResult struct
 ///
 /// This class wraps the Rust DpResult and provides Python-friendly access

@@ -102,6 +102,19 @@ pub fn is_frechet_distance_at_most(
     let traj1 = PyTrajectoryType::try_from(t1)?;
     let traj2 = PyTrajectoryType::try_from(t2)?;
     use crate::traits::CoordSequence;
+    // A NaN threshold makes the comparison meaningless: the kernel answers
+    // `false` for it, which is indistinguishable from a real "not within eps"
+    // and hides the caller's bug. Every other threshold-taking entry point
+    // (lcss, edr, Metric::lcss, Metric::edr) rejects a non-finite eps.
+    // A negative threshold is different: it is a well-formed question with a
+    // well-formed answer (`false`, since distances are non-negative), so it is
+    // left alone.
+    if eps.is_nan() {
+        return Err(PyValueError::new_err(
+            "eps must not be NaN: a NaN threshold makes \"is the Fréchet distance at \
+             most eps?\" unanswerable, so it is rejected rather than answered with false",
+        ));
+    }
     if traj1.len() == 0 || traj2.len() == 0 {
         return Err(PyValueError::new_err(
             "is_frechet_distance_at_most requires trajectories with at least 1 point",

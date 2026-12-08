@@ -97,22 +97,32 @@ class TestERPCompatTrajDistEuclidean(DistanceTestWithHyperparameters):
         """Test single point trajectory"""
         self._check_single_point("euclidean", g=[0.0, 0.0])
 
-    def test_erp_compat_euclidean_centroid(self):
-        """Test using centroid as gap point"""
-        traj1 = [[0.0, 0.0], [2.0, 2.0]]
-        traj2 = [[0.0, 2.0], [2.0, 0.0]]
+    def test_erp_compat_euclidean_default_gap_point(self):
+        """g=None uses the default gap point (0, 0), matching upstream traj-dist
 
-        # Use centroid (g=None)
-        dist_centroid = traj_dist_rs.erp_compat_traj_dist(
+        This binding used to default to the centroid of the two trajectories,
+        which silently broke the compatibility this function exists to provide.
+        The trajectories below have different lengths, so the DP really inserts a
+        gap point and the default is observable.
+        """
+        traj1 = [[0.0, 0.0], [10.0, 0.0], [20.0, 0.0]]
+        traj2 = [[0.0, 0.0], [20.0, 0.0]]
+
+        dist_default = traj_dist_rs.erp_compat_traj_dist(
             traj1, traj2, "euclidean", g=None
         ).distance
-        # Use manually calculated centroid
-        dist_manual = traj_dist_rs.erp_compat_traj_dist(
-            traj1, traj2, "euclidean", g=[1.0, 1.0]
+        dist_zero = traj_dist_rs.erp_compat_traj_dist(
+            traj1, traj2, "euclidean", g=[0.0, 0.0]
+        ).distance
+        # Centroid of the five points, i.e. the previous default.
+        dist_centroid = traj_dist_rs.erp_compat_traj_dist(
+            traj1, traj2, "euclidean", g=[10.0, 0.0]
         ).distance
 
-        # Both should be the same
-        assert abs(dist_centroid - dist_manual) < 1e-8
+        assert dist_default == dist_zero
+        assert dist_default == pytest.approx(10.0)
+        # The fixture is only meaningful if the two defaults differ.
+        assert dist_zero != dist_centroid
 
 
 class TestERPCompatTrajDistSpherical(DistanceTestWithHyperparameters):
@@ -183,22 +193,29 @@ class TestERPCompatTrajDistSpherical(DistanceTestWithHyperparameters):
         assert dist_g_small >= 0.0
         assert dist_g_medium >= 0.0
 
-    def test_erp_compat_spherical_centroid(self):
-        """Test using centroid as gap point"""
-        traj1 = [[0.0, 0.0], [0.01, 0.01]]
-        traj2 = [[0.0, 0.01], [0.01, 0.0]]
+    def test_erp_compat_spherical_default_gap_point(self):
+        """g=None uses the default gap point (0, 0), matching upstream traj-dist
 
-        # Use centroid (g=None)
-        dist_centroid = traj_dist_rs.erp_compat_traj_dist(
+        Same contract as the euclidean entry point; the lengths differ so the
+        default gap point is actually used by the DP.
+        """
+        traj1 = [[0.0, 0.0], [0.01, 0.0], [0.02, 0.0]]
+        traj2 = [[0.0, 0.0], [0.02, 0.0]]
+
+        dist_default = traj_dist_rs.erp_compat_traj_dist(
             traj1, traj2, "spherical", g=None
         ).distance
-        # Use manually calculated centroid
-        dist_manual = traj_dist_rs.erp_compat_traj_dist(
-            traj1, traj2, "spherical", g=[0.005, 0.005]
+        dist_zero = traj_dist_rs.erp_compat_traj_dist(
+            traj1, traj2, "spherical", g=[0.0, 0.0]
+        ).distance
+        # Centroid of the five points, i.e. the previous default.
+        dist_centroid = traj_dist_rs.erp_compat_traj_dist(
+            traj1, traj2, "spherical", g=[0.01, 0.0]
         ).distance
 
-        # Both should be the same
-        assert abs(dist_centroid - dist_manual) < 1e-8
+        assert dist_default == dist_zero
+        assert dist_default > 0.0
+        assert dist_zero != dist_centroid
 
 
 class TestERPCompatTrajDistParameterValidation(DistanceTestWithHyperparameters):
@@ -333,9 +350,14 @@ class TestERPStandardImplementation:
         assert dist < 1e-6
 
     def test_erp_standard_centroid(self):
-        """Test standard implementation: using centroid as gap point"""
-        traj1 = [[0.0, 0.0], [2.0, 2.0]]
-        traj2 = [[0.0, 2.0], [2.0, 0.0]]
+        """Standard implementation: g=None keeps the centroid default
+
+        Deliberately NOT aligned with erp_compat_traj_dist / upstream, whose
+        default is (0, 0). The fixture has unequal lengths so the DP really uses
+        the gap point and the default is observable.
+        """
+        traj1 = [[0.0, 0.0], [10.0, 0.0], [20.0, 0.0]]
+        traj2 = [[0.0, 0.0], [20.0, 0.0]]
 
         # Use centroid (g=None)
         dist_centroid = traj_dist_rs.erp_standard(
@@ -343,11 +365,45 @@ class TestERPStandardImplementation:
         ).distance
         # Use manually calculated centroid
         dist_manual = traj_dist_rs.erp_standard(
-            traj1, traj2, "euclidean", g=[1.0, 1.0]
+            traj1, traj2, "euclidean", g=[10.0, 0.0]
+        ).distance
+        # The (0, 0) default of the compat entry point must differ here.
+        dist_zero = traj_dist_rs.erp_standard(
+            traj1, traj2, "euclidean", g=[0.0, 0.0]
         ).distance
 
-        # Both should be the same
-        assert abs(dist_centroid - dist_manual) < 1e-8
+        assert dist_centroid == dist_manual
+        assert dist_centroid != dist_zero
+
+    def test_erp_default_gap_point_differs_between_variants(self):
+        """compat defaults to (0, 0); standard defaults to the centroid
+
+        Pins the intentional asymmetry between the two entry points so a future
+        "unification" has to be a conscious decision.
+        """
+        traj1 = [[0.0, 0.0], [10.0, 0.0], [20.0, 0.0]]
+        traj2 = [[0.0, 0.0], [20.0, 0.0]]
+
+        compat_default = traj_dist_rs.erp_compat_traj_dist(
+            traj1, traj2, "euclidean", g=None
+        ).distance
+        standard_default = traj_dist_rs.erp_standard(
+            traj1, traj2, "euclidean", g=None
+        ).distance
+
+        assert (
+            compat_default
+            == traj_dist_rs.erp_compat_traj_dist(
+                traj1, traj2, "euclidean", g=[0.0, 0.0]
+            ).distance
+        )
+        assert (
+            standard_default
+            == traj_dist_rs.erp_standard(
+                traj1, traj2, "euclidean", g=[10.0, 0.0]
+            ).distance
+        )
+        assert compat_default != standard_default
 
     def test_erp_standard_g_effect(self):
         """Test standard implementation: g parameter effect"""

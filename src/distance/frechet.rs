@@ -396,9 +396,17 @@ fn decide_sq(a: &[[f64; 2]], b: &[[f64; 2]], eps_sq: f64) -> bool {
 ///
 /// - the predicate accepts at `hi`, i.e. `hi` is realized by an explicit
 ///   monotone traversal, so `hi` is an upper bound (up to predicate rounding);
-/// - no double strictly between the final `lo` and `hi` exists, and the
-///   predicate rejects at `lo`, so the true value sits in `[lo, hi]` and the
-///   result is within a few ulp of it.
+/// - `lo` starts at the endpoint lower bound `max(d(t1[0], t2[0]),
+///   d(t1[last], t2[last]))` and only ever moves to a value the predicate
+///   rejected. Note that the *seed* itself is never tested: when the optimum
+///   coincides with the endpoint lower bound, the bracket closes against an
+///   untested `lo`, so `hi` is the smallest *tested* accepting double rather
+///   than provably the smallest accepting double. Measured consequence: for
+///   about half of random pairs (measured 99/200), `is_frechet_distance_at_most`
+///   also accepts
+///   the double immediately below the returned value. The result is still
+///   within a few ulp of the true distance either way — the seed is a valid
+///   lower bound — but do not read "rejects at `lo`" out of this function.
 ///
 /// Numerical envelope: all predicate arithmetic is scale-normalized, so
 /// finite coordinates up to ~1e150 and `eps` up to ~1e154 are resolved

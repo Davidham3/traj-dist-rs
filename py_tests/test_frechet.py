@@ -131,7 +131,10 @@ class TestFrechetDecisionPredicate(BaseDistanceTest):
         assert not traj_dist_rs.is_frechet_distance_at_most(
             single, traj, math.sqrt(2.0) - 1e-9
         )
-        assert not traj_dist_rs.is_frechet_distance_at_most(single, traj, float("nan"))
+        # 1.0.0-rc.7: a NaN threshold used to answer False, indistinguishable from
+        # a real "not within eps". It is now rejected, like eps is in lcss/edr.
+        with pytest.raises(ValueError, match="NaN"):
+            traj_dist_rs.is_frechet_distance_at_most(single, traj, float("nan"))
         assert traj_dist_rs.is_frechet_distance_at_most(single, traj, float("inf"))
 
 
