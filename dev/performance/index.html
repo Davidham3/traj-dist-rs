@@ -667,6 +667,16 @@
 
 <h1 id="performance-benchmark-report">Performance Benchmark Report</h1>
 <p>Benchmarks are summarized using the <strong>median runtime</strong>.</p>
+<blockquote>
+<p><strong>Provenance.</strong> Measured with <code>traj-dist-rs 1.0.0-rc.6</code>. Regenerate with
+<code>scripts/benchmark/run_benchmark.sh</code>; a release that changed hot paths without
+regenerating this report leaves the numbers below describing the earlier version.</p>
+<p>1.0.0-rc.7 is such a release. It shares <code>sspd</code>'s point-distance tables between the
+two directional means (1.25x-1.52x on a single pair, from 400x400 to 2000x2000
+points) and clamps the Haversine near the antipode, but both changes sit below this
+harness's resolution - roughly a factor of two at the 6-19 point trajectories timed
+here. See the CHANGELOG entry for 1.0.0-rc.7 for the measurements behind that claim.</p>
+</blockquote>
 <h2 id="tldr">TL;DR</h2>
 <ul>
 <li><code>traj-dist-rs</code> is on average <strong>~232x faster</strong> than <code>traj-dist (Python)</code></li>
