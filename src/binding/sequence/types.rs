@@ -84,7 +84,29 @@ impl<'a> CoordSequence for PyTrajectoryType<'a> {
         match self {
             PyTrajectoryType::Numpy(traj_ref) => traj_ref.get(idx),
             PyTrajectoryType::Owned(vec) => {
-                // Get slice reference directly from Vec
+                // The same buffer seen as one flat run of coordinates. The
+                // reinterpretation itself is unremarkable: an array's layout is that
+                // of a C array, so `[f64; 2]` is two contiguous `f64` with no padding
+                // and no stricter alignment - the assertion pins that for whatever
+                // target gets built - and the view is only ever read through.
+                //
+                // Why this stays `unsafe`, and why `Vec::as_flattened` (std, stable
+                // since 1.80) is not a drop-in here: `Self::Coord = PointRef<'a>`, so
+                // the view has to outlive the `&self` this method takes, while
+                // `as_flattened` ties it to `&self` (the borrow checker refuses:
+                // "returning data with lifetime `'1`"). `from_raw_parts` hands the
+                // reference the caller's lifetime `'a` instead, the same move
+                // `TrajectoryRef` makes for NumPy input; it is sound exactly when a
+                // `&self` borrow valid for `'a` is what the caller holds, which is the
+                // contract `CoordSequence` puts on its users - the kernels keep `&self`
+                // alive for the whole DP. Making that visible to the compiler means
+                // turning `CoordSequence::Coord` into a GAT and re-typing every kernel.
+                const _: () = assert!(
+                    core::mem::size_of::<[f64; 2]>() == 2 * core::mem::size_of::<f64>()
+                        && core::mem::align_of::<[f64; 2]>() == core::mem::align_of::<f64>()
+                );
+                // SAFETY: `vec` is owned by this enum and borrowed here, so its buffer
+                // is live and immutable for as long as the returned point is used.
                 let data = unsafe {
                     std::slice::from_raw_parts(vec.as_ptr() as *const f64, vec.len() * 2)
                 };

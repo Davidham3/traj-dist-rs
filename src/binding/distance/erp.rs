@@ -277,108 +277,83 @@ pub fn erp_compat_traj_dist_with_matrix<'py>(
     seq1_gap_dists: &Bound<'py, PyAny>,
     use_full_matrix: bool,
 ) -> PyResult<PyDpResult> {
-    use numpy::{PyArrayMethods, PyUntypedArrayMethods};
+    // The gap arrays below are still read straight off their own arrays,
+    // which is what needs this trait in scope.
+    use numpy::PyArrayMethods;
 
-    // Convert distance_matrix to flat array (zero-copy)
-    let dist_array = distance_matrix
-        .downcast::<numpy::PyArray2<f64>>()
-        .map_err(|_| {
-            PyValueError::new_err("distance_matrix must be a 2D numpy array of float64 values")
-        })?;
+    crate::binding::with_flat_cells("distance_matrix", distance_matrix, |cells, shape| {
+        let n0 = shape[0];
+        let n1 = shape[1];
 
-    let dist_readonly = dist_array.readonly();
-    let dist_shape = dist_readonly.shape();
+        // Reject hostile cells before the DP runs: this path never sees
+        // coordinates, so the kernels' f64::min / f64::max reductions would
+        // silently skip a NaN cell and clip a negative one to zero.
+        crate::binding::check_distance_matrix("distance_matrix", cells)?;
 
-    if dist_shape.len() != 2 {
-        return Err(PyValueError::new_err(format!(
-            "distance_matrix must be a 2D array, got shape {:?}",
-            dist_shape
-        )));
-    }
+        // Convert seq0_gap_dists to slice (zero-copy)
+        let seq0_array = seq0_gap_dists
+            .downcast::<numpy::PyArray1<f64>>()
+            .map_err(|_| {
+                PyValueError::new_err("seq0_gap_dists must be a 1D numpy array of float64 values")
+            })?;
 
-    let n0 = dist_shape[0];
-    let n1 = dist_shape[1];
+        let seq0_readonly = seq0_array.readonly();
+        let seq0_slice = seq0_readonly.as_slice()?;
 
-    // Check if array is contiguous (C-order) for zero-copy
-    let dist_view = dist_readonly.as_array();
-    if !dist_view.is_standard_layout() {
-        return Err(PyValueError::new_err(
-            "distance_matrix must be contiguous (C-order)",
-        ));
-    }
+        // Convert seq1_gap_dists to slice (zero-copy)
+        let seq1_array = seq1_gap_dists
+            .downcast::<numpy::PyArray1<f64>>()
+            .map_err(|_| {
+                PyValueError::new_err("seq1_gap_dists must be a 1D numpy array of float64 values")
+            })?;
 
-    // Zero-copy: get raw pointer directly
-    let dist_data_ptr = dist_view.as_ptr();
-    let distance_matrix_slice = unsafe { std::slice::from_raw_parts(dist_data_ptr, n0 * n1) };
+        let seq1_readonly = seq1_array.readonly();
+        let seq1_slice = seq1_readonly.as_slice()?;
 
-    // Reject hostile cells before the DP runs: this path never sees
-    // coordinates, so the kernels' f64::min / f64::max reductions would
-    // silently skip a NaN cell and clip a negative one to zero.
-    crate::binding::check_distance_matrix("distance_matrix", distance_matrix_slice)?;
+        // The kernels index the gap arrays by the matrix dimensions; a length
+        // mismatch would panic (PanicException is a BaseException in Python and
+        // slips past `except Exception`). Reject as ValueError instead.
+        if seq0_slice.len() != n0 || seq1_slice.len() != n1 {
+            return Err(PyValueError::new_err(format!(
+                "gap distance arrays must match the matrix shape {:?}: got len {} and {}",
+                shape,
+                seq0_slice.len(),
+                seq1_slice.len()
+            )));
+        }
 
-    // Convert seq0_gap_dists to slice (zero-copy)
-    let seq0_array = seq0_gap_dists
-        .downcast::<numpy::PyArray1<f64>>()
-        .map_err(|_| {
-            PyValueError::new_err("seq0_gap_dists must be a 1D numpy array of float64 values")
-        })?;
+        // The gap arrays hold distances from each point to the gap point, so they
+        // get the same policy as the matrix cells.
+        crate::binding::check_distance_matrix("seq0_gap_dists", seq0_slice)?;
+        crate::binding::check_distance_matrix("seq1_gap_dists", seq1_slice)?;
 
-    let seq0_readonly = seq0_array.readonly();
-    let seq0_slice = seq0_readonly.as_slice()?;
+        // Create a precomputed distance calculator with extra distances (zero-copy)
+        let calculator = crate::distance::base::PrecomputedDistanceCalculator::with_extra_distances(
+            cells,
+            n0,
+            n1,
+            Some(seq0_slice),
+            Some(seq1_slice),
+        );
 
-    // Convert seq1_gap_dists to slice (zero-copy)
-    let seq1_array = seq1_gap_dists
-        .downcast::<numpy::PyArray1<f64>>()
-        .map_err(|_| {
-            PyValueError::new_err("seq1_gap_dists must be a 1D numpy array of float64 values")
-        })?;
+        // Pre-flight the DP matrix allocation: huge full-matrix requests
+        // would abort the process inside the allocator instead of erroring.
+        crate::binding::check_dp_budget(
+            crate::traits::DistanceCalculator::len_seq1(&calculator),
+            crate::traits::DistanceCalculator::len_seq2(&calculator),
+            use_full_matrix,
+        )?;
 
-    let seq1_readonly = seq1_array.readonly();
-    let seq1_slice = seq1_readonly.as_slice()?;
+        // Compute ERP using the calculator
+        let result = crate::distance::erp::erp_compat_traj_dist_with_distances(
+            &calculator,
+            seq0_slice,
+            seq1_slice,
+            use_full_matrix,
+        );
 
-    // The kernels index the gap arrays by the matrix dimensions; a length
-    // mismatch would panic (PanicException is a BaseException in Python and
-    // slips past `except Exception`). Reject as ValueError instead.
-    if seq0_slice.len() != n0 || seq1_slice.len() != n1 {
-        return Err(PyValueError::new_err(format!(
-            "gap distance arrays must match the matrix shape {:?}: got len {} and {}",
-            dist_shape,
-            seq0_slice.len(),
-            seq1_slice.len()
-        )));
-    }
-
-    // The gap arrays hold distances from each point to the gap point, so they
-    // get the same policy as the matrix cells.
-    crate::binding::check_distance_matrix("seq0_gap_dists", seq0_slice)?;
-    crate::binding::check_distance_matrix("seq1_gap_dists", seq1_slice)?;
-
-    // Create a precomputed distance calculator with extra distances (zero-copy)
-    let calculator = crate::distance::base::PrecomputedDistanceCalculator::with_extra_distances(
-        distance_matrix_slice,
-        n0,
-        n1,
-        Some(seq0_slice),
-        Some(seq1_slice),
-    );
-
-    // Pre-flight the DP matrix allocation: huge full-matrix requests
-    // would abort the process inside the allocator instead of erroring.
-    crate::binding::check_dp_budget(
-        crate::traits::DistanceCalculator::len_seq1(&calculator),
-        crate::traits::DistanceCalculator::len_seq2(&calculator),
-        use_full_matrix,
-    )?;
-
-    // Compute ERP using the calculator
-    let result = crate::distance::erp::erp_compat_traj_dist_with_distances(
-        &calculator,
-        seq0_slice,
-        seq1_slice,
-        use_full_matrix,
-    );
-
-    Ok(PyDpResult { inner: result })
+        Ok(PyDpResult { inner: result })
+    })
 }
 
 /// Compute the ERP (Edit distance with Real Penalty) distance using a precomputed distance matrix
@@ -437,108 +412,83 @@ pub fn erp_standard_with_matrix<'py>(
     seq1_gap_dists: &Bound<'py, PyAny>,
     use_full_matrix: bool,
 ) -> PyResult<PyDpResult> {
-    use numpy::{PyArrayMethods, PyUntypedArrayMethods};
+    // The gap arrays below are still read straight off their own arrays,
+    // which is what needs this trait in scope.
+    use numpy::PyArrayMethods;
 
-    // Convert distance_matrix to flat array (zero-copy)
-    let dist_array = distance_matrix
-        .downcast::<numpy::PyArray2<f64>>()
-        .map_err(|_| {
-            PyValueError::new_err("distance_matrix must be a 2D numpy array of float64 values")
-        })?;
+    crate::binding::with_flat_cells("distance_matrix", distance_matrix, |cells, shape| {
+        let n0 = shape[0];
+        let n1 = shape[1];
 
-    let dist_readonly = dist_array.readonly();
-    let dist_shape = dist_readonly.shape();
+        // Reject hostile cells before the DP runs: this path never sees
+        // coordinates, so the kernels' f64::min / f64::max reductions would
+        // silently skip a NaN cell and clip a negative one to zero.
+        crate::binding::check_distance_matrix("distance_matrix", cells)?;
 
-    if dist_shape.len() != 2 {
-        return Err(PyValueError::new_err(format!(
-            "distance_matrix must be a 2D array, got shape {:?}",
-            dist_shape
-        )));
-    }
+        // Convert seq0_gap_dists to slice (zero-copy)
+        let seq0_array = seq0_gap_dists
+            .downcast::<numpy::PyArray1<f64>>()
+            .map_err(|_| {
+                PyValueError::new_err("seq0_gap_dists must be a 1D numpy array of float64 values")
+            })?;
 
-    let n0 = dist_shape[0];
-    let n1 = dist_shape[1];
+        let seq0_readonly = seq0_array.readonly();
+        let seq0_slice = seq0_readonly.as_slice()?;
 
-    // Check if array is contiguous (C-order) for zero-copy
-    let dist_view = dist_readonly.as_array();
-    if !dist_view.is_standard_layout() {
-        return Err(PyValueError::new_err(
-            "distance_matrix must be contiguous (C-order)",
-        ));
-    }
+        // Convert seq1_gap_dists to slice (zero-copy)
+        let seq1_array = seq1_gap_dists
+            .downcast::<numpy::PyArray1<f64>>()
+            .map_err(|_| {
+                PyValueError::new_err("seq1_gap_dists must be a 1D numpy array of float64 values")
+            })?;
 
-    // Zero-copy: get raw pointer directly
-    let dist_data_ptr = dist_view.as_ptr();
-    let distance_matrix_slice = unsafe { std::slice::from_raw_parts(dist_data_ptr, n0 * n1) };
+        let seq1_readonly = seq1_array.readonly();
+        let seq1_slice = seq1_readonly.as_slice()?;
 
-    // Reject hostile cells before the DP runs: this path never sees
-    // coordinates, so the kernels' f64::min / f64::max reductions would
-    // silently skip a NaN cell and clip a negative one to zero.
-    crate::binding::check_distance_matrix("distance_matrix", distance_matrix_slice)?;
+        // The kernels index the gap arrays by the matrix dimensions; a length
+        // mismatch would panic (PanicException is a BaseException in Python and
+        // slips past `except Exception`). Reject as ValueError instead.
+        if seq0_slice.len() != n0 || seq1_slice.len() != n1 {
+            return Err(PyValueError::new_err(format!(
+                "gap distance arrays must match the matrix shape {:?}: got len {} and {}",
+                shape,
+                seq0_slice.len(),
+                seq1_slice.len()
+            )));
+        }
 
-    // Convert seq0_gap_dists to slice (zero-copy)
-    let seq0_array = seq0_gap_dists
-        .downcast::<numpy::PyArray1<f64>>()
-        .map_err(|_| {
-            PyValueError::new_err("seq0_gap_dists must be a 1D numpy array of float64 values")
-        })?;
+        // The gap arrays hold distances from each point to the gap point, so they
+        // get the same policy as the matrix cells.
+        crate::binding::check_distance_matrix("seq0_gap_dists", seq0_slice)?;
+        crate::binding::check_distance_matrix("seq1_gap_dists", seq1_slice)?;
 
-    let seq0_readonly = seq0_array.readonly();
-    let seq0_slice = seq0_readonly.as_slice()?;
+        // Create a precomputed distance calculator with extra distances (zero-copy)
+        let calculator = crate::distance::base::PrecomputedDistanceCalculator::with_extra_distances(
+            cells,
+            n0,
+            n1,
+            Some(seq0_slice),
+            Some(seq1_slice),
+        );
 
-    // Convert seq1_gap_dists to slice (zero-copy)
-    let seq1_array = seq1_gap_dists
-        .downcast::<numpy::PyArray1<f64>>()
-        .map_err(|_| {
-            PyValueError::new_err("seq1_gap_dists must be a 1D numpy array of float64 values")
-        })?;
+        // Pre-flight the DP matrix allocation: huge full-matrix requests
+        // would abort the process inside the allocator instead of erroring.
+        crate::binding::check_dp_budget(
+            crate::traits::DistanceCalculator::len_seq1(&calculator),
+            crate::traits::DistanceCalculator::len_seq2(&calculator),
+            use_full_matrix,
+        )?;
 
-    let seq1_readonly = seq1_array.readonly();
-    let seq1_slice = seq1_readonly.as_slice()?;
+        // Compute ERP using the calculator
+        let result = crate::distance::erp::erp_standard_with_distances(
+            &calculator,
+            seq0_slice,
+            seq1_slice,
+            use_full_matrix,
+        );
 
-    // The kernels index the gap arrays by the matrix dimensions; a length
-    // mismatch would panic (PanicException is a BaseException in Python and
-    // slips past `except Exception`). Reject as ValueError instead.
-    if seq0_slice.len() != n0 || seq1_slice.len() != n1 {
-        return Err(PyValueError::new_err(format!(
-            "gap distance arrays must match the matrix shape {:?}: got len {} and {}",
-            dist_shape,
-            seq0_slice.len(),
-            seq1_slice.len()
-        )));
-    }
-
-    // The gap arrays hold distances from each point to the gap point, so they
-    // get the same policy as the matrix cells.
-    crate::binding::check_distance_matrix("seq0_gap_dists", seq0_slice)?;
-    crate::binding::check_distance_matrix("seq1_gap_dists", seq1_slice)?;
-
-    // Create a precomputed distance calculator with extra distances (zero-copy)
-    let calculator = crate::distance::base::PrecomputedDistanceCalculator::with_extra_distances(
-        distance_matrix_slice,
-        n0,
-        n1,
-        Some(seq0_slice),
-        Some(seq1_slice),
-    );
-
-    // Pre-flight the DP matrix allocation: huge full-matrix requests
-    // would abort the process inside the allocator instead of erroring.
-    crate::binding::check_dp_budget(
-        crate::traits::DistanceCalculator::len_seq1(&calculator),
-        crate::traits::DistanceCalculator::len_seq2(&calculator),
-        use_full_matrix,
-    )?;
-
-    // Compute ERP using the calculator
-    let result = crate::distance::erp::erp_standard_with_distances(
-        &calculator,
-        seq0_slice,
-        seq1_slice,
-        use_full_matrix,
-    );
-
-    Ok(PyDpResult { inner: result })
+        Ok(PyDpResult { inner: result })
+    })
 }
 
 define_stub_info_gatherer!(stub_info);

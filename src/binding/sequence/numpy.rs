@@ -43,9 +43,32 @@ impl<'a> TrajectoryRef<'a> {
         }
     }
 
-    /// Get underlying data slice (created using pointer)
+    /// Rebuild the borrowed slice that `new` took the pointer from.
+    ///
+    /// # Safety
+    ///
+    /// `data_ptr` and `len` are only ever written by [`TrajectoryRef::new`], which
+    /// takes the pointer from a `PyReadonlyArray2<'a, f64>` it has just checked is
+    /// C-order (`is_standard_layout`), so the `len * 2` cells starting there are
+    /// that array's own contiguous buffer. `'a` is the Python lifetime the read-only
+    /// borrow is registered against - the object cannot be dropped or resized while
+    /// it is held - and `PhantomData<&'a f64>` is what makes the borrow checker
+    /// apply it to this struct, so the slice cannot outlive the buffer. Nothing
+    /// writes through the pointer; the array was borrowed read-only.
+    ///
+    /// There is no safe way to express this field. The safe accessors
+    /// (`PyReadonlyArray::as_array`, `PyReadonlyArray::as_slice`) both tie the view
+    /// they hand back to `&self`, so it dies at the end of `new` - returning it is
+    /// `E0515` either way. Keeping the guard instead would need a self-referential
+    /// struct, and passing a borrowed view through `CoordSequence::Coord =
+    /// PointRef<'a>` would mean generalising the trait across the kernels. Storing
+    /// the pointer plus `PhantomData` is the price of zero-copy here, which is why
+    /// this `unsafe` stays while the ones in the `*_with_matrix` entry points moved
+    /// into `crate::binding::with_flat_cells`.
     #[inline(always)]
     fn get_data(&self) -> &'a [f64] {
+        // SAFETY: see above; pointer and length both come from a live, C-order,
+        // read-only array borrowed for 'a.
         unsafe { std::slice::from_raw_parts(self.data_ptr, self.len * 2) }
     }
 }

@@ -154,6 +154,65 @@ pub(crate) fn check_batch_output(what: &str, cells: usize) -> PyResult<()> {
     Ok(())
 }
 
+/// Validate a caller-supplied distance matrix and hand its cells to `f` as a
+/// flat C-order slice, without a raw pointer anywhere.
+///
+/// This is the `shape -> C-order -> data` sequence the seven `*_with_matrix`
+/// entry points used to repeat by hand, in the same order:
+/// 1. the object must be a 2-D `float64` ndarray (the `downcast` message);
+/// 2. `shape.len()` must be 2 (dead for `PyArray2` - `downcast` already rejects
+///    another ndim - but kept because it is the message the old code had);
+/// 3. the buffer must be in C order, i.e. `ArrayView::as_slice` must be `Some`.
+///
+/// `as_slice` gates on the very predicate the hand-rolled checks used
+/// (`is_standard_layout`), returns the same pointer over the same number of
+/// elements, and only ever yields `Option`, so both error messages stay ours.
+///
+/// The slice is *passed to* `f` rather than returned: ndarray's `as_slice`
+/// borrows the view, the view borrows the read-only guard created here, so a
+/// returned slice would need a lifetime extension (see `TrajectoryRef`).
+///
+/// The shorter-looking `PyReadonlyArray::as_slice` is not a substitute: it gates
+/// on `is_contiguous()` (C **or** F order) and would silently accept a
+/// Fortran-ordered matrix, reading it in memory order and returning a wrong
+/// number instead of the `ValueError` this produces.
+/// `py_tests/test_c_order_contract.py` is the pin for that difference.
+///
+/// `#[inline]` keeps codegen equivalent to the straight-line code it replaced.
+#[cfg(feature = "python-binding")]
+#[inline]
+pub(crate) fn with_flat_cells<R>(
+    label: &str,
+    distance_matrix: &Bound<'_, PyAny>,
+    f: impl FnOnce(&[f64], &[usize]) -> PyResult<R>,
+) -> PyResult<R> {
+    use numpy::{PyArray2, PyArrayMethods, PyUntypedArrayMethods};
+
+    let array = distance_matrix.downcast::<PyArray2<f64>>().map_err(|_| {
+        pyo3::exceptions::PyValueError::new_err(format!(
+            "{label} must be a 2D numpy array of float64 values"
+        ))
+    })?;
+
+    let readonly_array = array.readonly();
+    let shape = readonly_array.shape();
+    if shape.len() != 2 {
+        return Err(pyo3::exceptions::PyValueError::new_err(format!(
+            "{label} must be a 2D array, got shape {:?}",
+            shape
+        )));
+    }
+
+    // Borrowing the view into a local is required: `as_slice` borrows it, so
+    // calling it straight on the temporary is an E0716.
+    let view = readonly_array.as_array();
+    let cells = view.as_slice().ok_or_else(|| {
+        pyo3::exceptions::PyValueError::new_err(format!("{label} must be contiguous (C-order)"))
+    })?;
+
+    f(cells, shape)
+}
+
 /// Python wrapper for the Rust DpResult struct
 ///
 /// This class wraps the Rust DpResult and provides Python-friendly access

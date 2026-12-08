@@ -123,61 +123,32 @@ pub fn discret_frechet_with_matrix<'py>(
     distance_matrix: &Bound<'py, PyAny>,
     use_full_matrix: bool,
 ) -> PyResult<PyDpResult> {
-    use numpy::{PyArrayMethods, PyUntypedArrayMethods};
+    crate::binding::with_flat_cells("distance_matrix", distance_matrix, |cells, shape| {
+        let n0 = shape[0];
+        let n1 = shape[1];
 
-    // Convert Python object to NumPy array
-    let array = distance_matrix
-        .downcast::<numpy::PyArray2<f64>>()
-        .map_err(|_| {
-            PyValueError::new_err("distance_matrix must be a 2D numpy array of float64 values")
-        })?;
+        // Reject hostile cells before the DP runs: this path never sees
+        // coordinates, so the kernels' f64::min / f64::max reductions would
+        // silently skip a NaN cell and clip a negative one to zero.
+        crate::binding::check_distance_matrix("distance_matrix", cells)?;
 
-    let readonly_array = array.readonly();
-    let shape = readonly_array.shape();
+        // Create a precomputed distance calculator with flat array (zero-copy)
+        let calculator = crate::distance::base::PrecomputedDistanceCalculator::new(cells, n0, n1);
 
-    if shape.len() != 2 {
-        return Err(PyValueError::new_err(format!(
-            "distance_matrix must be a 2D array, got shape {:?}",
-            shape
-        )));
-    }
+        // Pre-flight the DP matrix allocation: huge full-matrix requests
+        // would abort the process inside the allocator instead of erroring.
+        crate::binding::check_dp_budget(
+            crate::traits::DistanceCalculator::len_seq1(&calculator),
+            crate::traits::DistanceCalculator::len_seq2(&calculator),
+            use_full_matrix,
+        )?;
 
-    let n0 = shape[0];
-    let n1 = shape[1];
+        // Compute Discret Frechet using the calculator
+        let result =
+            crate::distance::discret_frechet::discret_frechet(&calculator, use_full_matrix);
 
-    // Check if array is contiguous (C-order) for zero-copy
-    let view = readonly_array.as_array();
-    if !view.is_standard_layout() {
-        return Err(PyValueError::new_err(
-            "distance_matrix must be contiguous (C-order)",
-        ));
-    }
-
-    // Zero-copy: get raw pointer directly
-    let data_ptr = view.as_ptr();
-    let distance_matrix_slice = unsafe { std::slice::from_raw_parts(data_ptr, n0 * n1) };
-
-    // Reject hostile cells before the DP runs: this path never sees
-    // coordinates, so the kernels' f64::min / f64::max reductions would
-    // silently skip a NaN cell and clip a negative one to zero.
-    crate::binding::check_distance_matrix("distance_matrix", distance_matrix_slice)?;
-
-    // Create a precomputed distance calculator with flat array (zero-copy)
-    let calculator =
-        crate::distance::base::PrecomputedDistanceCalculator::new(distance_matrix_slice, n0, n1);
-
-    // Pre-flight the DP matrix allocation: huge full-matrix requests
-    // would abort the process inside the allocator instead of erroring.
-    crate::binding::check_dp_budget(
-        crate::traits::DistanceCalculator::len_seq1(&calculator),
-        crate::traits::DistanceCalculator::len_seq2(&calculator),
-        use_full_matrix,
-    )?;
-
-    // Compute Discret Frechet using the calculator
-    let result = crate::distance::discret_frechet::discret_frechet(&calculator, use_full_matrix);
-
-    Ok(PyDpResult { inner: result })
+        Ok(PyDpResult { inner: result })
+    })
 }
 
 define_stub_info_gatherer!(stub_info);

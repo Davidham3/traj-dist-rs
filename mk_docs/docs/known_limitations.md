@@ -158,7 +158,21 @@ These raise instead of computing something:
 | `use_full_matrix=True` on a pair whose DP table exceeds the 4 GiB budget (`4 << 30` bytes of `f64`) | `ValueError: DP matrix of R x C f64 would need N bytes, above the 4294967296 byte limit; split the computation or compute distances in chunks` |
 | Gap-distance arrays whose lengths do not match the matrix shape (`erp_*_with_matrix`) | `ValueError` naming the expected shape |
 | Non-2-D or non-`float64` matrix input to any `*_with_matrix` function | `ValueError` |
+| Distance matrix that is not in C order: Fortran-ordered, a `.T` view, a broadcast view, a strided slice | `ValueError: distance_matrix must be contiguous (C-order)` |
+| A `(N, 2)` `float64` trajectory that is not in C order, same list of views | `ValueError: DataConvertionError: Numpy array must be contiguous (C-order)` |
 | A pickled `DpResult` declaring an absurd matrix (> 1 TiB allocation limit) or carrying trailing bytes | `RuntimeError: Deserialization failed: ...` |
+
+Both C-order messages come from reading the caller's buffer in place: the bindings are zero-copy,
+so a view whose strides are not C order is rejected rather than copied. `np.ascontiguousarray(a)`
+(or `a.copy()`) is the fix. Note what the check is *not*: NumPy's own `is_contiguous()` also
+accepts Fortran order, and using it would turn the two rows above into silently wrong numbers,
+because the buffer would be read in memory order. `py_tests/test_c_order_contract.py` keeps the
+rejection and the reason for it together.
+
+One asymmetry to be aware of: a one-row or one-column array is C- **and** F-contiguous to NumPy
+(a length-1 axis does not constrain stride order), so `np.asfortranarray([[1., 2., 3.]])` is
+accepted, computes, and a `(1, 2)` trajectory is too. That is today's contract; tightening it would
+be a breaking change, and the same test file pins it open.
 
 The matrix budget is a per-call budget, not exact accounting of every transient copy, and
 it exists so that an oversized request raises instead of aborting the process inside the
