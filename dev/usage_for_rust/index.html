@@ -2090,11 +2090,14 @@ Licensed under the Apache License, Version 2.0.
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
 <p>Now let's add the required dependencies. In this Jupyter notebook, we're using the local version of the project for demonstration purposes.</p>
-<p>In a normal Rust project, you would add <code>traj-dist-rs</code> to your <code>Cargo.toml</code> file:</p>
-<div class="highlight"><pre><span></span><span class="k">[dependencies]</span>
-<span class="n">traj-dist-rs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">version</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"1.0.0-rc.7"</span><span class="p">,</span><span class="w"> </span><span class="n">features</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"parallel"</span><span class="p">,</span><span class="w"> </span><span class="s2">"progress"</span><span class="p">]</span><span class="w"> </span><span class="p">}</span>
+<p>In a normal Rust project you would add <code>traj-dist-rs</code> to your project:</p>
+<div class="highlight"><pre><span></span>cargo<span class="w"> </span>add<span class="w"> </span>traj-dist-rs<span class="w"> </span>--features<span class="w"> </span>parallel
 </pre></div>
-<p>The <code>parallel</code> feature enables Rayon parallel processing for batch computation (<code>pdist</code> and <code>cdist</code>), which can significantly speed up calculations (typically 1.5x-3x faster).</p>
+<p>Or write the entry in your <code>Cargo.toml</code> directly:</p>
+<div class="highlight"><pre><span></span><span class="k">[dependencies]</span>
+<span class="n">traj-dist-rs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">features</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"parallel"</span><span class="p">,</span><span class="w"> </span><span class="s2">"progress"</span><span class="p">]</span><span class="w"> </span><span class="p">}</span>
+</pre></div>
+<p>No version is pinned: cargo picks the latest compatible release. The <code>parallel</code> feature enables Rayon parallel processing for batch computation (<code>pdist</code> and <code>cdist</code>), which can significantly speed up calculations (typically 1.5x-3x faster).</p>
 </div>
 </div>
 </div>
@@ -3483,7 +3486,7 @@ println!("Results match: {}", distances_seq.len() == distances_par.len());</f64>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>Sequential time: 1.889s
+<pre>Sequential time: 1.863s
 </pre>
 </div>
 </div>
@@ -3497,7 +3500,7 @@ println!("Results match: {}", distances_seq.len() == distances_par.len());</f64>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>Speedup: 2.90x
+<pre>Speedup: 2.86x
 </pre>
 </div>
 </div>
@@ -3865,14 +3868,14 @@ println!("GPS Trajectory 2 (first 3 points): {:?}", &amp;gps_traj2[..3]);</f64><
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>GPS Trajectory 1 (first 3 points): [[-74.00703163782876, 40.70908495961853], [-74.01357824336186, 40.71793226343978], [-74.00110847666134, 40.721292549687895]]
+<pre>GPS Trajectory 1 (first 3 points): [[-74.00382373507462, 40.71321446880165], [-74.00133611499533, 40.70661344957824], [-74.00329462762144, 40.723922460364854]]
 </pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>GPS Trajectory 2 (first 3 points): [[-74.01164442210211, 40.719618572192076], [-73.99907253792713, 40.71995094452266], [-74.0125385386996, 40.71975421652626]]
+<pre>GPS Trajectory 2 (first 3 points): [[-74.00373073497622, 40.706226044257946], [-74.00877347929065, 40.70851835933783], [-74.00148461666987, 40.72036330607771]]
 </pre>
 </div>
 </div>
@@ -3934,21 +3937,21 @@ println!("Hausdorff spherical distance: {:.2} meters", hausdorff_dist);</div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>SSPD spherical distance: 156.70 meters
+<pre>SSPD spherical distance: 225.26 meters
 </pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>DTW spherical distance: 18181.07887658928 meters
+<pre>DTW spherical distance: 15857.237377278941 meters
 </pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>Hausdorff spherical distance: 819.62 meters
+<pre>Hausdorff spherical distance: 989.67 meters
 </pre>
 </div>
 </div>

@@ -440,6 +440,57 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#free-threaded-python" class="md-nav__link">
+    <span class="md-ellipsis">
+      Free-threaded Python
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Free-threaded Python">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-the-declaration-is-worth" class="md-nav__link">
+    <span class="md-ellipsis">
+      What the declaration is worth
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-the-declaration-promises" class="md-nav__link">
+    <span class="md-ellipsis">
+      What the declaration promises
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-hazard-that-outlives-the-declaration" class="md-nav__link">
+    <span class="md-ellipsis">
+      The hazard that outlives the declaration
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#where-it-is-tested" class="md-nav__link">
+    <span class="md-ellipsis">
+      Where it is tested
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#conventions-kept-from-the-papers-and-kept-away-from-them" class="md-nav__link">
     <span class="md-ellipsis">
       Conventions kept from the papers, and kept away from them
@@ -698,6 +749,57 @@
       Input rejection and resource limits
     </span>
   </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#free-threaded-python" class="md-nav__link">
+    <span class="md-ellipsis">
+      Free-threaded Python
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Free-threaded Python">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-the-declaration-is-worth" class="md-nav__link">
+    <span class="md-ellipsis">
+      What the declaration is worth
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-the-declaration-promises" class="md-nav__link">
+    <span class="md-ellipsis">
+      What the declaration promises
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-hazard-that-outlives-the-declaration" class="md-nav__link">
+    <span class="md-ellipsis">
+      The hazard that outlives the declaration
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#where-it-is-tested" class="md-nav__link">
+    <span class="md-ellipsis">
+      Where it is tested
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1151,6 +1253,152 @@ whatever the DP costs. <code>sspd</code> did not do this before 1.0.0-rc.7, wher
 recomputed per segment instead; the two functions now behave alike, and that memory is what
 buys the speed. Neither allocation falls under the budget above, which covers the DP table
 and the batch output only.</p>
+<h2 id="free-threaded-python">Free-threaded Python</h2>
+<p>Wheels for the free-threaded CPython builds (<code>cp314t</code> and friends) are published. <code>src/lib.rs</code>
+declares <code>#[pymodule(gil_used = false)]</code>, pyo3 fills the module's <code>Py_mod_gil</code> slot with
+<code>Py_MOD_GIL_NOT_USED</code>, and CPython loads the extension without re-arming the GIL, so the import is
+silent and the interpreter's default policy is left alone:</p>
+<div class="language-console highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="gp">$ </span>python<span class="w"> </span>-c<span class="w"> </span><span class="s1">&#39;import sys, traj_dist_rs; print(sys._is_gil_enabled())&#39;</span><span class="w">   </span><span class="c1"># free-threaded interpreter</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="go">False</span>
+</span></code></pre></div>
+<p>The wheel metadata states how far that reaches: the classifier is
+<code>Programming Language :: Python :: Free Threading :: 2 - Beta</code>, not <code>3 - Stable</code>, because of the
+one hazard below that does not live in this repository. The tier was skipped by name until this
+declaration existed, and the reason had been measured rather than assumed; the sections below keep
+that record together, because it says both what the line of code was for and what it did not fix.</p>
+<p><code>PYTHON_GIL=0</code> remains available on any free-threaded interpreter and is silent, but it is a
+different kind of promise: it is the user overriding the policy for every module in the process,
+whereas the declaration is this library answering for its own. The two numbers that matter here are
+the speed-up it buys and the hazard it does not remove.</p>
+<h3 id="what-the-declaration-is-worth">What the declaration is worth</h3>
+<p><code>scripts/benchmark/free_threaded_scaling.py</code> runs a fixed number of identical tasks on 1, 2, 4 and
+8 threads and keeps the best wall clock of each. The table is the speed-up at 8 threads over 1
+thread on one 20-core machine, medians with that column's min-max in parentheses. The two left
+columns are three runs each, taken before the declaration existed; the right column is six runs of
+the wheel that ships with it. Nothing else about the build or the machine changed.</p>
+<table>
+<thead>
+<tr>
+<th>Workload (8 tasks)</th>
+<th>GIL build, 3.10</th>
+<th>3.14t without the declaration</th>
+<th>3.14t as shipped</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dtw</code>, 400 x 400 points, 120 calls per task</td>
+<td>0.94x (0.87-0.97)</td>
+<td>0.98x (0.83-1.01)</td>
+<td><strong>3.98x</strong> (2.94-4.99)</td>
+</tr>
+<tr>
+<td><code>sspd</code>, 20 x 22 points, 2000 calls per task</td>
+<td>0.98x (0.95-1.01)</td>
+<td>0.93x (0.65-1.17)</td>
+<td><strong>2.96x</strong> (2.76-3.22)</td>
+</tr>
+<tr>
+<td>pure-Python float sum, 4e6 additions (control)</td>
+<td>0.95x (0.94-0.96)</td>
+<td>0.97x (0.94-0.99)</td>
+<td><strong>2.73x</strong> (1.81-4.15)</td>
+</tr>
+<tr>
+<td><code>pdist(parallel=True)</code>, 12 x 300 points</td>
+<td>0.73x (0.70-0.76)</td>
+<td>0.80x (0.76-1.36)</td>
+<td>0.82x (0.75-1.03)</td>
+</tr>
+</tbody>
+</table>
+<p>The middle column says the obvious thing about a free-threaded interpreter whose GIL got re-armed:
+eight threads buy nothing. The right column is the same interpreter with its default policy left
+alone, and there both this library and a pure-Python control scale, which is the whole argument for
+the declaration. Read the control before the Rust rows: it medians 2.73x here against 3.28x in the
+three runs that forced the GIL off past the missing declaration, so this session's machine was the
+noisier one and the honest claim is "roughly 3x instead of roughly 1x", not the second digit. The
+last row is flat in every column, and its spread is wider than the difference between columns, as it
+should be: <code>parallel=True</code> already releases the GIL and hands the work to a Rayon pool, so it was
+never waiting on the interpreter - a row where it <em>did</em> scale would mean the measurement was wrong.
+Four threads instead of eight reach 3.24x (2.53-3.78) on the first row, against the 2.0x floor
+<code>py_tests/test_free_threaded.py</code> holds there so that shipping these wheels cannot quietly stop
+meaning what they say.</p>
+<h3 id="what-the-declaration-promises">What the declaration promises</h3>
+<p><code>#[pymodule(gil_used = false)]</code> is one line in <code>src/lib.rs</code>, and it is a promise about every entry
+point, present and future, on every platform we ship. Two parts of it are held by tests rather than
+by this paragraph:</p>
+<ul>
+<li><code>DpResult</code> and <code>Metric</code> are <code>Send + Sync</code>, asserted at compile time in <code>tests/thread_safety.rs</code>,
+  along with the property that makes sharing one cheap: a <code>&amp;Metric</code> cannot be reconfigured, so no
+  lock stands between two callers. The two <code>#[pyclass]</code> types are newtypes over them. The crate
+  keeps no global mutable state beyond one <code>AtomicBool</code> that exists to print a warning once, and
+  the batch progress handle - the only Rust object shared across worker threads - derives <code>Sync</code>
+  rather than asserting it.</li>
+<li>With the GIL genuinely off, the Python suite passes in full: 431 tests on CPython 3.14.4t under
+  the interpreter's own default policy, with the wheel this tree builds, nothing skipped and no
+  override set. Those tests cover the shapes where a race could live: eight <code>Metric</code> objects each
+  serving ten concurrent batch calls, <code>DpResult.matrix</code> reads (every read clones), concurrent
+  <code>pickle</code> decoding of one payload, <code>show_progress=True</code> combined with <code>parallel=True</code>, and caller
+  arrays that come back bit-identical after 50 overlapping batch calls.</li>
+</ul>
+<h3 id="the-hazard-that-outlives-the-declaration">The hazard that outlives the declaration</h3>
+<p>The bindings read caller arrays in place (see the C-order rows above), so a call holds a pointer
+into your buffer for as long as it runs. Two probes, each against both a GIL build and a
+free-threaded one with the GIL off:</p>
+<ul>
+<li><strong>Writing an element mid-call changes the answer, on both builds.</strong> A thread landing
+  <code>traj[0, 0] = 12345.0</code> while <code>pdist</code> was in flight moved the reported distance from <code>327.29</code> to
+  <code>12671.08</code>, identically on CPython 3.10 and on <code>PYTHON_GIL=0</code>. Nothing raised, and nothing
+  could: <code>pdist</code> and <code>cdist</code> release the GIL to run Rayon, so a GIL build lets that writer through
+  as well.</li>
+<li><strong>Reshaping the array mid-call is refused, unless you insist.</strong> <code>ndarray.resize</code> has a
+  refcount-based guard, and every one of 971,240 attempts during a call hit <code>ValueError: cannot
+  resize an array that may be referenced by another object</code>. With <code>refcheck=False</code>, which turns that
+  guard off, the free-threaded run aborted inside rust-numpy 0.26's borrow bookkeeping while the GIL
+  run came out clean, and the asymmetry is not luck. That bookkeeping is a table keyed by the buffer
+  address plus a stride-derived key, recorded when the borrow is taken and looked up again when it is
+  released; a buffer that moved in between makes an <code>unwrap()</code> on a missing key fire in a function
+  that cannot unwind. A mutex already guards the table, so the missing protection is not a lock. It
+  is the invariant that nobody moves the buffer while a borrowed view is alive, and under the GIL
+  another thread cannot even start the <code>resize</code> while a call is running.</li>
+</ul>
+<p>That is where the Beta tier earns its name. The declaration covers this library's own code, and that
+probe fails one level down: what <code>rust-numpy</code> does not survive is a borrow whose buffer was
+reallocated underneath it, and nothing in this repository can stop that once the caller has switched
+off numpy's own guard. Reaching <code>3 - Stable</code> means either that the panic upstream becomes a
+recoverable error, or this library refusing the zero-copy path by default behind an option.</p>
+<p>That is what the declaration really changes, and it is narrower than "everything gets faster". Only
+the two batch functions used to be observable in parallel, because they were the only ones that
+released the GIL; with the GIL off, every call is concurrently observable, including the ones that
+never detach. Copy an input that may move under you, and treat <code>refcheck=False</code> on an array some
+call is reading as what it is: opting out.</p>
+<h3 id="where-it-is-tested">Where it is tested</h3>
+<p>Three places, at three costs:</p>
+<ul>
+<li>Every push and pull request runs <code>py_tests/test_free_threaded.py</code> on a CPython 3.14t interpreter
+  built from this tree: the <code>Test free-threaded Python</code> job in <code>.github/workflows/ci.yml</code>. It uses
+  <code>--noconftest</code>, because the shared fixtures of the data-driven suite import polars at module level
+  and polars publishes no free-threaded wheel. That is a resolver fact, not an opinion: <code>packaging.tags.sys_tags()</code>
+  on CPython 3.14.4t returns 1102 compatible tags, 455 of them <code>abi3t</code> and not one plain <code>abi3</code>,
+  while every <code>polars-runtime-32</code> wheel on PyPI - across all 30 versions it has ever published - is
+  an <code>abi3</code> wheel (cp39, cp310 or cp311) or pure Python.</li>
+<li>The wheel matrix builds the <code>cp314t</code> identifiers (30 build identifiers, up from 25), but
+  <code>[tool.cibuildwheel] test-skip</code> names <code>cp3*t-*</code> instead of running <code>test-command</code> there: the
+  <code>test</code> extra needs the same polars, so the alternative to skipping the test run is building
+  polars from its sdist inside the build container. That is not a small build: done here on native
+  x86_64 it produced a 1.4 GiB <code>_polars_runtime.cpython-314t-x86_64-linux-gnu.so</code>, and the aarch64
+  cell of this matrix runs under qemu.</li>
+<li>The whole suite, by hand, on a free-threaded interpreter. Measured with the wheel built from this
+  tree on CPython 3.14.4t and no <code>PYTHON_GIL</code> set: 431 passed, nothing skipped. On the GIL builds the
+  same tree reports 420 passed and 11 skipped, because those 11 need calls that overlap. Getting to
+  431 needs the polars source build above; the other test dependencies are not a problem, they
+  publish free-threaded wheels (<code>numpy</code> 10, <code>pyarrow</code> 7, <code>pydantic-core</code> 15, counted on the PyPI
+  JSON API for the versions this tree resolves).</li>
+</ul>
+<p>Until the upstream panic becomes a recoverable error, the two probes in the section above are the
+regressions to re-run whenever <code>rust-numpy</code> is upgraded, and they are the reason the advice in this
+section is a sentence rather than a footnote.</p>
 <h2 id="conventions-kept-from-the-papers-and-kept-away-from-them">Conventions kept from the papers, and kept away from them</h2>
 <p>These are library-level conventions, chosen and consistent across entry points. They are
 the main reason a value here may not equal a value you computed from a reference
@@ -1162,10 +1410,10 @@ first row and column of the DP table instead of using the paper's base cases
 discarded for free</strong>, so unequal-length pairs score systematically low. Measured in the
 audit behind this release: 45 of 50 random unequal-length pairs deviated from the paper
 value at <code>eps=0.3</code>. The extreme case is exact rather than statistical:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">t1</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">10.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">11.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">12.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]]</span>
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="n">t2</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">10.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">11.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">12.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]]</span>
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">edr_compat_traj_dist</span><span class="p">(</span><span class="n">t1</span><span class="p">,</span> <span class="n">t2</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">)</span><span class="o">.</span><span class="n">distance</span>  <span class="c1"># 0.0</span>
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">edr</span><span class="p">(</span><span class="n">t1</span><span class="p">,</span> <span class="n">t2</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">)</span><span class="o">.</span><span class="n">distance</span>                   <span class="c1"># 0.25</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">t1</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">10.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">11.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">12.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]]</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">t2</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">10.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">11.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">12.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]]</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">edr_compat_traj_dist</span><span class="p">(</span><span class="n">t1</span><span class="p">,</span> <span class="n">t2</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">)</span><span class="o">.</span><span class="n">distance</span>  <span class="c1"># 0.0</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">edr</span><span class="p">(</span><span class="n">t1</span><span class="p">,</span> <span class="n">t2</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">)</span><span class="o">.</span><span class="n">distance</span>                   <span class="c1"># 0.25</span>
 </span></code></pre></div>
 <p><code>edr()</code> implements Definition 2 of Chen et al. (SIGMOD 2005) and is validated against an
 executable reference for that definition; <code>edr_compat_traj_dist()</code> is validated against
@@ -1210,16 +1458,16 @@ the provable lower bound of <code>10.0</code>); <code>d_cont &lt;= d_discrete</c
 (<code>9.999999999999995 &lt;= 11.180339887498949</code>).</p>
 <p><strong>The predicate is a public, independent certificate.</strong> You can check any distance value
 without recomputing it:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="kn">import</span><span class="w"> </span><span class="nn">traj_dist_rs</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">m</span>
-</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>
-</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">t1</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">10.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]]</span>
-</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="n">t2</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">5.0</span><span class="p">,</span> <span class="mf">10.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">10.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]]</span>
-</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>
-</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="n">d</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">frechet</span><span class="p">(</span><span class="n">t1</span><span class="p">,</span> <span class="n">t2</span><span class="p">)</span>
-</span><span id="__span-2-9"><a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="k">assert</span> <span class="n">m</span><span class="o">.</span><span class="n">is_frechet_distance_at_most</span><span class="p">(</span><span class="n">t1</span><span class="p">,</span> <span class="n">t2</span><span class="p">,</span> <span class="n">d</span><span class="p">)</span>                      <span class="c1"># self-certifying</span>
-</span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="k">assert</span> <span class="n">m</span><span class="o">.</span><span class="n">is_frechet_distance_at_most</span><span class="p">(</span><span class="n">t1</span><span class="p">,</span> <span class="n">t2</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">nextafter</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="n">math</span><span class="o">.</span><span class="n">inf</span><span class="p">)))</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="kn">import</span><span class="w"> </span><span class="nn">traj_dist_rs</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">m</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="n">t1</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">10.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]]</span>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="n">t2</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">5.0</span><span class="p">,</span> <span class="mf">10.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">10.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]]</span>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="n">d</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">frechet</span><span class="p">(</span><span class="n">t1</span><span class="p">,</span> <span class="n">t2</span><span class="p">)</span>
+</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="k">assert</span> <span class="n">m</span><span class="o">.</span><span class="n">is_frechet_distance_at_most</span><span class="p">(</span><span class="n">t1</span><span class="p">,</span> <span class="n">t2</span><span class="p">,</span> <span class="n">d</span><span class="p">)</span>                      <span class="c1"># self-certifying</span>
+</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="k">assert</span> <span class="n">m</span><span class="o">.</span><span class="n">is_frechet_distance_at_most</span><span class="p">(</span><span class="n">t1</span><span class="p">,</span> <span class="n">t2</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">nextafter</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="n">math</span><span class="o">.</span><span class="n">inf</span><span class="p">)))</span>
 </span></code></pre></div>
 <p>One deliberate edge, which you have to know before writing tests around it: the predicate is
 the exact procedure plus a rounding envelope around critical values, and the bisection never
@@ -1386,56 +1634,56 @@ so its runtime is not comparable. Budget for the exact kernel, not for the old n
 <p>The snippet below pins every part of the contract above. If a future release changes one
 of them, this stops being true and the <a href="https://github.com/Davidham3/traj-dist-rs/blob/main/CHANGELOG.md">CHANGELOG</a>
 should say so.</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="kn">import</span><span class="w"> </span><span class="nn">traj_dist_rs</span>
-</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>
-</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="n">F64_MAX</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">finfo</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">)</span>
-</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="n">T</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">3.0</span><span class="p">,</span> <span class="mf">4.0</span><span class="p">]]</span>
-</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="n">EMPTY</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
-</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="n">ONE</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">]]</span>
-</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>
-</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="c1"># NaN dominates, everywhere.</span>
-</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="n">nan_traj</span> <span class="o">=</span> <span class="p">[[</span><span class="nb">float</span><span class="p">(</span><span class="s2">&quot;nan&quot;</span><span class="p">),</span> <span class="mf">1.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">3.0</span><span class="p">,</span> <span class="mf">4.0</span><span class="p">]]</span>
-</span><span id="__span-3-12"><a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="k">assert</span> <span class="n">math</span><span class="o">.</span><span class="n">isnan</span><span class="p">(</span><span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">dtw</span><span class="p">(</span><span class="n">nan_traj</span><span class="p">,</span> <span class="n">T</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">distance</span><span class="p">)</span>
-</span><span id="__span-3-13"><a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="k">assert</span> <span class="n">math</span><span class="o">.</span><span class="n">isnan</span><span class="p">(</span><span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">sspd</span><span class="p">(</span><span class="n">nan_traj</span><span class="p">,</span> <span class="n">T</span><span class="p">,</span> <span class="s2">&quot;spherical&quot;</span><span class="p">))</span>
-</span><span id="__span-3-14"><a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>
-</span><span id="__span-3-15"><a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a><span class="c1"># Infinite coordinate -&gt; Infinity, not the sentinel.</span>
-</span><span id="__span-3-16"><a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="n">inf_traj</span> <span class="o">=</span> <span class="p">[[</span><span class="nb">float</span><span class="p">(</span><span class="s2">&quot;inf&quot;</span><span class="p">),</span> <span class="mf">1.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">3.0</span><span class="p">,</span> <span class="mf">4.0</span><span class="p">]]</span>
-</span><span id="__span-3-17"><a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a><span class="k">assert</span> <span class="n">math</span><span class="o">.</span><span class="n">isinf</span><span class="p">(</span><span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">hausdorff</span><span class="p">(</span><span class="n">inf_traj</span><span class="p">,</span> <span class="n">T</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">))</span>
-</span><span id="__span-3-18"><a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a>
-</span><span id="__span-3-19"><a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a><span class="c1"># Empty side -&gt; sentinel, except the [0, 1]-normalised family.</span>
-</span><span id="__span-3-20"><a id="__codelineno-3-20" name="__codelineno-3-20" href="#__codelineno-3-20"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">dtw</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">EMPTY</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">distance</span> <span class="o">==</span> <span class="n">F64_MAX</span>
-</span><span id="__span-3-21"><a id="__codelineno-3-21" name="__codelineno-3-21" href="#__codelineno-3-21"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">sspd</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">EMPTY</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span> <span class="o">==</span> <span class="n">F64_MAX</span>
-</span><span id="__span-3-22"><a id="__codelineno-3-22" name="__codelineno-3-22" href="#__codelineno-3-22"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">hausdorff</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">EMPTY</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span> <span class="o">==</span> <span class="n">F64_MAX</span>
-</span><span id="__span-3-23"><a id="__codelineno-3-23" name="__codelineno-3-23" href="#__codelineno-3-23"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">lcss</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">EMPTY</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span><span class="o">.</span><span class="n">distance</span> <span class="o">==</span> <span class="mf">1.0</span>
-</span><span id="__span-3-24"><a id="__codelineno-3-24" name="__codelineno-3-24" href="#__codelineno-3-24"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">edr</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">EMPTY</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span><span class="o">.</span><span class="n">distance</span> <span class="o">==</span> <span class="mf">1.0</span>
-</span><span id="__span-3-25"><a id="__codelineno-3-25" name="__codelineno-3-25" href="#__codelineno-3-25"></a>
-</span><span id="__span-3-26"><a id="__codelineno-3-26" name="__codelineno-3-26" href="#__codelineno-3-26"></a><span class="c1"># Segment-based measures need a segment on both sides.</span>
-</span><span id="__span-3-27"><a id="__codelineno-3-27" name="__codelineno-3-27" href="#__codelineno-3-27"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">sspd</span><span class="p">(</span><span class="n">ONE</span><span class="p">,</span> <span class="n">T</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span> <span class="o">==</span> <span class="n">F64_MAX</span>
-</span><span id="__span-3-28"><a id="__codelineno-3-28" name="__codelineno-3-28" href="#__codelineno-3-28"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">edwp</span><span class="p">(</span><span class="n">ONE</span><span class="p">,</span> <span class="n">T</span><span class="p">)</span><span class="o">.</span><span class="n">distance</span> <span class="o">==</span> <span class="n">F64_MAX</span>
-</span><span id="__span-3-29"><a id="__codelineno-3-29" name="__codelineno-3-29" href="#__codelineno-3-29"></a>
-</span><span id="__span-3-30"><a id="__codelineno-3-30" name="__codelineno-3-30" href="#__codelineno-3-30"></a><span class="c1"># Identical trajectories are exactly 0 for every algorithm, on the overflow-hardened</span>
-</span><span id="__span-3-31"><a id="__codelineno-3-31" name="__codelineno-3-31" href="#__codelineno-3-31"></a><span class="c1"># paths and at absurd scale. `sspd`/`hausdorff` need the 1.0.0-rc.7 endpoint guard for</span>
-</span><span id="__span-3-32"><a id="__codelineno-3-32" name="__codelineno-3-32" href="#__codelineno-3-32"></a><span class="c1"># this: a probe point that coincides bit-for-bit with a segment endpoint scores exactly 0,</span>
-</span><span id="__span-3-33"><a id="__codelineno-3-33" name="__codelineno-3-33" href="#__codelineno-3-33"></a><span class="c1"># so `== 0.0` IS a valid identity test for them too.</span>
-</span><span id="__span-3-34"><a id="__codelineno-3-34" name="__codelineno-3-34" href="#__codelineno-3-34"></a><span class="n">skew</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">]]</span>
-</span><span id="__span-3-35"><a id="__codelineno-3-35" name="__codelineno-3-35" href="#__codelineno-3-35"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">sspd</span><span class="p">(</span><span class="n">skew</span><span class="p">,</span> <span class="n">skew</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span> <span class="o">==</span> <span class="mf">0.0</span>
-</span><span id="__span-3-36"><a id="__codelineno-3-36" name="__codelineno-3-36" href="#__codelineno-3-36"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">hausdorff</span><span class="p">(</span><span class="n">skew</span><span class="p">,</span> <span class="n">skew</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span> <span class="o">==</span> <span class="mf">0.0</span>
-</span><span id="__span-3-37"><a id="__codelineno-3-37" name="__codelineno-3-37" href="#__codelineno-3-37"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">sspd</span><span class="p">(</span><span class="n">skew</span><span class="p">,</span> <span class="n">skew</span><span class="p">,</span> <span class="s2">&quot;spherical&quot;</span><span class="p">)</span> <span class="o">==</span> <span class="mf">0.0</span>
-</span><span id="__span-3-38"><a id="__codelineno-3-38" name="__codelineno-3-38" href="#__codelineno-3-38"></a><span class="n">big</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">1e200</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">1e200</span><span class="p">,</span> <span class="mf">1e200</span><span class="p">]]</span>
-</span><span id="__span-3-39"><a id="__codelineno-3-39" name="__codelineno-3-39" href="#__codelineno-3-39"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">sspd</span><span class="p">(</span><span class="n">big</span><span class="p">,</span> <span class="n">big</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span> <span class="o">==</span> <span class="mf">0.0</span>
-</span><span id="__span-3-40"><a id="__codelineno-3-40" name="__codelineno-3-40" href="#__codelineno-3-40"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">frechet</span><span class="p">(</span><span class="n">big</span><span class="p">,</span> <span class="n">big</span><span class="p">)</span> <span class="o">==</span> <span class="mf">0.0</span>
-</span><span id="__span-3-41"><a id="__codelineno-3-41" name="__codelineno-3-41" href="#__codelineno-3-41"></a>
-</span><span id="__span-3-42"><a id="__codelineno-3-42" name="__codelineno-3-42" href="#__codelineno-3-42"></a><span class="c1"># The euclidean kernel snaps the closest point to a segment&#39;s start inside a thin</span>
-</span><span id="__span-3-43"><a id="__codelineno-3-43" name="__codelineno-3-43" href="#__codelineno-3-43"></a><span class="c1"># band (t &lt;= 1e-5), an approximation inherited from traj-dist. Here a point sits</span>
-</span><span id="__span-3-44"><a id="__codelineno-3-44" name="__codelineno-3-44" href="#__codelineno-3-44"></a><span class="c1"># exactly ON a 1000 km segment, 5 m from its start, and is scored as 5 m away.</span>
-</span><span id="__span-3-45"><a id="__codelineno-3-45" name="__codelineno-3-45" href="#__codelineno-3-45"></a><span class="n">on_path</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">1e6</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">5.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">5.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]]</span>
-</span><span id="__span-3-46"><a id="__codelineno-3-46" name="__codelineno-3-46" href="#__codelineno-3-46"></a><span class="n">segment</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">1e6</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]]</span>
-</span><span id="__span-3-47"><a id="__codelineno-3-47" name="__codelineno-3-47" href="#__codelineno-3-47"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">sspd</span><span class="p">(</span><span class="n">on_path</span><span class="p">,</span> <span class="n">segment</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span> <span class="o">==</span> <span class="mf">5.0</span> <span class="o">/</span> <span class="mi">4</span>  <span class="c1"># (0+0+5+5)/4, then averaged with the 0 the other direction gives</span>
-</span><span id="__span-3-48"><a id="__codelineno-3-48" name="__codelineno-3-48" href="#__codelineno-3-48"></a><span class="c1"># Move past the band (1e-5 * 1e6 m = 10 m) and the same query returns the true 0:</span>
-</span><span id="__span-3-49"><a id="__codelineno-3-49" name="__codelineno-3-49" href="#__codelineno-3-49"></a><span class="n">past_band</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">1e6</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">10.001</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">10.001</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]]</span>
-</span><span id="__span-3-50"><a id="__codelineno-3-50" name="__codelineno-3-50" href="#__codelineno-3-50"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">sspd</span><span class="p">(</span><span class="n">past_band</span><span class="p">,</span> <span class="n">segment</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span> <span class="o">==</span> <span class="mf">0.0</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="kn">import</span><span class="w"> </span><span class="nn">traj_dist_rs</span>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="n">F64_MAX</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">finfo</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">)</span>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="n">T</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">3.0</span><span class="p">,</span> <span class="mf">4.0</span><span class="p">]]</span>
+</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="n">EMPTY</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="n">ONE</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">]]</span>
+</span><span id="__span-4-9"><a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>
+</span><span id="__span-4-10"><a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="c1"># NaN dominates, everywhere.</span>
+</span><span id="__span-4-11"><a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="n">nan_traj</span> <span class="o">=</span> <span class="p">[[</span><span class="nb">float</span><span class="p">(</span><span class="s2">&quot;nan&quot;</span><span class="p">),</span> <span class="mf">1.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">3.0</span><span class="p">,</span> <span class="mf">4.0</span><span class="p">]]</span>
+</span><span id="__span-4-12"><a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="k">assert</span> <span class="n">math</span><span class="o">.</span><span class="n">isnan</span><span class="p">(</span><span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">dtw</span><span class="p">(</span><span class="n">nan_traj</span><span class="p">,</span> <span class="n">T</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">distance</span><span class="p">)</span>
+</span><span id="__span-4-13"><a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="k">assert</span> <span class="n">math</span><span class="o">.</span><span class="n">isnan</span><span class="p">(</span><span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">sspd</span><span class="p">(</span><span class="n">nan_traj</span><span class="p">,</span> <span class="n">T</span><span class="p">,</span> <span class="s2">&quot;spherical&quot;</span><span class="p">))</span>
+</span><span id="__span-4-14"><a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a>
+</span><span id="__span-4-15"><a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="c1"># Infinite coordinate -&gt; Infinity, not the sentinel.</span>
+</span><span id="__span-4-16"><a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a><span class="n">inf_traj</span> <span class="o">=</span> <span class="p">[[</span><span class="nb">float</span><span class="p">(</span><span class="s2">&quot;inf&quot;</span><span class="p">),</span> <span class="mf">1.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">3.0</span><span class="p">,</span> <span class="mf">4.0</span><span class="p">]]</span>
+</span><span id="__span-4-17"><a id="__codelineno-4-17" name="__codelineno-4-17" href="#__codelineno-4-17"></a><span class="k">assert</span> <span class="n">math</span><span class="o">.</span><span class="n">isinf</span><span class="p">(</span><span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">hausdorff</span><span class="p">(</span><span class="n">inf_traj</span><span class="p">,</span> <span class="n">T</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">))</span>
+</span><span id="__span-4-18"><a id="__codelineno-4-18" name="__codelineno-4-18" href="#__codelineno-4-18"></a>
+</span><span id="__span-4-19"><a id="__codelineno-4-19" name="__codelineno-4-19" href="#__codelineno-4-19"></a><span class="c1"># Empty side -&gt; sentinel, except the [0, 1]-normalised family.</span>
+</span><span id="__span-4-20"><a id="__codelineno-4-20" name="__codelineno-4-20" href="#__codelineno-4-20"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">dtw</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">EMPTY</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">distance</span> <span class="o">==</span> <span class="n">F64_MAX</span>
+</span><span id="__span-4-21"><a id="__codelineno-4-21" name="__codelineno-4-21" href="#__codelineno-4-21"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">sspd</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">EMPTY</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span> <span class="o">==</span> <span class="n">F64_MAX</span>
+</span><span id="__span-4-22"><a id="__codelineno-4-22" name="__codelineno-4-22" href="#__codelineno-4-22"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">hausdorff</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">EMPTY</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span> <span class="o">==</span> <span class="n">F64_MAX</span>
+</span><span id="__span-4-23"><a id="__codelineno-4-23" name="__codelineno-4-23" href="#__codelineno-4-23"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">lcss</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">EMPTY</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span><span class="o">.</span><span class="n">distance</span> <span class="o">==</span> <span class="mf">1.0</span>
+</span><span id="__span-4-24"><a id="__codelineno-4-24" name="__codelineno-4-24" href="#__codelineno-4-24"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">edr</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">EMPTY</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span><span class="o">.</span><span class="n">distance</span> <span class="o">==</span> <span class="mf">1.0</span>
+</span><span id="__span-4-25"><a id="__codelineno-4-25" name="__codelineno-4-25" href="#__codelineno-4-25"></a>
+</span><span id="__span-4-26"><a id="__codelineno-4-26" name="__codelineno-4-26" href="#__codelineno-4-26"></a><span class="c1"># Segment-based measures need a segment on both sides.</span>
+</span><span id="__span-4-27"><a id="__codelineno-4-27" name="__codelineno-4-27" href="#__codelineno-4-27"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">sspd</span><span class="p">(</span><span class="n">ONE</span><span class="p">,</span> <span class="n">T</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span> <span class="o">==</span> <span class="n">F64_MAX</span>
+</span><span id="__span-4-28"><a id="__codelineno-4-28" name="__codelineno-4-28" href="#__codelineno-4-28"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">edwp</span><span class="p">(</span><span class="n">ONE</span><span class="p">,</span> <span class="n">T</span><span class="p">)</span><span class="o">.</span><span class="n">distance</span> <span class="o">==</span> <span class="n">F64_MAX</span>
+</span><span id="__span-4-29"><a id="__codelineno-4-29" name="__codelineno-4-29" href="#__codelineno-4-29"></a>
+</span><span id="__span-4-30"><a id="__codelineno-4-30" name="__codelineno-4-30" href="#__codelineno-4-30"></a><span class="c1"># Identical trajectories are exactly 0 for every algorithm, on the overflow-hardened</span>
+</span><span id="__span-4-31"><a id="__codelineno-4-31" name="__codelineno-4-31" href="#__codelineno-4-31"></a><span class="c1"># paths and at absurd scale. `sspd`/`hausdorff` need the 1.0.0-rc.7 endpoint guard for</span>
+</span><span id="__span-4-32"><a id="__codelineno-4-32" name="__codelineno-4-32" href="#__codelineno-4-32"></a><span class="c1"># this: a probe point that coincides bit-for-bit with a segment endpoint scores exactly 0,</span>
+</span><span id="__span-4-33"><a id="__codelineno-4-33" name="__codelineno-4-33" href="#__codelineno-4-33"></a><span class="c1"># so `== 0.0` IS a valid identity test for them too.</span>
+</span><span id="__span-4-34"><a id="__codelineno-4-34" name="__codelineno-4-34" href="#__codelineno-4-34"></a><span class="n">skew</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">]]</span>
+</span><span id="__span-4-35"><a id="__codelineno-4-35" name="__codelineno-4-35" href="#__codelineno-4-35"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">sspd</span><span class="p">(</span><span class="n">skew</span><span class="p">,</span> <span class="n">skew</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span> <span class="o">==</span> <span class="mf">0.0</span>
+</span><span id="__span-4-36"><a id="__codelineno-4-36" name="__codelineno-4-36" href="#__codelineno-4-36"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">hausdorff</span><span class="p">(</span><span class="n">skew</span><span class="p">,</span> <span class="n">skew</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span> <span class="o">==</span> <span class="mf">0.0</span>
+</span><span id="__span-4-37"><a id="__codelineno-4-37" name="__codelineno-4-37" href="#__codelineno-4-37"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">sspd</span><span class="p">(</span><span class="n">skew</span><span class="p">,</span> <span class="n">skew</span><span class="p">,</span> <span class="s2">&quot;spherical&quot;</span><span class="p">)</span> <span class="o">==</span> <span class="mf">0.0</span>
+</span><span id="__span-4-38"><a id="__codelineno-4-38" name="__codelineno-4-38" href="#__codelineno-4-38"></a><span class="n">big</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">1e200</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">1e200</span><span class="p">,</span> <span class="mf">1e200</span><span class="p">]]</span>
+</span><span id="__span-4-39"><a id="__codelineno-4-39" name="__codelineno-4-39" href="#__codelineno-4-39"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">sspd</span><span class="p">(</span><span class="n">big</span><span class="p">,</span> <span class="n">big</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span> <span class="o">==</span> <span class="mf">0.0</span>
+</span><span id="__span-4-40"><a id="__codelineno-4-40" name="__codelineno-4-40" href="#__codelineno-4-40"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">frechet</span><span class="p">(</span><span class="n">big</span><span class="p">,</span> <span class="n">big</span><span class="p">)</span> <span class="o">==</span> <span class="mf">0.0</span>
+</span><span id="__span-4-41"><a id="__codelineno-4-41" name="__codelineno-4-41" href="#__codelineno-4-41"></a>
+</span><span id="__span-4-42"><a id="__codelineno-4-42" name="__codelineno-4-42" href="#__codelineno-4-42"></a><span class="c1"># The euclidean kernel snaps the closest point to a segment&#39;s start inside a thin</span>
+</span><span id="__span-4-43"><a id="__codelineno-4-43" name="__codelineno-4-43" href="#__codelineno-4-43"></a><span class="c1"># band (t &lt;= 1e-5), an approximation inherited from traj-dist. Here a point sits</span>
+</span><span id="__span-4-44"><a id="__codelineno-4-44" name="__codelineno-4-44" href="#__codelineno-4-44"></a><span class="c1"># exactly ON a 1000 km segment, 5 m from its start, and is scored as 5 m away.</span>
+</span><span id="__span-4-45"><a id="__codelineno-4-45" name="__codelineno-4-45" href="#__codelineno-4-45"></a><span class="n">on_path</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">1e6</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">5.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">5.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]]</span>
+</span><span id="__span-4-46"><a id="__codelineno-4-46" name="__codelineno-4-46" href="#__codelineno-4-46"></a><span class="n">segment</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">1e6</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]]</span>
+</span><span id="__span-4-47"><a id="__codelineno-4-47" name="__codelineno-4-47" href="#__codelineno-4-47"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">sspd</span><span class="p">(</span><span class="n">on_path</span><span class="p">,</span> <span class="n">segment</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span> <span class="o">==</span> <span class="mf">5.0</span> <span class="o">/</span> <span class="mi">4</span>  <span class="c1"># (0+0+5+5)/4, then averaged with the 0 the other direction gives</span>
+</span><span id="__span-4-48"><a id="__codelineno-4-48" name="__codelineno-4-48" href="#__codelineno-4-48"></a><span class="c1"># Move past the band (1e-5 * 1e6 m = 10 m) and the same query returns the true 0:</span>
+</span><span id="__span-4-49"><a id="__codelineno-4-49" name="__codelineno-4-49" href="#__codelineno-4-49"></a><span class="n">past_band</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">1e6</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">10.001</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">10.001</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]]</span>
+</span><span id="__span-4-50"><a id="__codelineno-4-50" name="__codelineno-4-50" href="#__codelineno-4-50"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">sspd</span><span class="p">(</span><span class="n">past_band</span><span class="p">,</span> <span class="n">segment</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span> <span class="o">==</span> <span class="mf">0.0</span>
 </span></code></pre></div>
 <h3 id="exact-zero-for-identical-inputs">Exact zero for identical inputs</h3>
 <p>Measured on 400 random trajectories (2-6 points, coordinates uniform in ±10 scaled by

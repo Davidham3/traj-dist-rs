@@ -568,6 +568,14 @@
 <h2 id="from-pypi">From PyPI</h2>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>pip<span class="w"> </span>install<span class="w"> </span>traj-dist-rs
 </span></code></pre></div>
+<p>Wheels cover CPython 3.10-3.14, including the free-threaded build of 3.14 (<code>cp314t</code>, in each arch
+slot the matrix has): the extension declares that it is safe to import with the GIL switched off,
+so a free-threaded interpreter gets a wheel rather than a source build, and <code>sys._is_gil_enabled()</code>
+stays <code>False</code> after the import. An older free-threaded interpreter such as <code>cp313t</code> matches no wheel
+and gets the sdist, which builds the same declaration in. What that promise covers, what it
+deliberately leaves out, and the measured
+thread-scaling numbers are in
+<a href="../known_limitations/#free-threaded-python">Known Limitations</a>.</p>
 <h2 id="from-cratesio">From crates.io</h2>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>cargo<span class="w"> </span>add<span class="w"> </span>traj-dist-rs<span class="w"> </span>--features<span class="w"> </span>parallel
 </span></code></pre></div>
