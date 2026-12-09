@@ -3,16 +3,11 @@
 Why this file exists
 --------------------
 
-``pyproject.toml`` keeps free-threaded wheels out of the build matrix by naming
-``cp*t-*`` in ``[tool.cibuildwheel] skip``. The reason is measured rather than
-assumed: importing the extension on a ``Py_GIL_DISABLED=1`` interpreter
-re-enables the GIL, because ``src/lib.rs`` declares a plain ``#[pymodule]`` and
-pyo3 defaults to "this module relies on the GIL". A wheel whose entire purpose is
-parallel threads that switches the GIL back on at import is worse than no wheel at
-all, so the tier is skipped by name.
-
-Lifting that skip needs evidence, and these tests are part of it. They cover the
-places a data race could actually live:
+``src/lib.rs`` declares ``#[pymodule(gil_used = false)]``, so a free-threaded
+interpreter keeps the GIL switched off after importing us, and ``pyproject.toml``
+builds the ``cp*t`` wheels that claim it. That declaration is a promise about every
+function in the module, not just the batch paths that release the GIL, so this file
+covers the places a data race could actually live:
 
 * the two ``#[pyclass]`` types (``DpResult``, ``Metric``) - the only Rust data a
   free-threaded interpreter would share between threads without a lock;
@@ -37,31 +32,34 @@ Two independent facts decide what runs:
 
 * ``Py_GIL_DISABLED`` - is this a free-threaded *build*?
 * ``sys._is_gil_enabled()`` - is the GIL still off *after* importing our
-  extension? Under the default policy the answer is no, and
-  ``TestGilContract.test_default_policy_re_enables_the_gil_on_import`` pins that.
+  extension? With the declaration in place it is, and
+  ``TestGilContract.test_default_policy_keeps_the_gil_off_on_import`` pins that.
 
-So on every interpreter we currently ship - and on the GIL builds used locally
-and in CI - only the deterministic tests run: they check that concurrent results
-equal sequential ones, which costs about a second and is meaningful under the GIL
-too. The tests that need calls to overlap are skipped with a reason that names
-the command able to run them.
+So on a GIL build - any interpreter without the ``t`` suffix - only the
+deterministic tests run: they check that concurrent results equal sequential ones,
+which costs about a second and is meaningful under the GIL too. The tests that need
+calls to overlap are skipped with a reason that names the command able to run them.
 
 Running everything
 ------------------
 
-Real free-threaded overlap, i.e. what has to be green before shipping ``cp*t``
-wheels::
+The whole file runs on any free-threaded interpreter. CI does it in the
+``Test free-threaded Python`` job, which installs only ``pytest`` and ``numpy`` and so has to
+collect without ``conftest.py`` (that file imports polars at module level, and polars has no
+free-threaded wheel). The same command by hand::
 
     uv venv --python 3.14t /tmp/v314t
-    VIRTUAL_ENV=/tmp/v314t uv pip install -e '.[test]'
-    PYTHON_GIL=0 /tmp/v314t/bin/python -m pytest py_tests/test_free_threaded.py
+    VIRTUAL_ENV=/tmp/v314t uv pip install -e . pytest numpy
+    /tmp/v314t/bin/python -m pytest py_tests/test_free_threaded.py --noconftest
 
-``PYTHON_GIL=0`` is what makes that line meaningful today, without the declaration
-in ``src/lib.rs``. It is the override CPython offers for exactly this case - the
-import stays silent and the GIL stays off - so a green run here exercises our own
-Rust code under real concurrency. It is *not* the same as shipping the
-declaration: the override is the user carrying the risk for every module they
-load, while ``#[pymodule(gil_used = false)]`` is us promising it on our own.
+The rest of ``py_tests/`` runs there too, once polars is compiled from its sdist; the
+``test-skip`` in ``pyproject.toml`` names ``cp3*t-*`` precisely so the wheel matrix does not pay
+for that build.
+
+``PYTHON_GIL=0`` reaches the same code on a wheel built before the declaration, which
+is how the measurements in ``mk_docs/docs/known_limitations.md`` were taken. It is not
+the same contract: the override is the user carrying the risk for every module they
+load, while ``gil_used = false`` is us carrying it for ours.
 
 Exercise the parallel-only tests without a GIL-free interpreter, to check the
 test bodies rather than the runtime (overlap is not proven this way)::
@@ -87,8 +85,10 @@ from traj_dist_rs import _lib
 
 FREE_THREADED_BUILD = bool(sysconfig.get_config_var("Py_GIL_DISABLED"))
 
-#: A build that is free-threaded but whose GIL got switched back on behaves like
-#: a GIL build: the calls are serialised, so overlap cannot be measured.
+#: A free-threaded build whose GIL got switched back on behaves like a GIL build: the
+#: calls are serialised, so overlap cannot be measured. With ``gil_used = false`` this
+#: needs someone to ask for it (``PYTHON_GIL=1``), or the declaration to go missing -
+#: which ``TestGilContract`` turns into a failing test instead of a slower wheel.
 GIL_ACTIVE = not FREE_THREADED_BUILD or bool(sys._is_gil_enabled())
 
 #: Set to re-run the overlap tests where they cannot overlap. Useful for checking
@@ -107,6 +107,25 @@ needs_overlap = pytest.mark.skipif(
 
 needs_free_threaded_build = pytest.mark.skipif(
     not FREE_THREADED_BUILD, reason="needs a Py_GIL_DISABLED=1 interpreter"
+)
+
+
+#: The one test that measures a wall clock needs as many CPUs as it has workers. A
+#: wheel-build container does not promise any, and below that floor it would be timing
+#: the scheduler rather than the extension, so it stands down instead of failing.
+#: ``os.process_cpu_count`` would be the natural call but it is 3.13+, and this suite
+#: still runs on 3.10; ``sched_getaffinity`` covers the container case on Linux, where
+#: ``os.cpu_count`` reports the host's cores rather than this process's share.
+def _usable_cpus() -> int:
+    try:
+        return len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):  # macOS, Windows, or a refusal to answer
+        return os.cpu_count() or 1
+
+
+needs_four_cpus = pytest.mark.skipif(
+    _usable_cpus() < 4,
+    reason=f"timing 4 workers against 1 needs 4 CPUs, this host exposes {_usable_cpus()}",
 )
 
 WORKERS = 8
@@ -580,7 +599,7 @@ def test_rejections_are_still_value_errors_under_a_thread_pool(name, call):
 
 
 class TestGilContract:
-    """What the default interpreter policy does with our extension today.
+    """What the default interpreter policy does with our extension.
 
     These probes deliberately strip ``PYTHON_GIL`` from the child environment: a
     user who runs with ``PYTHON_GIL=0`` has taken the "at your own risk" path
@@ -602,14 +621,14 @@ class TestGilContract:
         return proc.stdout.strip()
 
     @needs_free_threaded_build
-    def test_default_policy_re_enables_the_gil_on_import(self):
-        """Today's shipped contract, asserted rather than remembered.
+    def test_default_policy_keeps_the_gil_off_on_import(self):
+        """The contract ``gil_used = false`` buys, asserted rather than remembered.
 
-        A ``cp314t`` wheel builds and passes the functional checks, but the
-        extension declares no free-thread safety, so CPython switches the GIL
-        back on when it loads it. That is why ``pyproject.toml`` skips the tier.
-        If this test starts failing, it is good news: the declaration landed, so
-        the overlap tests above stop being skipped.
+        A ``cp*t`` wheel is only worth shipping if importing it leaves the GIL off
+        under the default policy. If this test starts failing, the declaration has
+        gone missing or been overridden, and the honest fix is to put ``cp*t-*``
+        back in ``[tool.cibuildwheel] skip`` rather than to weaken the assertion:
+        a wheel that switches the GIL back on is worse than no wheel at all.
         """
         probe = "import sys; print(sys._is_gil_enabled())"
         seen = {
@@ -624,45 +643,55 @@ class TestGilContract:
             "a free-threaded interpreter must start with the GIL off, or the probe "
             f"process was not free-threaded at all: {seen}"
         )
-        assert seen["extension first"] == "True", (
-            "importing the extension is what re-enables the GIL under the default "
-            "policy; if this is now False, `#[pymodule(gil_used = false)]` has "
-            "landed - drop `cp*t-*` from `[tool.cibuildwheel] skip`, add the "
-            f"Free-Threaded classifier, and keep this file running in CI: {seen}"
+        assert seen["extension first"] == "False", (
+            "importing the extension must leave the default policy alone; if this is "
+            "True, the module is back to advertising Py_MOD_GIL_USED and the cp*t "
+            f"wheels promise a concurrency they do not deliver: {seen}"
         )
-        assert seen["numpy first"] == "True", (
+        assert seen["numpy first"] == "False", (
             f"the outcome must not depend on what was imported first: {seen}"
         )
 
     @needs_free_threaded_build
-    def test_import_warns_about_the_gil_and_still_works(self):
-        """The warning a free-threaded user sees today, captured verbatim.
+    def test_import_is_silent_and_still_works(self):
+        """The absence of the warning, captured rather than assumed.
 
-        Pinning the message means the day it changes is a deliberate edit here
-        rather than a silent change in what users experience.
+        A module that advertises ``Py_MOD_GIL_NOT_USED`` imports quietly; one that
+        does not makes CPython print a RuntimeWarning naming the module and switches
+        the GIL on. Pinning the silence means the day it comes back is a deliberate
+        edit here rather than a silent change in what users experience.
         """
         env = {k: v for k, v in os.environ.items() if k != "PYTHON_GIL"}
         proc = subprocess.run(
-            [sys.executable, "-c", "import traj_dist_rs; print(traj_dist_rs.__file__)"],
+            [
+                sys.executable,
+                "-W",
+                "always",
+                "-c",
+                "import traj_dist_rs; print(traj_dist_rs.__file__)",
+            ],
             capture_output=True,
             text=True,
             cwd="/",
             env=env,
         )
         assert proc.returncode == 0, proc.stderr
-        assert "global interpreter lock" in proc.stderr.lower(), proc.stderr
+        assert "global interpreter lock" not in proc.stderr.lower(), proc.stderr
         assert "traj_dist_rs" in proc.stdout
 
     @pytest.mark.skipif(GIL_ACTIVE, reason="needs an interpreter that stays GIL-free")
+    @needs_four_cpus
     def test_distances_actually_run_in_parallel(self):
         """Proof that a GIL-free build buys something, not just a clean import.
 
         The single-pair functions never release the GIL (only the batch paths
         detach), so a GIL-free interpreter has to overlap them at the call
-        boundary. Measured on a 20-core machine, this shape reaches ~2.5x on 4
-        workers and ~3.5x on 8; the full curve, with a pure-Python control, is
-        ``scripts/benchmark/free_threaded_scaling.py``. If this drops below 2x,
-        shipping ``cp*t`` wheels would advertise a benefit they do not deliver.
+        boundary. Measured on a 20-core machine with the shipped declaration, this
+        shape reaches 3.24x (2.53x-3.78x) on 4 workers and 3.98x (2.94x-4.99x) on 8;
+        the full curve, with a pure-Python control, is
+        ``scripts/benchmark/free_threaded_scaling.py``. The bar below is a regression
+        guard for the shipped ``cp*t`` wheels: under 2x on 4 workers, those wheels are
+        promising a concurrency they no longer deliver.
         """
         a, b = make_traj(21, 400), make_traj(22, 400)
 

@@ -31,6 +31,7 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: Free Threading :: 2 - Beta",
     "Programming Language :: Rust",
     "Topic :: Scientific/Engineering",
     "Topic :: Scientific/Engineering :: GIS",
@@ -119,13 +120,23 @@ extend-select = ["I"]
 
 [tool.cibuildwheel]
 build-frontend = "build[uv]"
-# Out of the matrix: musllinux, and free-threaded builds (`cp*t-*`). A cp314t wheel does
-# build, but importing it re-enables the GIL because the extension makes no free-thread
-# safety claim, so enabling the tier is a decision, not a version bump. PyPy needs no
-# entry: cibuildwheel 3.x keeps it behind `enable`, and skipping a group that was never
-# enabled is a warning, not a filter.
-skip = "cp*t-* *musllinux*"
+# Out of the matrix: musllinux. Free-threaded builds (`cp*t`) are in it: `src/lib.rs`
+# declares `gil_used = false`, so a cp*t wheel keeps the GIL switched off and imports
+# silently instead of switching it back on - see "Free-threaded Python" in the known
+# limitations for what that promise covers. PyPy needs no entry:
+# cibuildwheel 3.x keeps it behind `enable`, and skipping a group that was never enabled
+# is a warning, not a filter.
+skip = "*musllinux*"
 test-extras = ["test"]
+# The free-threaded wheels are built but not tested by this command. The `test` extra
+# needs polars, polars publishes no free-threaded wheels (a `cp*t` interpreter accepts
+# `abi3t` tags and zero plain `abi3` ones), and building polars from its sdist inside the
+# test container is unbounded on the emulated aarch64 job - a native x86_64 build of that
+# sdist lands a 1.4 GiB `_polars_runtime*.so`. cibuildwheel's own wording for
+# this case is "missing dependencies upstream that are slow or hard to build". The suite
+# still runs on a real free-threaded interpreter: the `Test free-threaded Python` job in
+# ci.yml, and by hand as documented under "Free-threaded Python" in the known limitations.
+test-skip = "cp3*t-*"
 test-command = "pytest {project}/py_tests -v --ignore={project}/py_tests/test_debug_metainfo.py"
 
 [tool.cibuildwheel.linux]
@@ -137,7 +148,9 @@ environment = { CARGO_TERM_COLOR = "always" }
 before-build = "rustup target add x86_64-apple-darwin"
 # Build for both Intel (x86_64) and Apple Silicon (arm64)
 archs = ["x86_64", "arm64"]
-test-skip = "*_x86_64"
+# `cp3*t-*` repeats the top-level selector rather than relying on it surviving the
+# override: this table already replaces it to skip the Intel tests.
+test-skip = "*_x86_64 cp3*t-*"
 environment = { CARGO_TERM_COLOR = "always", MACOSX_DEPLOYMENT_TARGET = "11.0" }
 
 [tool.cibuildwheel.windows]

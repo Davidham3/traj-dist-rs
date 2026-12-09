@@ -110,3 +110,36 @@ jobs:
 
       - name: Run README Rust examples test
         run: cargo test --test readme_examples -- --nocapture
+
+  # Job 4: Free-threaded Python
+  test-free-threaded:
+    name: Test free-threaded Python
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      # The wheel matrix builds the `cp*t` wheels but does not run the suite on them:
+      # the `test` extra needs polars, polars publishes no free-threaded wheel (a `cp*t`
+      # interpreter accepts `abi3t` and no plain `abi3` tag), and compiling it from the
+      # sdist is unbounded on the emulated aarch64 job. This job covers what those wheels
+      # promise - a module the interpreter does not have to re-arm the GIL for - against
+      # the two dependencies this file imports. `--noconftest` keeps the data-driven
+      # framework, and its module-level polars import, out of collection.
+      - name: Set up a free-threaded environment and build the extension on it
+        run: |
+          uv venv --python 3.14t .venv-ft
+          uv pip install --python .venv-ft/bin/python -e . pytest numpy
+
+      - name: Run the free-threaded suite
+        run: .venv-ft/bin/python -m pytest py_tests/test_free_threaded.py -v --noconftest

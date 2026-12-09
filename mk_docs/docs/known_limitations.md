@@ -190,57 +190,60 @@ and the batch output only.
 
 ## Free-threaded Python
 
-Wheels for the free-threaded CPython builds (`cp314t` and friends) are not published.
-`[tool.cibuildwheel]` names that tier in `skip` as `cp*t-*`, and the reason is measured rather
-than assumed: a `cp314t` wheel built from this tree compiles, installs and passes the suite, but
-loading it switches the GIL back on. Installing from source on such an interpreter therefore works
-and gets you an ordinary GIL extension.
+Wheels for the free-threaded CPython builds (`cp314t` and friends) are published. `src/lib.rs`
+declares `#[pymodule(gil_used = false)]`, pyo3 fills the module's `Py_mod_gil` slot with
+`Py_MOD_GIL_NOT_USED`, and CPython loads the extension without re-arming the GIL, so the import is
+silent and the interpreter's default policy is left alone:
 
 ```console
 $ python -c 'import sys, traj_dist_rs; print(sys._is_gil_enabled())'   # free-threaded interpreter
-<stdin>:1: RuntimeWarning: The global interpreter lock (GIL) has been enabled to load module
-'traj_dist_rs._lib', which has not declared that it can run safely without the GIL.
-True
+False
 ```
 
-`src/lib.rs` declares a plain `#[pymodule]`, so pyo3 fills the module's `Py_mod_gil` slot with
-`Py_MOD_GIL_USED` and CPython restores the GIL to load it. A wheel whose entire purpose is
-parallel threads, which disables parallel threads as its first act, is worse than no wheel: it
-costs the installer a download and leaves them believing they have the thing they asked for.
+The wheel metadata states how far that reaches: the classifier is
+`Programming Language :: Python :: Free Threading :: 2 - Beta`, not `3 - Stable`, because of the
+one hazard below that does not live in this repository. The tier was skipped by name until this
+declaration existed, and the reason had been measured rather than assumed; the sections below keep
+that record together, because it says both what the line of code was for and what it did not fix.
 
-`PYTHON_GIL=0` is the escape hatch CPython offers, and it is silent: the import succeeds and
-`sys._is_gil_enabled()` stays `False`. Everything on the right-hand column below runs that way,
-which is also how a free-threaded user can use this library today, at their own risk.
+`PYTHON_GIL=0` remains available on any free-threaded interpreter and is silent, but it is a
+different kind of promise: it is the user overriding the policy for every module in the process,
+whereas the declaration is this library answering for its own. The two numbers that matter here are
+the speed-up it buys and the hazard it does not remove.
 
 ### What the declaration is worth
 
 `scripts/benchmark/free_threaded_scaling.py` runs a fixed number of identical tasks on 1, 2, 4 and
 8 threads and keeps the best wall clock of each. The table is the speed-up at 8 threads over 1
-thread: the median of three runs of that script on one 20-core machine, with that column's
-min-max across the three runs in parentheses. Same build throughout, so the interpreter is the only
-variable.
+thread on one 20-core machine, medians with that column's min-max in parentheses. The two left
+columns are three runs each, taken before the declaration existed; the right column is six runs of
+the wheel that ships with it. Nothing else about the build or the machine changed.
 
-| Workload (8 tasks)                             | GIL build, 3.10   | 3.14t as shipped  | 3.14t with `PYTHON_GIL=0` |
-|------------------------------------------------|-------------------|-------------------|---------------------------|
-| `dtw`, 400 x 400 points, 120 calls per task    | 0.94x (0.87-0.97) | 0.98x (0.83-1.01) | **3.56x** (3.53-3.98)     |
-| `sspd`, 20 x 22 points, 2000 calls per task    | 0.98x (0.95-1.01) | 0.93x (0.65-1.17) | **3.17x** (2.98-3.53)     |
-| pure-Python float sum, 4e6 additions (control) | 0.95x (0.94-0.96) | 0.97x (0.94-0.99) | **3.28x** (3.21-3.41)     |
-| `pdist(parallel=True)`, 12 x 300 points        | 0.73x (0.70-0.76) | 0.80x (0.76-1.36) | 1.01x (0.77-1.02)         |
+| Workload (8 tasks)                             | GIL build, 3.10   | 3.14t without the declaration | 3.14t as shipped   |
+|------------------------------------------------|-------------------|-------------------------------|--------------------|
+| `dtw`, 400 x 400 points, 120 calls per task    | 0.94x (0.87-0.97) | 0.98x (0.83-1.01)             | **3.98x** (2.94-4.99) |
+| `sspd`, 20 x 22 points, 2000 calls per task    | 0.98x (0.95-1.01) | 0.93x (0.65-1.17)             | **2.96x** (2.76-3.22) |
+| pure-Python float sum, 4e6 additions (control) | 0.95x (0.94-0.96) | 0.97x (0.94-0.99)             | **2.73x** (1.81-4.15) |
+| `pdist(parallel=True)`, 12 x 300 points        | 0.73x (0.70-0.76) | 0.80x (0.76-1.36)             | 0.82x (0.75-1.03)  |
 
-The middle column is what a free-threaded user gets today, and it says the obvious thing: the GIL
-is back, so eight threads buy nothing. The right column forces the GIL off *past* the missing
-declaration, and there both this library and a pure-Python control scale, which puts the ceiling on
-the declaration rather than on the Rust code. The last row is flat in every column, and its spread
-is wider than the difference between columns, as it should be: `parallel=True` already releases the
-GIL and hands the work to a Rayon pool, so it was never waiting on the interpreter - a row where it
-*did* scale would mean the measurement was wrong. Four threads instead of eight reach 2.5x-2.6x on
-the first row, which is the number `py_tests/test_free_threaded.py` holds a floor against.
+The middle column says the obvious thing about a free-threaded interpreter whose GIL got re-armed:
+eight threads buy nothing. The right column is the same interpreter with its default policy left
+alone, and there both this library and a pure-Python control scale, which is the whole argument for
+the declaration. Read the control before the Rust rows: it medians 2.73x here against 3.28x in the
+three runs that forced the GIL off past the missing declaration, so this session's machine was the
+noisier one and the honest claim is "roughly 3x instead of roughly 1x", not the second digit. The
+last row is flat in every column, and its spread is wider than the difference between columns, as it
+should be: `parallel=True` already releases the GIL and hands the work to a Rayon pool, so it was
+never waiting on the interpreter - a row where it *did* scale would mean the measurement was wrong.
+Four threads instead of eight reach 3.24x (2.53-3.78) on the first row, against the 2.0x floor
+`py_tests/test_free_threaded.py` holds there so that shipping these wheels cannot quietly stop
+meaning what they say.
 
-### What the declaration would promise
+### What the declaration promises
 
 `#[pymodule(gil_used = false)]` is one line in `src/lib.rs`, and it is a promise about every entry
-point, present and future, on every platform we ship. Two parts of that promise have been checked,
-and both are pinned by tests rather than by this paragraph:
+point, present and future, on every platform we ship. Two parts of it are held by tests rather than
+by this paragraph:
 
 - `DpResult` and `Metric` are `Send + Sync`, asserted at compile time in `tests/thread_safety.rs`,
   along with the property that makes sharing one cheap: a `&Metric` cannot be reconfigured, so no
@@ -248,11 +251,12 @@ and both are pinned by tests rather than by this paragraph:
   keeps no global mutable state beyond one `AtomicBool` that exists to print a warning once, and
   the batch progress handle - the only Rust object shared across worker threads - derives `Sync`
   rather than asserting it.
-- With the GIL genuinely off, the Python suite passes in full: 428 tests on CPython 3.14.4,
-  including the shapes where a race could live. Eight `Metric` objects each serving ten concurrent
-  batch calls, `DpResult.matrix` reads (every read clones), concurrent `pickle` decoding of one
-  payload, `show_progress=True` combined with `parallel=True`, and caller arrays that come back
-  bit-identical after 50 overlapping batch calls.
+- With the GIL genuinely off, the Python suite passes in full: 431 tests on CPython 3.14.4t under
+  the interpreter's own default policy, with the wheel this tree builds, nothing skipped and no
+  override set. Those tests cover the shapes where a race could live: eight `Metric` objects each
+  serving ten concurrent batch calls, `DpResult.matrix` reads (every read clones), concurrent
+  `pickle` decoding of one payload, `show_progress=True` combined with `parallel=True`, and caller
+  arrays that come back bit-identical after 50 overlapping batch calls.
 
 ### The hazard that outlives the declaration
 
@@ -276,17 +280,45 @@ free-threaded one with the GIL off:
   is the invariant that nobody moves the buffer while a borrowed view is alive, and under the GIL
   another thread cannot even start the `resize` while a call is running.
 
-That is the difference a declaration would really make, and it is narrower than "everything gets
-faster". Today only the two batch functions are observable in parallel, because they are the only
-ones that release the GIL; with the GIL off, every call becomes concurrently observable, including
-the ones that never detach. Copy an input that may move under you, and treat `refcheck=False` on an
-array some call is reading as what it is: opting out.
+That is where the Beta tier earns its name. The declaration covers this library's own code, and that
+probe fails one level down: what `rust-numpy` does not survive is a borrow whose buffer was
+reallocated underneath it, and nothing in this repository can stop that once the caller has switched
+off numpy's own guard. Reaching `3 - Stable` means either that the panic upstream becomes a
+recoverable error, or this library refusing the zero-copy path by default behind an option.
 
-What has *not* happened is the part that would publish wheels: a promise is not a green test run on
-one Linux machine, and the two probes above are exactly the kind of thing that turns a
-"works for me" into a memory-safety bug report. The declaration stays out and the tier stays
-skipped. If you want the free-threaded builds, say so on the tracking issue - the measurement says
-the gap is one line of code, and this section is what has to be settled before it is worth adding.
+That is what the declaration really changes, and it is narrower than "everything gets faster". Only
+the two batch functions used to be observable in parallel, because they were the only ones that
+released the GIL; with the GIL off, every call is concurrently observable, including the ones that
+never detach. Copy an input that may move under you, and treat `refcheck=False` on an array some
+call is reading as what it is: opting out.
+
+### Where it is tested
+
+Three places, at three costs:
+
+- Every push and pull request runs `py_tests/test_free_threaded.py` on a CPython 3.14t interpreter
+  built from this tree: the `Test free-threaded Python` job in `.github/workflows/ci.yml`. It uses
+  `--noconftest`, because the shared fixtures of the data-driven suite import polars at module level
+  and polars publishes no free-threaded wheel. That is a resolver fact, not an opinion: `packaging.tags.sys_tags()`
+  on CPython 3.14.4t returns 1102 compatible tags, 455 of them `abi3t` and not one plain `abi3`,
+  while every `polars-runtime-32` wheel on PyPI - across all 30 versions it has ever published - is
+  an `abi3` wheel (cp39, cp310 or cp311) or pure Python.
+- The wheel matrix builds the `cp314t` identifiers (30 build identifiers, up from 25), but
+  `[tool.cibuildwheel] test-skip` names `cp3*t-*` instead of running `test-command` there: the
+  `test` extra needs the same polars, so the alternative to skipping the test run is building
+  polars from its sdist inside the build container. That is not a small build: done here on native
+  x86_64 it produced a 1.4 GiB `_polars_runtime.cpython-314t-x86_64-linux-gnu.so`, and the aarch64
+  cell of this matrix runs under qemu.
+- The whole suite, by hand, on a free-threaded interpreter. Measured with the wheel built from this
+  tree on CPython 3.14.4t and no `PYTHON_GIL` set: 431 passed, nothing skipped. On the GIL builds the
+  same tree reports 420 passed and 11 skipped, because those 11 need calls that overlap. Getting to
+  431 needs the polars source build above; the other test dependencies are not a problem, they
+  publish free-threaded wheels (`numpy` 10, `pyarrow` 7, `pydantic-core` 15, counted on the PyPI
+  JSON API for the versions this tree resolves).
+
+Until the upstream panic becomes a recoverable error, the two probes in the section above are the
+regressions to re-run whenever `rust-numpy` is upgraded, and they are the reason the advice in this
+section is a sentence rather than a footnote.
 
 ## Conventions kept from the papers, and kept away from them
 

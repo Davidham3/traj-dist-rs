@@ -15,10 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Wheels For CPython 3.14
 - `[tool.cibuildwheel] skip` carried `cp314*` while `requires-python` said `>=3.10`: a
-  3.14 user matched no wheel and fell back to compiling the crate from the sdist. The
-  entry is gone, so the release matrix is 25 wheels (GIL CPython 3.10-3.14 over linux
-  x86_64/aarch64, macOS x86_64/arm64, Windows AMD64) where it was 20.
-  `requires-python` is unchanged - it already claimed 3.14; the wheels caught up.
+  3.14 user matched no wheel and fell back to compiling the crate from the sdist.
+  `requires-python` is unchanged - it already claimed 3.14; the wheels caught up. The
+  matrix went from 20 build identifiers to 25 without the free-threaded tier and 30
+  with it: GIL CPython 3.10-3.14 over linux x86_64/aarch64, macOS x86_64/arm64 and
+  Windows AMD64, plus `cp314t` in each of those five arch slots.
 - Measured before claiming it, on CPython 3.14.4: cibuildwheel 3.3.1 - the version the
   build workflow pins - running in the same `manylinux_2_28_x86_64` image produces a
   repaired `cp314-cp314-manylinux_2_28_x86_64` wheel with no source change, and its own
@@ -26,14 +27,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `test_debug_metainfo.py` tests that command ignores. The `test` extra cibuildwheel
   installs still resolves on 3.14 - `polars<2` picks `polars-runtime-32 1.44.2`, a
   `cp310-abi3` wheel, so that pin is not a blocker.
-- Free-threaded builds stay out, and now by name: dropping `cp314*` alone also admits
-  `cp314t-*`, 5 more identifiers. A `cp314t` wheel does build and passes the contract
-  checks on a `Py_GIL_DISABLED=1` interpreter, but importing it puts the GIL back on -
-  `RuntimeWarning: The global interpreter lock (GIL) has been enabled to load module
-  'traj_dist_rs._lib', which has not declared that it can run safely without the GIL`.
-  A wheel that silently undoes the point of its own tier is worse than no wheel, so
-  `skip` names the pattern (`cp*t-*`): enabling the tier needs a declaration in the
-  bindings plus a threaded test, not a version bump.
+- Removing `cp314*` also admits `cp314t-*`, and the bare tier was not shippable: that
+  wheel builds and passes the contract checks on a `Py_GIL_DISABLED=1` interpreter, but
+  importing it puts the GIL back on - `RuntimeWarning: The global interpreter lock (GIL)
+  has been enabled to load module 'traj_dist_rs._lib', which has not declared that it
+  can run safely without the GIL`. A wheel that silently undoes the point of its own
+  tier is worse than no wheel, so the 5 free-threaded identifiers ship in this release
+  only together with the declaration, the classifier and the tests described under
+  "Free-Threaded Builds Ship".
 - `Programming Language :: Python :: 3.14` joins the classifiers (checked against
   PyPI's live classifier list), the README's supported-version line names 3.14, and the
   TestPyPI install smoke matrix in `.github/workflows/test-release.yml` gains 3.14.
@@ -50,8 +51,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one payload, `show_progress=True` combined with `parallel=True`, and caller arrays
   that come back unchanged after 50 overlapping batch calls. Two gates decide what runs:
   `Py_GIL_DISABLED` for the build, `sys._is_gil_enabled()` for whether the GIL survived
-  importing us. On the GIL builds CI uses, 22 run and 11 skip; on CPython 3.14.4t under
-  the default policy 24 run and 9 skip; with `PYTHON_GIL=0`, all 33.
+  importing us. On the GIL builds CI uses, 22 run and 11 skip; on CPython 3.14.4t, all
+  33 run, which before the declaration below needed `PYTHON_GIL=0`.
 - `tests/thread_safety.rs`: 4 tests. Compile-time `Send + Sync` for `DpResult`,
   `Metric`, `DistanceAlgorithm` and `DistanceType` - the types behind the two
   `#[pyclass]` newtypes, which pyo3 already requires but never shows in a test run -
@@ -60,22 +61,65 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `scripts/benchmark/free_threaded_scaling.py`: 1/2/4/8-thread scaling for four workload
   shapes (a millisecond `dtw`, a microsecond `sspd`, a pure-Python control,
   `pdist(parallel=True)`), with the job count held fixed across worker counts and the
-  best wall clock kept. Three runs of it on one 20-core machine are the reason `skip`
-  stays: at 8 threads the free-threaded build as shipped reaches 0.93x-0.98x, while the
-  same build with `PYTHON_GIL=0` reaches 3.17x-3.56x and the pure-Python control moves
-  with it, which locates the ceiling on the missing declaration rather than on the Rust
-  code. `pdist(parallel=True)` is flat in every column.
+  best wall clock kept. Three runs of it on one 20-core machine are what turned that
+  skip into a decision rather than a hunch: at 8 threads the free-threaded build without
+  the declaration reached 0.93x-0.98x, while the same build with `PYTHON_GIL=0` reached
+  3.17x-3.56x and the pure-Python control moved with it, which located the ceiling on
+  the missing declaration rather than on the Rust code. `pdist(parallel=True)` is flat
+  in every column, which is the check that the measurement means what it says.
 - `mk_docs/docs/known_limitations.md` gains "Free-threaded Python": those numbers, what
-  `#[pymodule(gil_used = false)]` would commit to, and the hazard that outlives any such
-  declaration because the bindings read caller arrays in place. Both halves measured: a
-  writer thread landing `traj[0, 0] = 12345.0` during `pdist` moved the answer from
-  327.29 to 12671.08 on a GIL build and a GIL-free one alike (both release the GIL to
-  run Rayon), while `ndarray.resize` mid-call drew `ValueError` from numpy's refcount
-  guard on 971,240 consecutive attempts - and with that guard switched off by
-  `refcheck=False`, the free-threaded run aborted inside rust-numpy 0.26's borrow
-  bookkeeping while the GIL run survived. Same race, different winner, which is why
-  neither is reported as safe. `installation.md` sends a free-threaded installer to that
-  section instead of leaving them to read a missing wheel as a broken package.
+  the declaration commits to, and the hazard that outlives it because the bindings read
+  caller arrays in place. Both halves measured. A thread landing `traj[0, 0] = 12345.0`
+  while `pdist` was in flight moved the answer from 327.29 to 12671.08, on a GIL build
+  and a GIL-free one alike (both release the GIL to run Rayon), while `ndarray.resize`
+  mid-call drew `ValueError` from numpy's refcount guard on 971,240 consecutive
+  attempts. With that guard off (`refcheck=False`) the free-threaded run aborted inside
+  rust-numpy 0.26's borrow bookkeeping and the GIL run could not interleave the resize
+  at all. The table is keyed by buffer address plus a stride-derived key and looked up
+  again on release, so a buffer that moved in between fires an `unwrap()` in a function
+  that cannot unwind; a mutex guards the table, so what was missing was not a lock but
+  the invariant the GIL supplied for free. `installation.md` points a free-threaded
+  installer at that section.
+
+#### Free-Threaded Builds Ship
+- `src/lib.rs` declares `#[pymodule(gil_used = false)]`, `[tool.cibuildwheel] skip` lost
+  `cp*t-*`, and the wheel metadata gained the classifier
+  `Programming Language :: Python :: Free Threading :: 2 - Beta`. `cp314t` joins the
+  matrix in all five arch slots (linux x86_64/aarch64, macOS x86_64/arm64, Windows
+  AMD64): 30 build identifiers, verified with `--print-build-identifiers` on
+  cibuildwheel 3.3.1. On a wheel built from this tree, importing on CPython 3.14.4t
+  under the default policy leaves `sys._is_gil_enabled()` at `False` and prints nothing;
+  the same interpreter without the declaration reports `True` and prints the
+  RuntimeWarning naming `traj_dist_rs._lib`.
+- The suite passes there with no interpreter override at all: 431 passed, nothing
+  skipped. The same tree on a GIL build reports 420 passed and 11 skipped, because those
+  11 need calls that overlap. Reproducing 431 costs one thing CI will not pay for:
+  polars has to come from its sdist, which lands a 1.4 GiB runtime library on native
+  x86_64.
+- `.github/workflows/ci.yml` gains `Test free-threaded Python`: uv provisions a 3.14t
+  interpreter, installs `-e .` with pytest and numpy and nothing else, and runs
+  `py_tests/test_free_threaded.py --noconftest` - 33 tests, about a minute. Verified as
+  written on a copy of the tree. `--noconftest` is not tidiness: the shared fixtures
+  import polars at module level, and polars publishes no free-threaded wheel. A `cp*t`
+  interpreter's compatible-tag list holds 455 `abi3t` entries and zero plain `abi3`
+  ones, so none of the 220 `abi3` wheels that `polars-runtime-32` has published across
+  its 30 versions installs there either.
+- `[tool.cibuildwheel] test-skip = "cp3*t-*"` for that same dependency: the matrix
+  builds the free-threaded wheels but does not run `test-command` for them, because
+  installing the `test` extra in that container means compiling polars from its sdist,
+  which is unbounded on the emulated aarch64 job. The macOS override repeats the
+  selector rather than trusting inheritance, since that table already replaces the
+  top-level `test-skip`.
+- `mk_docs/docs/known_limitations.md` is rewritten for "supported, Beta"; its scaling
+  table gains a shipped column: medians of six runs on the same 20-core machine, 3.98x
+  (2.94-4.99) at 8 threads for `dtw` and 2.96x (2.76-3.22) for `sspd`, against the 0.98x
+  and 0.93x of the same interpreter without the declaration. The pure-Python control
+  medians 2.73x in the same session, which is why the claim here is "about 3x" rather
+  than the second digit of any one row.
+- Why Beta and not Stable is written up in `known_limitations.md`: the hazard that
+  survives the declaration lives in rust-numpy's borrow bookkeeping and fires only when
+  the caller turns off numpy's own refcount guard, which is one `refcheck=False` away
+  from being somebody else's process.
 
 ### Changed
 

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Thread-scaling measurement behind the free-threading section of the docs.
 
-`mk_docs/docs/known_limitations.md` ("Free-threaded Python") claims that the
-free-threaded CPython builds buy nothing as shipped and everything once the GIL
-is actually off. This script is how that claim is produced and re-checked; it is
-not part of the release benchmark (`run_benchmark.sh`) because it measures
-*scaling across worker counts*, not one implementation against another, and it
-has to be run under several interpreters to say anything at all.
+`mk_docs/docs/known_limitations.md` ("Free-threaded Python") claims that the speed-up on a
+free-threaded CPython build comes from the `gil_used = false` declaration rather than from
+the interpreter or the Rust code. This script is how that claim is produced and re-checked;
+it is not part of the release benchmark (`run_benchmark.sh`) because it measures
+*scaling across worker counts*, not one implementation against another, and it has to be run
+under several interpreters to say anything at all.
 
 What it does: runs the same fixed number of identical tasks on 1, 2, 4 and 8
 threads and reports the best wall clock of each. The job count is deliberately
@@ -31,11 +31,14 @@ Run it once per interpreter, on the same machine and the same build:
     # GIL build (the baseline a normal user has)
     python scripts/benchmark/free_threaded_scaling.py
 
-    # free-threaded build, as it ships today (GIL re-enabled on import)
+    # free-threaded build, as it ships: `gil_used = false` keeps the GIL off, so the
+    # default policy is already the interesting one
     /path/to/3.14t/bin/python scripts/benchmark/free_threaded_scaling.py
 
-    # free-threaded build, GIL forced off past the missing declaration
-    PYTHON_GIL=0 /path/to/3.14t/bin/python scripts/benchmark/free_threaded_scaling.py
+The docs table also has a column for the same interpreter *without* that declaration. It
+cannot be reproduced from this tree: build from the commit before the declaration landed,
+or set ``PYTHON_GIL=0`` on a wheel built from it. Setting that variable on the shipped
+wheel changes nothing, because the GIL is already off.
 
 The header records which of those three you are looking at, so the rows can be
 pasted into a table without guesswork.

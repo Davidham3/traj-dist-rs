@@ -154,8 +154,19 @@ pub mod binding;
 use pyo3::prelude::*;
 
 /// Trajectory distance calculation library
+///
+/// `gil_used = false` is a promise to a free-threaded interpreter that this module is
+/// safe to import with the GIL switched off, so the GIL stays off and the wheel ships
+/// as a supported `cp*t` build. It covers every entry point below, not only the two
+/// batch functions that call `py.detach()`: nothing here mutates a global (the single
+/// flag is `AtomicBool`), the only `unsafe impl Send`/`Sync` is the zero-copy
+/// trajectory view, and the free-threaded suite is green with the GIL off. What the
+/// promise does not buy is isolation from the caller: a call reads input arrays in
+/// place, so writing to them from another thread mid-call changes the answer. That
+/// boundary is documented under "Free-threaded Python" in `known_limitations.md`, and
+/// `py_tests/test_free_threaded.py` keeps both halves honest.
 #[cfg(feature = "python-binding")]
-#[pymodule]
+#[pymodule(gil_used = false)]
 fn _lib(_py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
     // Register the DpResult class
     m.add_class::<crate::binding::PyDpResult>()?;
