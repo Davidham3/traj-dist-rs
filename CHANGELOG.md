@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+#### Wheels For CPython 3.14
+- `[tool.cibuildwheel] skip` carried `cp314*` while `requires-python` said `>=3.10`: a
+  3.14 user matched no wheel and fell back to compiling the crate from the sdist. The
+  entry is gone, so the release matrix is 25 wheels (GIL CPython 3.10-3.14 over linux
+  x86_64/aarch64, macOS x86_64/arm64, Windows AMD64) where it was 20.
+  `requires-python` is unchanged - it already claimed 3.14; the wheels caught up.
+- Measured before claiming it, on CPython 3.14.4: cibuildwheel 3.3.1 - the version the
+  build workflow pins - running in the same `manylinux_2_28_x86_64` image produces a
+  repaired `cp314-cp314-manylinux_2_28_x86_64` wheel with no source change, and its own
+  `test-command` reports `396 passed`: the 398-test suite minus the two
+  `test_debug_metainfo.py` tests that command ignores. The `test` extra cibuildwheel
+  installs still resolves on 3.14 - `polars<2` picks `polars-runtime-32 1.44.2`, a
+  `cp310-abi3` wheel, so that pin is not a blocker.
+- Free-threaded builds stay out, and now by name: dropping `cp314*` alone also admits
+  `cp314t-*`, 5 more identifiers. A `cp314t` wheel does build and passes the contract
+  checks on a `Py_GIL_DISABLED=1` interpreter, but importing it puts the GIL back on -
+  `RuntimeWarning: The global interpreter lock (GIL) has been enabled to load module
+  'traj_dist_rs._lib', which has not declared that it can run safely without the GIL`.
+  A wheel that silently undoes the point of its own tier is worse than no wheel, so
+  `skip` names the pattern (`cp*t-*`): enabling the tier needs a declaration in the
+  bindings plus a threaded test, not a version bump.
+- `Programming Language :: Python :: 3.14` joins the classifiers (checked against
+  PyPI's live classifier list), the README's supported-version line names 3.14, and the
+  TestPyPI install smoke matrix in `.github/workflows/test-release.yml` gains 3.14.
+- `skip` also loses `pp*`: cibuildwheel 3.x moved PyPy behind its `enable` option, so
+  the group was never on and the selector filtered nothing; it only printed
+  `Invalid skip selector: 'pp*' ... This selector will have no effect` on every build.
+  PyPy stays out of the matrix - the entry was decoration, not a filter.
+
 ---
 
 ## [1.0.0-rc.7] - 2026-12-08
