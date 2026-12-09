@@ -38,6 +38,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Invalid skip selector: 'pp*' ... This selector will have no effect` on every build.
   PyPy stays out of the matrix - the entry was decoration, not a filter.
 
+### Changed
+
+#### Packaging Metadata
+- `package.homepage` is gone. It held the GitHub URL that `package.repository` already
+  held - crates.io published both fields with the identical value for 1.0.0-rc.7 - and
+  the cargo in the wheel build image reports
+  `package.homepage is redundant with package.repository` on every build. `repository`
+  and the docs.rs `documentation` stay, so no link is lost; the CI metadata check reads
+  `repository`, not `homepage`. Nothing moved on the Python side either: maturin does
+  not read `package.homepage`, and the rc.7 wheel's METADATA carries no `Home-page`
+  field.
+
 ---
 
 ## [1.0.0-rc.7] - 2026-12-08

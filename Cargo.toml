@@ -7,7 +7,6 @@ authors = ["Chao Song"]
 license = "MIT"
 description = "High-performance trajectory distance & similarity measures in Rust with Python bindings"
 documentation = "https://docs.rs/traj-dist-rs/latest/traj_dist_rs/"
-homepage = "https://github.com/Davidham3/traj-dist-rs"
 repository = "https://github.com/Davidham3/traj-dist-rs"
 readme = "README.md"
 keywords = ["trajectory", "similarity", "dtw", "frechet", "distance"]
