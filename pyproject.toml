@@ -123,7 +123,7 @@ test-extras = ["test"]
 test-command = "pytest {project}/py_tests -v --ignore={project}/py_tests/test_debug_metainfo.py"
 
 [tool.cibuildwheel.linux]
-# Build for x86_64 and aarch64 with both glibc and musl
+# Build for x86_64 and aarch64, glibc only (musllinux is excluded by `skip`)
 archs = ["x86_64", "aarch64"]
 environment = { CARGO_TERM_COLOR = "always" }
 
