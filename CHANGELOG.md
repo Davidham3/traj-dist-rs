@@ -42,6 +42,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Invalid skip selector: 'pp*' ... This selector will have no effect` on every build.
   PyPy stays out of the matrix - the entry was decoration, not a filter.
 
+#### Free-Threaded Concurrency Audit
+- `py_tests/test_free_threaded.py`: 33 tests aimed at the surfaces a GIL-free
+  interpreter would share with no lock between threads - both `#[pyclass]` types under
+  concurrent reads, `DpResult.matrix` (every read clones), one `Metric` serving ten
+  concurrent batch calls across all eight algorithms, concurrent `pickle` decoding of
+  one payload, `show_progress=True` combined with `parallel=True`, and caller arrays
+  that come back unchanged after 50 overlapping batch calls. Two gates decide what runs:
+  `Py_GIL_DISABLED` for the build, `sys._is_gil_enabled()` for whether the GIL survived
+  importing us. On the GIL builds CI uses, 22 run and 11 skip; on CPython 3.14.4t under
+  the default policy 24 run and 9 skip; with `PYTHON_GIL=0`, all 33.
+- `tests/thread_safety.rs`: 4 tests. Compile-time `Send + Sync` for `DpResult`,
+  `Metric`, `DistanceAlgorithm` and `DistanceType` - the types behind the two
+  `#[pyclass]` newtypes, which pyo3 already requires but never shows in a test run -
+  plus scoped-thread `pdist` calls sharing one `&Metric`, asserting the distance vectors
+  match the sequential run exactly.
+- `scripts/benchmark/free_threaded_scaling.py`: 1/2/4/8-thread scaling for four workload
+  shapes (a millisecond `dtw`, a microsecond `sspd`, a pure-Python control,
+  `pdist(parallel=True)`), with the job count held fixed across worker counts and the
+  best wall clock kept. Three runs of it on one 20-core machine are the reason `skip`
+  stays: at 8 threads the free-threaded build as shipped reaches 0.93x-0.98x, while the
+  same build with `PYTHON_GIL=0` reaches 3.17x-3.56x and the pure-Python control moves
+  with it, which locates the ceiling on the missing declaration rather than on the Rust
+  code. `pdist(parallel=True)` is flat in every column.
+- `mk_docs/docs/known_limitations.md` gains "Free-threaded Python": those numbers, what
+  `#[pymodule(gil_used = false)]` would commit to, and the hazard that outlives any such
+  declaration because the bindings read caller arrays in place. Both halves measured: a
+  writer thread landing `traj[0, 0] = 12345.0` during `pdist` moved the answer from
+  327.29 to 12671.08 on a GIL build and a GIL-free one alike (both release the GIL to
+  run Rayon), while `ndarray.resize` mid-call drew `ValueError` from numpy's refcount
+  guard on 971,240 consecutive attempts - and with that guard switched off by
+  `refcheck=False`, the free-threaded run aborted inside rust-numpy 0.26's borrow
+  bookkeeping while the GIL run survived. Same race, different winner, which is why
+  neither is reported as safe. `installation.md` sends a free-threaded installer to that
+  section instead of leaving them to read a missing wheel as a broken package.
+
 ### Changed
 
 #### Packaging Metadata
@@ -53,6 +88,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `repository`, not `homepage`. Nothing moved on the Python side either: maturin does
   not read `package.homepage`, and the rc.7 wheel's METADATA carries no `Home-page`
   field.
+
+#### The Assertion That Asserted Nothing
+- `SyncProgressRef` - the handle that lets the batch progress bar be reached from Rayon
+  workers - now derives `Sync` instead of carrying `unsafe impl Sync for
+  SyncProgressRef<'_>`. Its two payload variants borrow `indicatif::ProgressBar` and
+  `Arc<AtomicU64>`, both already `Sync`, so the derive accepts the type today and would
+  reject the day one of them stops being - which is the whole job the assertion was
+  meant to do, and the hand-written version can only pass. Removing it changes no
+  codegen; verified by compiling and running the suite with `--features
+  parallel,progress`, the only configuration that builds that path.
+- That verification step did not exist. The Rust CI job and `pre_build.sh` ran `cargo
+  test` on default features, which exclude `parallel` and `progress`, so the threaded
+  paths in `src/distance/batch.rs` were never executed there - clippy builds them at
+  step 2, which catches type errors and nothing else. Both now also run `cargo test
+  --features parallel,progress`.
+
 
 ---
 

@@ -178,6 +178,12 @@ impl Drop for ProgressTracker {
 /// not `Sync`. In parallel code, we only need the atomic counter or the
 /// indicatif `ProgressBar` (which is `Sync`), so this wrapper extracts the
 /// sync-safe parts.
+///
+/// `Sync` is derived, not asserted. The two payload variants borrow `ProgressBar` and
+/// `Arc<AtomicU64>`, both already `Sync`, so an `unsafe impl Sync` here would add no
+/// checking: it would only hide the day one of them stopped being `Sync`. The derive
+/// re-checks the bound on every build that enables both features, which is also when the
+/// parallel kernels below actually share this handle across worker threads.
 #[cfg(all(feature = "progress", feature = "parallel"))]
 enum SyncProgressRef<'a> {
     Terminal(&'a ProgressBar),
@@ -197,9 +203,6 @@ impl SyncProgressRef<'_> {
         }
     }
 }
-
-#[cfg(all(feature = "progress", feature = "parallel"))]
-unsafe impl Sync for SyncProgressRef<'_> {}
 
 #[cfg(all(feature = "progress", feature = "parallel"))]
 impl ProgressTracker {

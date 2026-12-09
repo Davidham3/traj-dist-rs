@@ -8,6 +8,12 @@ You can install `traj-dist-rs` using pip:
 pip install traj-dist-rs
 ```
 
+Wheels cover CPython 3.10-3.14. A free-threaded interpreter (`cp314t`) finds none, so an install
+there compiles the crate instead; the extension then works, but importing it switches the GIL back
+on and CPython prints a `RuntimeWarning` saying so. The measurements behind that gap, and what
+`PYTHON_GIL=0` changes, are in
+[Known Limitations](known_limitations.md#free-threaded-python).
+
 ## From crates.io
 
 ```bash

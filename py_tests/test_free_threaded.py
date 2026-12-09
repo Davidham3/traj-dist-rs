@@ -1,0 +1,692 @@
+"""Free-threaded concurrency audit for the Python bindings.
+
+Why this file exists
+--------------------
+
+``pyproject.toml`` keeps free-threaded wheels out of the build matrix by naming
+``cp*t-*`` in ``[tool.cibuildwheel] skip``. The reason is measured rather than
+assumed: importing the extension on a ``Py_GIL_DISABLED=1`` interpreter
+re-enables the GIL, because ``src/lib.rs`` declares a plain ``#[pymodule]`` and
+pyo3 defaults to "this module relies on the GIL". A wheel whose entire purpose is
+parallel threads that switches the GIL back on at import is worse than no wheel at
+all, so the tier is skipped by name.
+
+Lifting that skip needs evidence, and these tests are part of it. They cover the
+places a data race could actually live:
+
+* the two ``#[pyclass]`` types (``DpResult``, ``Metric``) - the only Rust data a
+  free-threaded interpreter would share between threads without a lock;
+* per-call numpy buffers handed out by ``DpResult.matrix``;
+* the progress handle behind ``show_progress=True``, the one Rust object the batch
+  path shares across Rayon workers;
+* the zero-copy input path, where the bindings read a caller's array in place.
+
+Not covered here, because it cannot be from a wheel that enables ``parallel``: the
+once-per-process "parallel feature is disabled" warning. Its flag is an ``AtomicBool``
+and nothing else, and ``cargo test`` covers the code path by compiling it.
+
+The last one is a hazard rather than a bug, and it is documented in
+``mk_docs/docs/known_limitations.md`` ("Free-threaded Python"): a call holds a
+pointer into your buffer, so mutating that buffer from another thread mid-call
+changes the number. Copy the input if it may move.
+
+Gating
+------
+
+Two independent facts decide what runs:
+
+* ``Py_GIL_DISABLED`` - is this a free-threaded *build*?
+* ``sys._is_gil_enabled()`` - is the GIL still off *after* importing our
+  extension? Under the default policy the answer is no, and
+  ``TestGilContract.test_default_policy_re_enables_the_gil_on_import`` pins that.
+
+So on every interpreter we currently ship - and on the GIL builds used locally
+and in CI - only the deterministic tests run: they check that concurrent results
+equal sequential ones, which costs about a second and is meaningful under the GIL
+too. The tests that need calls to overlap are skipped with a reason that names
+the command able to run them.
+
+Running everything
+------------------
+
+Real free-threaded overlap, i.e. what has to be green before shipping ``cp*t``
+wheels::
+
+    uv venv --python 3.14t /tmp/v314t
+    VIRTUAL_ENV=/tmp/v314t uv pip install -e '.[test]'
+    PYTHON_GIL=0 /tmp/v314t/bin/python -m pytest py_tests/test_free_threaded.py
+
+``PYTHON_GIL=0`` is what makes that line meaningful today, without the declaration
+in ``src/lib.rs``. It is the override CPython offers for exactly this case - the
+import stays silent and the GIL stays off - so a green run here exercises our own
+Rust code under real concurrency. It is *not* the same as shipping the
+declaration: the override is the user carrying the risk for every module they
+load, while ``#[pymodule(gil_used = false)]`` is us promising it on our own.
+
+Exercise the parallel-only tests without a GIL-free interpreter, to check the
+test bodies rather than the runtime (overlap is not proven this way)::
+
+    TRAJ_DIST_FT_FORCE=1 python -m pytest py_tests/test_free_threaded.py
+
+Thread *scaling*, as opposed to thread safety, is a measurement rather than a
+test, so it lives in ``scripts/benchmark/free_threaded_scaling.py``.
+"""
+
+import concurrent.futures
+import os
+import pickle
+import subprocess
+import sys
+import sysconfig
+import time
+
+import numpy as np
+import pytest
+import traj_dist_rs
+from traj_dist_rs import _lib
+
+FREE_THREADED_BUILD = bool(sysconfig.get_config_var("Py_GIL_DISABLED"))
+
+#: A build that is free-threaded but whose GIL got switched back on behaves like
+#: a GIL build: the calls are serialised, so overlap cannot be measured.
+GIL_ACTIVE = not FREE_THREADED_BUILD or bool(sys._is_gil_enabled())
+
+#: Set to re-run the overlap tests where they cannot overlap. Useful for checking
+#: that the test bodies are correct on an interpreter that cannot yet run them
+#: for real; it proves nothing about thread-safety.
+FORCE = os.environ.get("TRAJ_DIST_FT_FORCE") == "1"
+
+needs_overlap = pytest.mark.skipif(
+    GIL_ACTIVE and not FORCE,
+    reason=(
+        "calls are serialised by the GIL, so overlapping them proves nothing; "
+        "run on a free-threaded interpreter (see this module's docstring), or "
+        "set TRAJ_DIST_FT_FORCE=1 to check the test bodies only"
+    ),
+)
+
+needs_free_threaded_build = pytest.mark.skipif(
+    not FREE_THREADED_BUILD, reason="needs a Py_GIL_DISABLED=1 interpreter"
+)
+
+WORKERS = 8
+
+
+def make_traj(seed: int, n: int, *, high_latitude: bool = False) -> np.ndarray:
+    """A deterministic trajectory, so every run of this file sees the same numbers.
+
+    Coordinates are ``[lon, lat]``. ``high_latitude`` pushes both latitudes past
+    80 degrees, the region where the Haversine argument in the spherical kernel
+    used to round above 1 and yield NaN before the rc.7 clamp.
+    """
+    rng = np.random.default_rng(seed)
+    lon = rng.uniform(-180.0, 180.0, size=n)
+    if high_latitude:
+        base = rng.choice([-1.0, 1.0])
+        lat = np.clip(base * rng.uniform(80.0, 90.0, size=n), -90.0, 90.0)
+    else:
+        lat = rng.uniform(-90.0, 90.0, size=n)
+    return np.column_stack([lon, lat])
+
+
+def _best_of(rounds, fn):
+    """Best wall-clock time over `rounds`, in seconds."""
+    best = float("inf")
+    for _ in range(rounds):
+        start = time.perf_counter()
+        fn()
+        best = min(best, time.perf_counter() - start)
+    return best
+
+
+@pytest.fixture(scope="module")
+def trajectories():
+    return [make_traj(1000 + i, 40 + i) for i in range(12)]
+
+
+# ---------------------------------------------------------------------------
+# Runs everywhere: the answer must not depend on how calls are interleaved.
+# ---------------------------------------------------------------------------
+
+#: name -> callable(pair of trajectories). Argument order follows the generated
+#: stubs, where ``dist_type`` precedes the algorithm-specific hyperparameters.
+SINGLE_PAIR_ALGORITHMS = [
+    ("sspd", lambda a, b: traj_dist_rs.sspd(a, b, "euclidean")),
+    ("sspd_spherical", lambda a, b: traj_dist_rs.sspd(a, b, "spherical")),
+    ("hausdorff", lambda a, b: traj_dist_rs.hausdorff(a, b, "euclidean")),
+    (
+        "hausdorff_spherical",
+        lambda a, b: traj_dist_rs.hausdorff(a, b, "spherical"),
+    ),
+    ("dtw", lambda a, b: traj_dist_rs.dtw(a, b, "euclidean").distance),
+    (
+        "discret_frechet",
+        lambda a, b: traj_dist_rs.discret_frechet(a, b, "euclidean").distance,
+    ),
+    ("frechet", lambda a, b: traj_dist_rs.frechet(a, b)),
+    ("lcss", lambda a, b: traj_dist_rs.lcss(a, b, "euclidean", 5.0).distance),
+    ("edr", lambda a, b: traj_dist_rs.edr(a, b, "euclidean", 5.0).distance),
+    (
+        "erp_standard",
+        lambda a, b: traj_dist_rs.erp_standard(a, b, "euclidean", [0.0, 0.0]).distance,
+    ),
+    (
+        "erp_compat_traj_dist",
+        lambda a, b: (
+            traj_dist_rs.erp_compat_traj_dist(a, b, "euclidean", [0.0, 0.0]).distance
+        ),
+    ),
+    ("edwp", lambda a, b: traj_dist_rs.edwp(a, b).distance),
+    (
+        "frechet_decision",
+        lambda a, b: traj_dist_rs.is_frechet_distance_at_most(a, b, 1.0),
+    ),
+]
+
+
+class TestConcurrentResultsMatchSequential:
+    """A thread pool must not change a single answer.
+
+    Under the GIL these pass almost by construction, which is the point: they are
+    the same assertions re-run where a race cannot hide behind the lock, once the
+    GIL is off.
+    """
+
+    @pytest.mark.parametrize(
+        "name,call",
+        SINGLE_PAIR_ALGORITHMS,
+        ids=[name for name, _ in SINGLE_PAIR_ALGORITHMS],
+    )
+    def test_same_answer_under_a_thread_pool(self, name, call, trajectories):
+        pairs = [
+            (trajectories[i], trajectories[j])
+            for i in range(len(trajectories))
+            for j in range(i + 1, len(trajectories))
+        ]
+        sequential = [call(a, b) for a, b in pairs]
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            overlapping = list(pool.map(lambda ab: call(*ab), pairs))
+
+        assert overlapping == sequential, (
+            f"{name}: concurrent calls returned something a sequential run never "
+            f"returns for the same inputs"
+        )
+
+    def test_near_antipodal_high_latitude_pairs_agree(self):
+        """The rc.7 Haversine clamp is pure arithmetic, so it must be race-free.
+
+        This is the one numerical corner in the spherical kernel where a last-bit
+        difference is amplified the most: ``1 - a`` is smallest exactly when the
+        argument rounds toward 1.
+        """
+        pairs = [
+            (
+                make_traj(4000 + k, 30, high_latitude=True),
+                make_traj(5000 + k, 34, high_latitude=True),
+            )
+            for k in range(10)
+        ]
+        call = lambda a, b: traj_dist_rs.sspd(a, b, "spherical")  # noqa: E731
+        sequential = [call(a, b) for a, b in pairs]
+        assert all(np.isfinite(d) for d in sequential), sequential
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            overlapping = list(pool.map(lambda ab: call(*ab), pairs))
+
+        assert overlapping == sequential
+
+    def test_identical_inputs_stay_exactly_zero(self, trajectories):
+        """The endpoint guard must not wobble once calls overlap.
+
+        Exact ``0.0`` for an identical pair is a documented rc.7 contract; a
+        shared scratch buffer or a torn read would surface here as a non-zero
+        residual.
+        """
+        algos = [
+            ("sspd", lambda t: traj_dist_rs.sspd(t, t, "euclidean")),
+            ("sspd_spherical", lambda t: traj_dist_rs.sspd(t, t, "spherical")),
+            ("hausdorff", lambda t: traj_dist_rs.hausdorff(t, t, "euclidean")),
+            ("dtw", lambda t: traj_dist_rs.dtw(t, t, "euclidean").distance),
+            (
+                "discret_frechet",
+                lambda t: traj_dist_rs.discret_frechet(t, t, "euclidean").distance,
+            ),
+            ("lcss", lambda t: traj_dist_rs.lcss(t, t, "euclidean", 5.0).distance),
+            ("edr", lambda t: traj_dist_rs.edr(t, t, "euclidean", 5.0).distance),
+            ("edwp", lambda t: traj_dist_rs.edwp(t, t).distance),
+        ]
+        jobs = [(name, fn, t) for name, fn in algos for t in trajectories]
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            results = list(pool.map(lambda job: (job[0], job[1](job[2])), jobs))
+
+        offenders = [(name, value) for name, value in results if value != 0.0]
+        assert not offenders, f"an identical pair stopped being exactly 0: {offenders}"
+
+    def test_batch_pdist_is_reproducible_across_threads(self, trajectories):
+        """Many batch calls in flight, sharing one Metric and one global Rayon pool."""
+        metric = traj_dist_rs.Metric.dtw(type_d="euclidean")
+        reference = traj_dist_rs.pdist(trajectories, metric=metric, parallel=False)
+        flags = [parallel for parallel in (False, True)] * 6
+
+        def call(parallel):
+            return traj_dist_rs.pdist(trajectories, metric=metric, parallel=parallel)
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            got = list(pool.map(call, flags))
+
+        for i, (parallel, array) in enumerate(zip(flags, got)):
+            np.testing.assert_array_equal(
+                array,
+                reference,
+                err_msg=f"batch call {i} (parallel={parallel}) left the sequential reference",
+            )
+
+    def test_caller_buffers_come_back_untouched(self, trajectories):
+        """Overlapping calls may read a caller's array, never write it.
+
+        NumPy inputs that are C-order and ``float64`` are read in place: the
+        bindings keep a pointer into the caller's buffer for the duration of the
+        call (``TrajectoryRef``), which is what makes the zero-copy path fast and
+        also what makes it the one place a stray write would land on user memory.
+        Under a GIL build this is not a free win either - ``pdist`` and ``cdist``
+        release the GIL to run Rayon, so other Python threads really do run while
+        the pointer is live.
+
+        The flip side belongs to the caller and is documented rather than tested
+        here: mutating an input from another thread mid-call changes the number
+        being computed. Copy the array if it might move.
+        """
+        snapshots = [array.copy() for array in trajectories]
+        metric = traj_dist_rs.Metric.dtw(type_d="euclidean")
+
+        def call(_):
+            traj_dist_rs.pdist(trajectories, metric=metric, parallel=True)
+            traj_dist_rs.cdist(
+                trajectories[:4], trajectories[4:], metric=metric, parallel=True
+            )
+            traj_dist_rs.dtw(trajectories[0], trajectories[1], "euclidean")
+            return traj_dist_rs.sspd(trajectories[2], trajectories[3], "euclidean")
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            list(pool.map(call, range(50)))
+
+        for index, (array, snapshot) in enumerate(zip(trajectories, snapshots)):
+            np.testing.assert_array_equal(
+                array,
+                snapshot,
+                err_msg=f"trajectory {index} changed while calls were reading it",
+            )
+
+
+# ---------------------------------------------------------------------------
+# Shared pyclass objects: the surfaces a free-threaded interpreter hands to
+# several threads at once with no GIL to serialise the access.
+# ---------------------------------------------------------------------------
+
+
+class TestSharedPyclassObjects:
+    @needs_overlap
+    def test_dp_result_fields_survive_concurrent_reads(self):
+        """``DpResult`` is read-only, but concurrent reads still have to agree."""
+        a, b = make_traj(11, 60), make_traj(12, 64)
+        result = traj_dist_rs.dtw(a, b, "euclidean", use_full_matrix=True)
+        expected_distance = result.distance
+        expected_matrix = result.matrix.copy()
+
+        def read(_):
+            return result.distance, result.matrix, repr(result)
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            out = list(pool.map(read, range(200)))
+
+        for distance, matrix, text in out:
+            assert distance == expected_distance
+            assert text.startswith("DpResult(distance=")
+            np.testing.assert_array_equal(matrix, expected_matrix)
+
+    @needs_overlap
+    def test_matrix_getter_hands_out_copies_not_aliases(self):
+        """Every read clones, so one thread cannot write into another's array.
+
+        If this ever starts returning the same buffer, that is a data race
+        waiting for a user who mutates the array they were handed.
+        """
+        a, b = make_traj(13, 60), make_traj(14, 64)
+        result = traj_dist_rs.dtw(a, b, "euclidean", use_full_matrix=True)
+        first = result.matrix
+        second = result.matrix
+        assert first is not second
+
+        first[:] = -12345.0
+        assert (second != -12345.0).all()
+        assert (result.matrix != -12345.0).all()
+
+    @needs_overlap
+    def test_one_metric_serves_many_threads(self, trajectories):
+        """``Metric`` is frozen at construction and only read afterwards.
+
+        Each metric is shared by 10 concurrent batch calls, half of them
+        multi-threaded inside Rust, which is the shape a user's code takes.
+        """
+        metrics = [
+            traj_dist_rs.Metric.sspd(type_d="euclidean"),
+            traj_dist_rs.Metric.dtw(type_d="spherical"),
+            traj_dist_rs.Metric.hausdorff(type_d="euclidean"),
+            traj_dist_rs.Metric.lcss(eps=5.0, type_d="euclidean"),
+            traj_dist_rs.Metric.edr(eps=5.0, type_d="euclidean"),
+            traj_dist_rs.Metric.erp(g=[0.0, 0.0], type_d="euclidean"),
+            traj_dist_rs.Metric.edwp(),
+            traj_dist_rs.Metric.frechet(),
+        ]
+        expected = {
+            index: traj_dist_rs.pdist(trajectories, metric=metric, parallel=False)
+            for index, metric in enumerate(metrics)
+        }
+        jobs = [
+            (index, metric, parallel)
+            for index, metric in enumerate(metrics)
+            for parallel in (True, False) * 5
+        ]
+
+        def call(job):
+            index, metric, parallel = job
+            return index, traj_dist_rs.pdist(
+                trajectories, metric=metric, parallel=parallel
+            )
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            out = list(pool.map(call, jobs))
+
+        for index, array in out:
+            np.testing.assert_array_equal(
+                array,
+                expected[index],
+                err_msg=f"metric {index} served a different answer from a thread",
+            )
+
+    @needs_overlap
+    def test_pickle_round_trip_under_concurrency(self):
+        """``__reduce__`` and the bincode decoder running on many threads at once."""
+        a, b = make_traj(15, 60), make_traj(16, 64)
+        payloads = [
+            pickle.dumps(traj_dist_rs.dtw(a, b, "euclidean", use_full_matrix=True))
+            for _ in range(200)
+        ]
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            restored = list(pool.map(pickle.loads, payloads))
+
+        assert all(r.distance == restored[0].distance for r in restored)
+        assert all(np.array_equal(r.matrix, restored[0].matrix) for r in restored)
+
+    @needs_overlap
+    def test_trailing_pickle_bytes_still_rejected_from_threads(self):
+        """The rc.7 decode hardening must not go racy when decode is concurrent.
+
+        Trailing bytes after the encoded value are the rc.7 contract
+        (``__dp_result_from_pickle`` rejects them with ``RuntimeError``); the same
+        payload decoded 100 times in parallel must be rejected every time.
+        """
+        a, b = make_traj(17, 60), make_traj(18, 64)
+        handler, args, _ = traj_dist_rs.dtw(a, b, "euclidean").__reduce__()
+        # getattr, not `handler.__name`: the decoder's dunder name is private-name
+        # mangled inside a class body, so the attribute would not be found.
+        decode_pickle = getattr(_lib, "__dp_result_from_pickle")
+        hostile = args[0] + b"\x00"
+
+        def decode(payload):
+            try:
+                decode_pickle(payload)
+            except RuntimeError:
+                return "rejected"
+            except Exception as exc:  # pragma: no cover - would be a contract break
+                return f"wrong-error:{type(exc).__name__}"
+            return "accepted"
+
+        payloads = [hostile] * 50 + [args[0]] * 50
+        with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            outcomes = list(pool.map(decode, payloads))
+
+        assert outcomes[:50] == ["rejected"] * 50, outcomes[:50]
+        assert outcomes[50:] == ["accepted"] * 50, outcomes[50:]
+
+    @needs_overlap
+    def test_one_dp_result_can_be_shared_and_garbage_collected(self):
+        """Threads that only read one result, then drop it on their own thread.
+
+        pyo3 requires ``Send`` because the interpreter may drop a pyclass on a
+        thread other than the one that created it; this exercises that path with
+        matrices attached rather than asserting the marker trait.
+        """
+        a, b = make_traj(19, 80), make_traj(20, 90)
+
+        def build_and_read(_):
+            result = traj_dist_rs.dtw(a, b, "euclidean", use_full_matrix=True)
+            return result.distance, float(np.asarray(result.matrix).sum())
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            out = list(pool.map(build_and_read, range(100)))
+
+        assert len({distance for distance, _ in out}) == 1
+        assert len({total for _, total in out}) == 1
+
+
+# ---------------------------------------------------------------------------
+# Batch paths with side effects: the progress handle, which is the only Rust object
+# the batch path shares across worker threads.
+# ---------------------------------------------------------------------------
+
+
+class TestProgressAndWarningPaths:
+    @needs_overlap
+    def test_pdist_with_progress_matches_without(self, trajectories, capfd):
+        """``show_progress=True`` with ``parallel=True`` is the one place a Rust
+        object is shared across rayon workers: ``SyncProgressRef``, which derives
+        ``Sync`` rather than asserting it."""
+        metric = traj_dist_rs.Metric.dtw(type_d="euclidean")
+        reference = traj_dist_rs.pdist(trajectories, metric=metric, parallel=True)
+
+        def call(parallel):
+            return traj_dist_rs.pdist(
+                trajectories, metric=metric, parallel=parallel, show_progress=True
+            )
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            out = list(pool.map(call, [True, False] * 12))
+
+        for array in out:
+            np.testing.assert_array_equal(array, reference)
+        # The progress bar goes to stderr; stdout must stay untouched.
+        assert capfd.readouterr().out == ""
+
+    @needs_overlap
+    def test_cdist_with_progress_matches_without(self, trajectories):
+        """cdist drives its progress bar per row instead of per pair."""
+        metric = traj_dist_rs.Metric.hausdorff(type_d="euclidean")
+        reference = traj_dist_rs.cdist(trajectories, trajectories, metric=metric)
+
+        def call(parallel):
+            return traj_dist_rs.cdist(
+                trajectories,
+                trajectories,
+                metric=metric,
+                parallel=parallel,
+                show_progress=True,
+            )
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            out = list(pool.map(call, [True, False] * 12))
+
+        for array in out:
+            np.testing.assert_array_equal(array, reference)
+
+
+# ---------------------------------------------------------------------------
+# Input validation under concurrency. The rc.7 pre-flight checks are per call,
+# not per process, so they should hold regardless of interleaving.
+# ---------------------------------------------------------------------------
+
+REJECTIONS = [
+    (
+        "lcss_negative_eps",
+        lambda: traj_dist_rs.lcss([[0.0, 0.0]], [[1.0, 1.0]], "euclidean", -1.0),
+    ),
+    (
+        "edr_nan_eps",
+        lambda: traj_dist_rs.edr([[0.0, 0.0]], [[1.0, 1.0]], "euclidean", float("nan")),
+    ),
+    (
+        "frechet_nan_threshold",
+        lambda: traj_dist_rs.is_frechet_distance_at_most(
+            [[0.0, 0.0]], [[1.0, 1.0]], float("nan")
+        ),
+    ),
+    (
+        "metric_erp_short_g",
+        lambda: traj_dist_rs.Metric.erp(g=[0.0], type_d="euclidean"),
+    ),
+    (
+        "metric_erp_nan_g",
+        lambda: traj_dist_rs.Metric.erp(g=[float("nan"), 0.0], type_d="euclidean"),
+    ),
+]
+
+
+def _outcome(call):
+    try:
+        call()
+    except ValueError:
+        return "ValueError"
+    except Exception as exc:  # pragma: no cover - would be a contract break
+        return f"other:{type(exc).__name__}"
+    return "no-error"
+
+
+@pytest.mark.parametrize("name,call", REJECTIONS, ids=[name for name, _ in REJECTIONS])
+def test_rejections_are_still_value_errors_under_a_thread_pool(name, call):
+    with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        outcomes = list(pool.map(lambda _: _outcome(call), range(24)))
+
+    assert outcomes == ["ValueError"] * 24, (
+        f"{name} stopped rejecting cleanly: {outcomes}"
+    )
+
+
+# ---------------------------------------------------------------------------
+# The GIL itself.
+# ---------------------------------------------------------------------------
+
+
+class TestGilContract:
+    """What the default interpreter policy does with our extension today.
+
+    These probes deliberately strip ``PYTHON_GIL`` from the child environment: a
+    user who runs with ``PYTHON_GIL=0`` has taken the "at your own risk" path
+    CPython offers, and that must not change what these tests report. They ask
+    one question - what happens by default - and answer it in a fresh process.
+    """
+
+    @staticmethod
+    def _probe(code: str) -> str:
+        env = {k: v for k, v in os.environ.items() if k != "PYTHON_GIL"}
+        proc = subprocess.run(
+            [sys.executable, "-c", code],
+            capture_output=True,
+            text=True,
+            cwd="/",
+            env=env,
+        )
+        assert proc.returncode == 0, f"{code}: {proc.stderr}"
+        return proc.stdout.strip()
+
+    @needs_free_threaded_build
+    def test_default_policy_re_enables_the_gil_on_import(self):
+        """Today's shipped contract, asserted rather than remembered.
+
+        A ``cp314t`` wheel builds and passes the functional checks, but the
+        extension declares no free-thread safety, so CPython switches the GIL
+        back on when it loads it. That is why ``pyproject.toml`` skips the tier.
+        If this test starts failing, it is good news: the declaration landed, so
+        the overlap tests above stop being skipped.
+        """
+        probe = "import sys; print(sys._is_gil_enabled())"
+        seen = {
+            label: self._probe(f"{prefix}{probe}")
+            for label, prefix in (
+                ("never imported", ""),
+                ("extension first", "import traj_dist_rs; "),
+                ("numpy first", "import numpy, traj_dist_rs; "),
+            )
+        }
+        assert seen["never imported"] == "False", (
+            "a free-threaded interpreter must start with the GIL off, or the probe "
+            f"process was not free-threaded at all: {seen}"
+        )
+        assert seen["extension first"] == "True", (
+            "importing the extension is what re-enables the GIL under the default "
+            "policy; if this is now False, `#[pymodule(gil_used = false)]` has "
+            "landed - drop `cp*t-*` from `[tool.cibuildwheel] skip`, add the "
+            f"Free-Threaded classifier, and keep this file running in CI: {seen}"
+        )
+        assert seen["numpy first"] == "True", (
+            f"the outcome must not depend on what was imported first: {seen}"
+        )
+
+    @needs_free_threaded_build
+    def test_import_warns_about_the_gil_and_still_works(self):
+        """The warning a free-threaded user sees today, captured verbatim.
+
+        Pinning the message means the day it changes is a deliberate edit here
+        rather than a silent change in what users experience.
+        """
+        env = {k: v for k, v in os.environ.items() if k != "PYTHON_GIL"}
+        proc = subprocess.run(
+            [sys.executable, "-c", "import traj_dist_rs; print(traj_dist_rs.__file__)"],
+            capture_output=True,
+            text=True,
+            cwd="/",
+            env=env,
+        )
+        assert proc.returncode == 0, proc.stderr
+        assert "global interpreter lock" in proc.stderr.lower(), proc.stderr
+        assert "traj_dist_rs" in proc.stdout
+
+    @pytest.mark.skipif(GIL_ACTIVE, reason="needs an interpreter that stays GIL-free")
+    def test_distances_actually_run_in_parallel(self):
+        """Proof that a GIL-free build buys something, not just a clean import.
+
+        The single-pair functions never release the GIL (only the batch paths
+        detach), so a GIL-free interpreter has to overlap them at the call
+        boundary. Measured on a 20-core machine, this shape reaches ~2.5x on 4
+        workers and ~3.5x on 8; the full curve, with a pure-Python control, is
+        ``scripts/benchmark/free_threaded_scaling.py``. If this drops below 2x,
+        shipping ``cp*t`` wheels would advertise a benefit they do not deliver.
+        """
+        a, b = make_traj(21, 400), make_traj(22, 400)
+
+        def workload():
+            total = 0.0
+            for _ in range(120):
+                total += traj_dist_rs.dtw(a, b, "euclidean").distance
+            return total
+
+        def run(workers):
+            # Same job count for every worker count: 4 jobs on 1 worker and 4 jobs
+            # on 4 workers, so the wall clock differs only by how they overlap.
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+                return _best_of(
+                    5,
+                    lambda: [
+                        f.result() for f in [pool.submit(workload) for _ in range(4)]
+                    ],
+                )
+
+        serial = run(1)
+        parallel = run(4)
+        speedup = serial / parallel
+        assert speedup >= 2.0, (
+            f"a GIL-free interpreter should overlap these calls: 4 workers only "
+            f"reached {speedup:.2f}x over 1 worker ({serial:.3f}s vs {parallel:.3f}s)"
+        )

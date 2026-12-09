@@ -43,6 +43,13 @@ jobs:
       - name: Run Rust integration tests
         run: cargo test --tests --verbose
 
+      # The default-feature runs above never compile the `parallel`/`progress`
+      # code paths (both are off by default), so the batch kernels and the shared
+      # progress handle went unchecked here even though the wheel build does use
+      # them. This costs one compile and closes that hole.
+      - name: Run Rust tests with the batch features enabled
+        run: cargo test --features parallel,progress --verbose
+
       - name: Compile-check the Rust notebook used by the docs
         run: python3 scripts/check_rust_notebook.py
 

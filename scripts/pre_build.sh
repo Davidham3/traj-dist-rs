@@ -47,6 +47,11 @@ echo ""
 echo "[3/13] Rust unit tests (cargo test)..."
 cargo test
 
+# `parallel` and `progress` are off by default, so the run above never compiles
+# src/distance/batch.rs's threaded paths or the progress handle shared across
+# them. Clippy builds that code at step 2; this step executes it.
+cargo test --features parallel,progress
+
 # ==========================================
 # Step 3.5: README Rust examples test
 # ==========================================
