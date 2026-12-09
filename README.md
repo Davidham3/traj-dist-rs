@@ -199,7 +199,7 @@ pip install traj-dist-rs
 - **NumPy**: >= 1.21 (the only runtime dependency)
 - **Platform**: Linux, macOS, or Windows
 
-### From crates.io (Python)
+### From crates.io
 
 ```bash
 cargo add traj-dist-rs --features parallel

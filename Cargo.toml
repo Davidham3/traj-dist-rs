@@ -1,6 +1,6 @@
 [package]
 name = "traj-dist-rs"
-version = "1.0.0-rc.7"
+version = "1.0.0-rc.8"
 edition = "2024"
 rust-version = "1.85"
 authors = ["Chao Song"]
