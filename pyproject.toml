@@ -126,7 +126,17 @@ build-frontend = "build[uv]"
 # limitations for what that promise covers. PyPy needs no entry:
 # cibuildwheel 3.x keeps it behind `enable`, and skipping a group that was never enabled
 # is a warning, not a filter.
-skip = "*musllinux*"
+#
+# 3.15 is capped explicitly rather than left to the absence of a skip entry. cibuildwheel
+# 3.3.1 (pinned in the build workflow) does not list CPython 3.15, so this selects
+# nothing today; it exists so that bumping cibuildwheel cannot quietly start building
+# interpreters the rest of the toolchain refuses. 3.15.0 is still at alpha 6, and pyo3
+# 0.26 rejects it outright:
+#   error: the configured Python interpreter version (3.15) is newer than PyO3's maximum
+#   supported version (3.14)
+# Supporting 3.15 therefore means pyo3 0.26 -> 0.30 plus the numpy/pyo3-stub-gen bumps
+# that come with it, once 3.15 is final. Drop this pattern then.
+skip = "*musllinux* cp315*"
 test-extras = ["test"]
 # The free-threaded wheels are built but not tested by this command. The `test` extra
 # needs polars, polars publishes no free-threaded wheels (a `cp*t` interpreter accepts

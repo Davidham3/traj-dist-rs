@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+#### The Wheel Matrix Is Explicitly Capped At CPython 3.14
+- `[tool.cibuildwheel] skip` now carries `cp315*`. Nothing is selected by it while the
+  build workflow pins cibuildwheel 3.3.1, which does not list CPython 3.15 at all: the
+  pattern exists so that bumping cibuildwheel cannot start building interpreters the
+  rest of the toolchain refuses. Measured today: `uv venv --python 3.15` resolves to
+  `3.15.0a6`, so 3.15 is still alpha, and building this crate against it fails in pyo3
+  0.26 with `error: the configured Python interpreter version (3.15) is newer than
+  PyO3's maximum supported version (3.14)`. Supporting 3.15 is therefore a pyo3
+  0.26 -> 0.30 upgrade plus the `numpy`/`pyo3-stub-gen` bumps that come with it, to be
+  done once 3.15 is final rather than into an unstable ABI
+
 ---
 
 ## [1.0.0-rc.8] - 2026-12-09
