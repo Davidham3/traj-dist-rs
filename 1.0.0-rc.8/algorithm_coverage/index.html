@@ -1,0 +1,1241 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+        <link rel="canonical" href="https://davidham3.github.io/traj-dist-rs/1.0.0-rc.8/algorithm_coverage/">
+      
+      
+        <link rel="prev" href="../usage_for_rust/">
+      
+      
+        <link rel="next" href="../known_limitations/">
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.5.3, mkdocs-material-9.5.18">
+    
+    
+      
+        <title>Algorithm Coverage - traj-dist-rs</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.66ac8b77.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.06af60db.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/_mkdocstrings.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+    
+  <meta name="google-site-verification" content="N7UCH_IISEJrpFFZ_3sC2SEUZAjKGvwWEJtZ3y9tbFI" />
+
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#algorithm-coverage" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="traj-dist-rs" class="md-header__button md-logo" aria-label="traj-dist-rs" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54Z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3V6m0 5h18v2H3v-2m0 5h18v2H3v-2Z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            traj-dist-rs
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Algorithm Coverage
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12 20 8.69Z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12c0-2.42-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12 20 8.69Z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var media,input,key,value,palette=__md_get("__palette");if(palette&&palette.color){"(prefers-color-scheme)"===palette.color.media&&(media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']"),palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent"));for([key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      <label class="md-header__button md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.516 6.516 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5Z"/></svg>
+      </label>
+      <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.516 6.516 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5Z"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11h12Z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41Z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="traj-dist-rs" class="md-nav__button md-logo" aria-label="traj-dist-rs" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54Z"/></svg>
+
+    </a>
+    traj-dist-rs
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Home
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Installation
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage_for_python/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Python User Guide
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage_for_rust/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Rust User Guide
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  <span class="md-ellipsis">
+    Algorithm Coverage
+  </span>
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  <span class="md-ellipsis">
+    Algorithm Coverage
+  </span>
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#capability-matrix" class="md-nav__link">
+    <span class="md-ellipsis">
+      Capability matrix
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#euclidean-only-algorithms" class="md-nav__link">
+    <span class="md-ellipsis">
+      Euclidean-only algorithms
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Euclidean-only algorithms">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#cost-of-the-exact-continuous-frechet" class="md-nav__link">
+    <span class="md-ellipsis">
+      Cost of the exact continuous Fréchet
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#return-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      Return types
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#relationship-to-traj-dist" class="md-nav__link">
+    <span class="md-ellipsis">
+      Relationship to traj-dist
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Relationship to traj-dist">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#not-implemented-sowd" class="md-nav__link">
+    <span class="md-ellipsis">
+      Not implemented: SOWD
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#migration-notes-for-the-api-itself" class="md-nav__link">
+    <span class="md-ellipsis">
+      Migration notes for the API itself
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#hyperparameters-units-and-ranges" class="md-nav__link">
+    <span class="md-ellipsis">
+      Hyperparameters: units and ranges
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#rust-entry-points" class="md-nav__link">
+    <span class="md-ellipsis">
+      Rust entry points
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#see-also" class="md-nav__link">
+    <span class="md-ellipsis">
+      See also
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../known_limitations/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Known Limitations
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../performance/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Performance
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../benchmark_guide/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Benchmark Reproduction Guide
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api_reference/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    API Reference
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#capability-matrix" class="md-nav__link">
+    <span class="md-ellipsis">
+      Capability matrix
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#euclidean-only-algorithms" class="md-nav__link">
+    <span class="md-ellipsis">
+      Euclidean-only algorithms
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Euclidean-only algorithms">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#cost-of-the-exact-continuous-frechet" class="md-nav__link">
+    <span class="md-ellipsis">
+      Cost of the exact continuous Fréchet
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#return-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      Return types
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#relationship-to-traj-dist" class="md-nav__link">
+    <span class="md-ellipsis">
+      Relationship to traj-dist
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Relationship to traj-dist">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#not-implemented-sowd" class="md-nav__link">
+    <span class="md-ellipsis">
+      Not implemented: SOWD
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#migration-notes-for-the-api-itself" class="md-nav__link">
+    <span class="md-ellipsis">
+      Migration notes for the API itself
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#hyperparameters-units-and-ranges" class="md-nav__link">
+    <span class="md-ellipsis">
+      Hyperparameters: units and ranges
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#rust-entry-points" class="md-nav__link">
+    <span class="md-ellipsis">
+      Rust entry points
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#see-also" class="md-nav__link">
+    <span class="md-ellipsis">
+      See also
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+<h1 id="algorithm-coverage">Algorithm Coverage</h1>
+<p>This page states exactly what <code>traj-dist-rs</code> implements: which distance types each
+algorithm accepts, which hyperparameters it requires, what it returns, and how every
+entry point relates to the original <a href="https://github.com/bguillouet/traj-dist">traj-dist</a>
+library. It is written for two readers: someone picking a measure, and someone porting
+code off traj-dist.</p>
+<p>Everything here is checked against the shipped implementation. Degenerate inputs,
+sentinel values, and the conventions this library deliberately keeps (or drops) from the
+papers are covered in <a href="../known_limitations/">Known Limitations</a>.</p>
+<h2 id="capability-matrix">Capability matrix</h2>
+<table>
+<thead>
+<tr>
+<th>Algorithm</th>
+<th>Euclidean</th>
+<th>Spherical</th>
+<th>Required hyperparameter</th>
+<th><code>Metric</code> factory</th>
+<th><code>pdist</code> / <code>cdist</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SSPD</td>
+<td>yes</td>
+<td>yes</td>
+<td>none</td>
+<td><code>Metric.sspd(type_d=...)</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>DTW</td>
+<td>yes</td>
+<td>yes</td>
+<td>none</td>
+<td><code>Metric.dtw(type_d=...)</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Hausdorff</td>
+<td>yes</td>
+<td>yes</td>
+<td>none</td>
+<td><code>Metric.hausdorff(type_d=...)</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>LCSS</td>
+<td>yes</td>
+<td>yes</td>
+<td><code>eps</code></td>
+<td><code>Metric.lcss(eps, type_d=...)</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>EDR (paper definition)</td>
+<td>yes</td>
+<td>yes</td>
+<td><code>eps</code></td>
+<td><code>Metric.edr(eps, type_d=...)</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>EDR (traj-dist compatible)</td>
+<td>yes</td>
+<td>yes</td>
+<td><code>eps</code></td>
+<td><code>Metric.edr_compat_traj_dist(eps, type_d=...)</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>ERP (standard)</td>
+<td>yes</td>
+<td>yes</td>
+<td><code>g</code></td>
+<td><code>Metric.erp(g, type_d=...)</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>ERP (traj-dist compatible)</td>
+<td>yes</td>
+<td>yes</td>
+<td><code>g</code></td>
+<td><code>Metric.erp_compat_traj_dist(g, type_d=...)</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Discrete Fréchet</td>
+<td>yes</td>
+<td>no</td>
+<td>none</td>
+<td><code>Metric.discret_frechet(type_d=...)</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Fréchet (continuous)</td>
+<td>yes</td>
+<td>no</td>
+<td>none</td>
+<td><code>Metric.frechet()</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>EDwP</td>
+<td>yes</td>
+<td>no</td>
+<td>none</td>
+<td><code>Metric.edwp()</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>SOWD</td>
+<td>not implemented</td>
+<td>not implemented</td>
+<td>n/a</td>
+<td>none</td>
+<td>no</td>
+</tr>
+</tbody>
+</table>
+<p>There are no other algorithms in the library. The Rust batch enum
+(<code>traj_dist_rs::distance::batch::DistanceAlgorithm</code>) has exactly eleven variants:
+<code>SSPD</code>, <code>DTW</code>, <code>Hausdorff</code>, <code>LCSS { eps }</code>, <code>EDR { eps }</code>, <code>EDRCompatTrajDist { eps }</code>,
+<code>ERP { g }</code>, <code>ERPCompatTrajDist { g }</code>, <code>DiscretFrechet</code>, <code>EDwP</code>, <code>Frechet</code>.</p>
+<p>Continuous Fréchet has one more public entry point besides <code>frechet()</code>:
+<code>is_frechet_distance_at_most(t1, t2, eps) -&gt; bool</code>, the exact decision predicate the value
+is produced from. It is Euclidean-only, takes no distance-type argument, accepts one-point
+curves, and raises <code>ValueError</code> if either curve is empty. See
+<a href="../known_limitations/#the-continuous-frechet-kernel">Known Limitations</a> for what it
+certifies and where its rounding envelope starts.</p>
+<h2 id="euclidean-only-algorithms">Euclidean-only algorithms</h2>
+<p>Continuous Fréchet, Discrete Fréchet and EDwP have no spherical variant. Each of the
+three rejects <code>spherical</code> where a distance type can be named at all:</p>
+<table>
+<thead>
+<tr>
+<th>Call</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>discret_frechet(t1, t2, "spherical")</code></td>
+<td><code>ValueError: Invalid distance type 'Spherical'. Only 'euclidean' is supported for discret_frechet</code></td>
+</tr>
+<tr>
+<td><code>discret_frechet(t1, t2)</code></td>
+<td><code>TypeError: discret_frechet() missing 1 required positional argument: 'dist_type'</code></td>
+</tr>
+<tr>
+<td><code>Metric.discret_frechet(type_d="spherical")</code></td>
+<td><code>ValueError: Discrete Frechet only supports Euclidean distance</code></td>
+</tr>
+<tr>
+<td><code>frechet(t1, t2)</code></td>
+<td>Returns a <code>float</code>. No distance-type parameter: <code>frechet(t1, t2, "euclidean")</code> raises <code>TypeError: frechet() takes 2 positional arguments but 3 were given</code></td>
+</tr>
+<tr>
+<td><code>is_frechet_distance_at_most(t1, t2, eps)</code></td>
+<td>Returns a <code>bool</code>. Same Euclidean-only rule; no distance-type parameter</td>
+</tr>
+<tr>
+<td><code>edwp(t1, t2)</code></td>
+<td>Returns a <code>DpResult</code>. No distance-type parameter at all</td>
+</tr>
+<tr>
+<td><code>Metric.frechet()</code>, <code>Metric.edwp()</code></td>
+<td>No <code>type_d</code> parameter; <code>Metric.frechet(type_d="spherical")</code> raises <code>TypeError: Metric.frechet() takes no keyword arguments</code></td>
+</tr>
+<tr>
+<td>Rust <code>Metric::new(DistanceAlgorithm::Frechet, DistanceType::Spherical)</code> (same for <code>EDwP</code>, <code>DiscretFrechet</code>)</td>
+<td><code>Err(TrajDistError::InvalidParams)</code>, message <code>"&lt;algorithm&gt; only supports Euclidean distance"</code> with algorithm one of <code>Frechet</code>, <code>EDwP</code>, <code>Discret Frechet</code></td>
+</tr>
+</tbody>
+</table>
+<p>So <code>frechet()</code> takes no distance type while <code>discret_frechet(t1, t2, dist_type)</code> requires
+one: the two Fréchet variants do not share a signature.</p>
+<p>The combination is checked in three places, so it cannot be reached by any path: at
+<code>Metric::new</code> construction, again in <code>Metric::distance</code>, and again inside the batch
+entry points. Before 1.0.0-rc.6 the <code>Metric</code> factories did not check it and ran the
+Discrete Fréchet DP over haversine distances.</p>
+<p>Note that traj-dist restricts itself the same way: <code>frechet</code> and <code>discret_frechet</code> in
+traj-dist accept only <code>type_d="euclidean"</code> and raise <code>ValueError</code> otherwise.</p>
+<h3 id="cost-of-the-exact-continuous-frechet">Cost of the exact continuous Fréchet</h3>
+<p><code>frechet()</code> is an exact-first kernel: roughly 50 calls to an <code>O(n*m)</code> decision predicate.
+It is by a wide margin the most expensive measure here. On a pair of random 100-point
+trajectories in this project's development environment it measured about 28 ms, against
+0.11 ms for <code>discret_frechet()</code>, 0.47 ms for <code>sspd()</code> and 0.06 ms for <code>dtw()</code>.
+<a href="../performance/">Performance</a> leaves it out of the speedup tables because the traj-dist
+kernel computes a different quantity, not because it is fast. Precision contract and
+certification: <a href="../known_limitations/#the-continuous-frechet-kernel">The continuous Frechet kernel</a>.</p>
+<h2 id="return-types">Return types</h2>
+<table>
+<thead>
+<tr>
+<th>Algorithm</th>
+<th>Python entry point</th>
+<th>Returns</th>
+<th><code>DpResult.matrix</code> with <code>use_full_matrix=True</code></th>
+<th>Precomputed-matrix entry point</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SSPD</td>
+<td><code>sspd(t1, t2, dist_type)</code></td>
+<td><code>float</code></td>
+<td>n/a</td>
+<td>none</td>
+</tr>
+<tr>
+<td>DTW</td>
+<td><code>dtw(t1, t2, dist_type, use_full_matrix=False)</code></td>
+<td><code>DpResult</code></td>
+<td>flat row-major, <code>(n0+1) x (n1+1)</code> values</td>
+<td><code>dtw_with_matrix</code></td>
+</tr>
+<tr>
+<td>Hausdorff</td>
+<td><code>hausdorff(t1, t2, dist_type)</code></td>
+<td><code>float</code></td>
+<td>n/a</td>
+<td>none</td>
+</tr>
+<tr>
+<td>LCSS</td>
+<td><code>lcss(t1, t2, dist_type, eps, use_full_matrix=False)</code></td>
+<td><code>DpResult</code></td>
+<td>flat row-major, <code>(n0+1) x (n1+1)</code> LCS counts</td>
+<td><code>lcss_with_matrix</code></td>
+</tr>
+<tr>
+<td>EDR</td>
+<td><code>edr(t1, t2, dist_type, eps, use_full_matrix=False)</code></td>
+<td><code>DpResult</code></td>
+<td>flat row-major, <code>(n0+1) x (n1+1)</code></td>
+<td><code>edr_with_matrix</code></td>
+</tr>
+<tr>
+<td>EDR (compatible)</td>
+<td><code>edr_compat_traj_dist(...)</code></td>
+<td><code>DpResult</code></td>
+<td>same</td>
+<td><code>edr_compat_traj_dist_with_matrix</code></td>
+</tr>
+<tr>
+<td>ERP (standard)</td>
+<td><code>erp_standard(t1, t2, dist_type, g, use_full_matrix=False)</code></td>
+<td><code>DpResult</code></td>
+<td>flat row-major, <code>(n0+1) x (n1+1)</code></td>
+<td><code>erp_standard_with_matrix</code></td>
+</tr>
+<tr>
+<td>ERP (compatible)</td>
+<td><code>erp_compat_traj_dist(...)</code></td>
+<td><code>DpResult</code></td>
+<td>same</td>
+<td><code>erp_compat_traj_dist_with_matrix</code></td>
+</tr>
+<tr>
+<td>Discrete Fréchet</td>
+<td><code>discret_frechet(t1, t2, dist_type, use_full_matrix=False)</code></td>
+<td><code>DpResult</code></td>
+<td>flat row-major, <code>(n0+1) x (n1+1)</code></td>
+<td><code>discret_frechet_with_matrix</code></td>
+</tr>
+<tr>
+<td>Fréchet (continuous)</td>
+<td><code>frechet(t1, t2)</code></td>
+<td><code>float</code></td>
+<td>n/a</td>
+<td>none; there is also <code>is_frechet_distance_at_most(t1, t2, eps) -&gt; bool</code></td>
+</tr>
+<tr>
+<td>EDwP</td>
+<td><code>edwp(t1, t2, use_full_matrix=False)</code></td>
+<td><code>DpResult</code></td>
+<td>flat row-major, <code>n0 x n1</code> values</td>
+<td>none</td>
+</tr>
+</tbody>
+</table>
+<p>Two details worth remembering:</p>
+<ul>
+<li><code>matrix</code> is a <strong>flat, row-major 1-D array</strong>, not a 2-D array. Reshape it with
+  <code>result.matrix.reshape(n0 + 1, n1 + 1)</code> (or <code>n0, n1</code> for EDwP).</li>
+<li>The two ERP <code>*_with_matrix</code> functions need the gap distances as separate arguments:
+  <code>erp_standard_with_matrix(distance_matrix, seq0_gap_dists, seq1_gap_dists)</code>, where
+  <code>seq0_gap_dists[i]</code> is the distance from point <code>i</code> of the first trajectory to the gap
+  point. Their lengths must match the matrix shape or the call raises <code>ValueError</code>.</li>
+</ul>
+<p>All <code>*_with_matrix</code> inputs are 2-D <code>float64</code> numpy arrays.</p>
+<h2 id="relationship-to-traj-dist">Relationship to traj-dist</h2>
+<table>
+<thead>
+<tr>
+<th>Algorithm</th>
+<th>traj-dist entry point</th>
+<th>Relationship in traj-dist-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SSPD</td>
+<td><code>sspd(traj_1, traj_2, type_d)</code></td>
+<td>Euclidean values match. Spherical is an intentional divergence: this library returns the <strong>mean</strong> of the two directional spd distances, traj-dist returns their <strong>sum</strong> (2x). No compatible twin</td>
+</tr>
+<tr>
+<td>DTW</td>
+<td><code>dtw(traj_1, traj_2, type_d)</code></td>
+<td>Same accumulated-cost DP, both distance types, no normalisation</td>
+</tr>
+<tr>
+<td>Hausdorff</td>
+<td><code>hausdorff(traj_1, traj_2, type_d)</code></td>
+<td>Same symmetric Hausdorff, both distance types</td>
+</tr>
+<tr>
+<td>LCSS</td>
+<td><code>lcss(traj_1, traj_2, type_d, eps=200)</code></td>
+<td>Same recurrence and normalisation. <code>eps</code> is required here; traj-dist defaults it to <code>200</code></td>
+</tr>
+<tr>
+<td>EDR</td>
+<td><code>edr(traj_1, traj_2, type_d, eps=200)</code></td>
+<td>Two entry points: <code>edr_compat_traj_dist()</code> is bit-exact with traj-dist, <code>edr()</code> follows the paper and can be larger</td>
+</tr>
+<tr>
+<td>ERP</td>
+<td><code>erp(traj_1, traj_2, type_d, g=None)</code></td>
+<td><code>erp_compat_traj_dist()</code> is bit-exact with traj-dist for the same <code>g</code>; <code>erp_standard()</code> is the standard form. <code>g</code> is required here</td>
+</tr>
+<tr>
+<td>Discrete Fréchet</td>
+<td><code>discret_frechet(traj_1, traj_2, type_d="euclidean")</code></td>
+<td>Same DP; traj-dist is Euclidean-only here too</td>
+</tr>
+<tr>
+<td>Fréchet (continuous)</td>
+<td><code>frechet(traj_1, traj_2, type_d="euclidean")</code></td>
+<td>Values are not comparable. The traj-dist kernel is an approximation that can undershoot the true distance (<code>8.94427190999916</code> for <code>[[0,0],[10,0]]</code> vs <code>[[0,0],[5,10],[10,0]]</code>, below the lower bound of <code>10.0</code>). This library computes the true value, within a few ULP. Deliberately no <code>frechet_compat_traj_dist()</code>: the old numbers were errors, not an alternative convention</td>
+</tr>
+<tr>
+<td>EDwP</td>
+<td>none</td>
+<td>Not in traj-dist. Implemented from the definition and validated against the <a href="https://github.com/changyanchuan/TrajCL">TrajCL</a> reference implementation</td>
+</tr>
+<tr>
+<td>SOWD</td>
+<td><code>sowd_grid(...)</code></td>
+<td>Not implemented in traj-dist-rs</td>
+</tr>
+</tbody>
+</table>
+<p><code>erp_compat_traj_dist</code> and <code>edr_compat_traj_dist</code> are names this project added; no
+version of traj-dist has functions by those names. In traj-dist the compatible
+behaviour <em>is</em> the only behaviour, so <code>edr_compat_traj_dist()</code> /
+<code>erp_compat_traj_dist()</code> are what you call to reproduce traj-dist numbers.</p>
+<h3 id="not-implemented-sowd">Not implemented: SOWD</h3>
+<p>traj-dist ships one measure that has no counterpart here: <strong>SOWD</strong> (Symmetrized
+One-Way Distance), exposed as <code>traj_dist.distance.sowd_grid(traj_1, traj_2, type_d,
+converted, precision)</code> (kernel <code>traj_dist/cydist/sowd.pyx</code>) and selectable as
+<code>traj_dist.distance.pdist(traj_list, metric="sowd_grid")</code>. It compares trajectories in a
+grid/cell representation rather than as polylines; for <code>type_d="spherical"</code> the cells are
+geohashes (<code>traj_dist.pydist.linecell.trajectory_set_grid</code>).</p>
+<p>In traj-dist-rs there is no <code>sowd()</code> or <code>sowd_grid()</code> function, no <code>Metric</code> factory and
+no <code>DistanceAlgorithm</code> variant. <code>traj_dist_rs.sowd_grid(...)</code> raises <code>AttributeError</code>.</p>
+<p>Two notes if you depend on SOWD:</p>
+<ul>
+<li>Keep traj-dist installed for that one measure. Nothing here reproduces it, and the
+  supported measures are not equivalent to it: SOWD is a one-way distance over a grid
+  discretisation, not over the raw polylines.</li>
+<li>The traj-dist entry point is itself fragile: with the default <code>converted=None</code> it
+  raises <code>Buffer dtype mismatch, expected 'long' but got 'double'</code> (upstream issue
+  <a href="https://github.com/bguillouet/traj-dist/issues/15">bguillouet/traj-dist#15</a>,
+  reproducible on the patched fork used as this project's baseline). Passing a grid
+  converted with <code>dtype=np.int_</code> works around it. Its kernels also still carry float32
+  constants (<code>cdef float PI</code> in <code>segment_distance.pyx</code>), so treat SOWD values as a
+  coarse measure rather than a precision baseline.</li>
+</ul>
+<h3 id="migration-notes-for-the-api-itself">Migration notes for the API itself</h3>
+<p>Beyond algorithm coverage, the Python API is not a drop-in replacement:</p>
+<table>
+<thead>
+<tr>
+<th>traj-dist</th>
+<th>traj-dist-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>type_d="euclidean"</code> everywhere, with a default</td>
+<td>Single-pair functions take a <strong>required</strong> <code>dist_type</code> argument; <code>Metric</code> factories take <code>type_d</code>. The two keywords are not interchangeable</td>
+</tr>
+<tr>
+<td><code>lcss(t1, t2, type_d, eps=200)</code>, <code>edr(..., eps=200)</code></td>
+<td><code>lcss(t1, t2, dist_type, eps, ...)</code>, <code>edr(...)</code>: same positional order, <code>eps</code> required</td>
+</tr>
+<tr>
+<td><code>erp(..., g=None)</code> substitutes <code>g = (0, 0)</code> and warns</td>
+<td><code>erp_standard</code> / <code>erp_compat_traj_dist</code> take <code>g</code> as a required positional argument. Passing <code>g=None</code> is accepted and resolves <strong>per entry point</strong>: <code>erp_compat_traj_dist</code> uses <code>(0, 0)</code> (matching traj-dist's default), <code>erp_standard</code> uses the centroid of both trajectories. <code>Metric.erp(g=...)</code> does not accept <code>None</code> at all. To compare against traj-dist with the default gap point, pass <code>g=[0.0, 0.0]</code> explicitly</td>
+</tr>
+<tr>
+<td>Distance returned as a plain <code>float</code></td>
+<td>DP algorithms return a <code>DpResult</code>; read <code>.distance</code></td>
+</tr>
+<tr>
+<td><code>pdist(traj_list, metric="dtw", type_d=..., n_jobs=...)</code></td>
+<td><code>pdist(trajectories, metric=Metric.dtw(type_d=...), parallel=..., show_progress=...)</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="hyperparameters-units-and-ranges">Hyperparameters: units and ranges</h2>
+<ul>
+<li><code>eps</code> (LCSS, EDR, EDR-compatible) is in the same unit as the resulting distance:
+  coordinate units for <code>type_d="euclidean"</code>, <strong>metres</strong> for <code>type_d="spherical"</code> (the
+  Haversine uses <code>R = 6378137.0</code> m, the WGS84 equatorial radius, the same value
+  traj-dist uses).</li>
+<li><code>g</code> (both ERP variants) is a coordinate pair in the same coordinate system as the
+  trajectories, not a distance.</li>
+<li>Validation at the Python boundary: <code>eps</code> must be finite and non-negative, <code>g</code> must be
+  exactly two finite numbers. Anything else raises <code>ValueError</code> before any work is done.</li>
+<li>Output scale: LCSS (<code>1 - LCS / min(n, m)</code>) and both EDR variants (<code>edits / max(n, m)</code>)
+  are normalised to <code>[0, 1]</code>. SSPD, DTW, Hausdorff, both ERP variants, both Fréchet
+  variants and EDwP are unnormalised costs in the distance unit above.</li>
+<li>Geographic input follows the traj-dist convention: <code>[longitude, latitude]</code> pairs in
+  degrees (<code>x</code> = longitude, <code>y</code> = latitude).</li>
+</ul>
+<h2 id="rust-entry-points">Rust entry points</h2>
+<table>
+<thead>
+<tr>
+<th>Algorithm</th>
+<th>Rust function</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SSPD</td>
+<td><code>distance::sspd::sspd(t1, t2, DistanceType) -&gt; f64</code></td>
+</tr>
+<tr>
+<td>DTW</td>
+<td><code>distance::dtw::dtw(&amp;TrajectoryCalculator, use_full_matrix) -&gt; DpResult</code></td>
+</tr>
+<tr>
+<td>Hausdorff</td>
+<td><code>distance::hausdorff::hausdorff(t1, t2, DistanceType) -&gt; f64</code></td>
+</tr>
+<tr>
+<td>LCSS</td>
+<td><code>distance::lcss::lcss(&amp;calculator, eps, use_full_matrix) -&gt; DpResult</code></td>
+</tr>
+<tr>
+<td>EDR</td>
+<td><code>distance::edr::edr(...) -&gt; DpResult</code>, <code>distance::edr::edr_compat_traj_dist(...)</code></td>
+</tr>
+<tr>
+<td>ERP</td>
+<td><code>distance::erp::erp_standard(&amp;calculator, &amp;g, use_full_matrix)</code>, <code>distance::erp::erp_compat_traj_dist(...)</code>; precomputed-matrix forms <code>erp_standard_with_distances</code> / <code>erp_compat_traj_dist_with_distances</code></td>
+</tr>
+<tr>
+<td>Discrete Fréchet</td>
+<td><code>distance::discret_frechet::discret_frechet(&amp;calculator, use_full_matrix) -&gt; DpResult</code></td>
+</tr>
+<tr>
+<td>Fréchet (continuous)</td>
+<td><code>distance::frechet::frechet(t1, t2) -&gt; f64</code>, <code>distance::frechet::is_frechet_distance_at_most(t1, t2, eps) -&gt; bool</code></td>
+</tr>
+<tr>
+<td>EDwP</td>
+<td><code>distance::edwp::edwp(t1, t2, use_full_matrix) -&gt; DpResult</code></td>
+</tr>
+<tr>
+<td>Batch</td>
+<td><code>distance::batch::{pdist, cdist}</code> with <code>distance::batch::{Metric, DistanceAlgorithm, DistanceType}</code></td>
+</tr>
+</tbody>
+</table>
+<p>All of these are also re-exported at the crate root (<code>traj_dist_rs::sspd</code>,
+<code>traj_dist_rs::Metric</code>, ...) and in <code>traj_dist_rs::prelude</code>. The algorithms without a
+distance-type parameter in Python (<code>frechet</code>, <code>edwp</code>) have none in Rust either.</p>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="../known_limitations/">Known Limitations</a>: degenerate-input contract, sentinel values,
+  the traj-dist migration warning, and the paper conventions this library keeps or drops.</li>
+<li><a href="../performance/">Performance</a>: which algorithms are benchmarked and why continuous
+  Fréchet is excluded.</li>
+<li><a href="../usage_for_python/">Python User Guide</a> and <a href="../usage_for_rust/">Rust User Guide</a>.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    <script id="__config" type="application/json">{"base": "..", "features": ["content.code.copy", "navigation.sections"], "search": "../assets/javascripts/workers/search.b8dbb3d2.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.3220b9d7.min.js"></script>
+      
+    
+  </body>
+</html>

@@ -1,0 +1,1779 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+        <link rel="canonical" href="https://davidham3.github.io/traj-dist-rs/1.0.0-rc.8/known_limitations/">
+      
+      
+        <link rel="prev" href="../algorithm_coverage/">
+      
+      
+        <link rel="next" href="../performance/">
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.5.3, mkdocs-material-9.5.18">
+    
+    
+      
+        <title>Known Limitations - traj-dist-rs</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.66ac8b77.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.06af60db.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/_mkdocstrings.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+    
+  <meta name="google-site-verification" content="N7UCH_IISEJrpFFZ_3sC2SEUZAjKGvwWEJtZ3y9tbFI" />
+
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#known-limitations" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="traj-dist-rs" class="md-header__button md-logo" aria-label="traj-dist-rs" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54Z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3V6m0 5h18v2H3v-2m0 5h18v2H3v-2Z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            traj-dist-rs
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Known Limitations
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12 20 8.69Z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12c0-2.42-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12 20 8.69Z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var media,input,key,value,palette=__md_get("__palette");if(palette&&palette.color){"(prefers-color-scheme)"===palette.color.media&&(media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']"),palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent"));for([key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      <label class="md-header__button md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.516 6.516 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5Z"/></svg>
+      </label>
+      <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.516 6.516 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5Z"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11h12Z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41Z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="traj-dist-rs" class="md-nav__button md-logo" aria-label="traj-dist-rs" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54Z"/></svg>
+
+    </a>
+    traj-dist-rs
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Home
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Installation
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage_for_python/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Python User Guide
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage_for_rust/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Rust User Guide
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../algorithm_coverage/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Algorithm Coverage
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  <span class="md-ellipsis">
+    Known Limitations
+  </span>
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  <span class="md-ellipsis">
+    Known Limitations
+  </span>
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-degenerate-input-contract" class="md-nav__link">
+    <span class="md-ellipsis">
+      The degenerate-input contract
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The degenerate-input contract">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#detecting-not-computable-in-your-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      Detecting "not computable" in your code
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#migrating-from-traj-dist" class="md-nav__link">
+    <span class="md-ellipsis">
+      Migrating from traj-dist
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Migrating from traj-dist">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#numeric-differences-that-are-not-sentinel-related" class="md-nav__link">
+    <span class="md-ellipsis">
+      Numeric differences that are not sentinel-related
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#input-rejection-and-resource-limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      Input rejection and resource limits
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#free-threaded-python" class="md-nav__link">
+    <span class="md-ellipsis">
+      Free-threaded Python
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Free-threaded Python">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-the-declaration-is-worth" class="md-nav__link">
+    <span class="md-ellipsis">
+      What the declaration is worth
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-the-declaration-promises" class="md-nav__link">
+    <span class="md-ellipsis">
+      What the declaration promises
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-hazard-that-outlives-the-declaration" class="md-nav__link">
+    <span class="md-ellipsis">
+      The hazard that outlives the declaration
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#where-it-is-tested" class="md-nav__link">
+    <span class="md-ellipsis">
+      Where it is tested
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#conventions-kept-from-the-papers-and-kept-away-from-them" class="md-nav__link">
+    <span class="md-ellipsis">
+      Conventions kept from the papers, and kept away from them
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Conventions kept from the papers, and kept away from them">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#edr-two-conventions-both-first-class" class="md-nav__link">
+    <span class="md-ellipsis">
+      EDR: two conventions, both first-class
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#match-predicate-strict-where-the-papers-use" class="md-nav__link">
+    <span class="md-ellipsis">
+      Match predicate: strict &lt; where the papers use &lt;=
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#edrlcss-matching-distance-euclidean-not-per-dimension" class="md-nav__link">
+    <span class="md-ellipsis">
+      EDR/LCSS matching distance: Euclidean, not per-dimension
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#dtw-is-the-accumulated-cost-unnormalised" class="md-nav__link">
+    <span class="md-ellipsis">
+      DTW is the accumulated cost, unnormalised
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#normalisation-of-lcss-and-edr" class="md-nav__link">
+    <span class="md-ellipsis">
+      Normalisation of LCSS and EDR
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-continuous-frechet-kernel" class="md-nav__link">
+    <span class="md-ellipsis">
+      The continuous Frechet kernel
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#numerical-notes" class="md-nav__link">
+    <span class="md-ellipsis">
+      Numerical notes
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#checking-your-own-assumptions" class="md-nav__link">
+    <span class="md-ellipsis">
+      Checking your own assumptions
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Checking your own assumptions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#exact-zero-for-identical-inputs" class="md-nav__link">
+    <span class="md-ellipsis">
+      Exact zero for identical inputs
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#see-also" class="md-nav__link">
+    <span class="md-ellipsis">
+      See also
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../performance/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Performance
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../benchmark_guide/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Benchmark Reproduction Guide
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api_reference/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    API Reference
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-degenerate-input-contract" class="md-nav__link">
+    <span class="md-ellipsis">
+      The degenerate-input contract
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The degenerate-input contract">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#detecting-not-computable-in-your-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      Detecting "not computable" in your code
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#migrating-from-traj-dist" class="md-nav__link">
+    <span class="md-ellipsis">
+      Migrating from traj-dist
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Migrating from traj-dist">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#numeric-differences-that-are-not-sentinel-related" class="md-nav__link">
+    <span class="md-ellipsis">
+      Numeric differences that are not sentinel-related
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#input-rejection-and-resource-limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      Input rejection and resource limits
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#free-threaded-python" class="md-nav__link">
+    <span class="md-ellipsis">
+      Free-threaded Python
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Free-threaded Python">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-the-declaration-is-worth" class="md-nav__link">
+    <span class="md-ellipsis">
+      What the declaration is worth
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-the-declaration-promises" class="md-nav__link">
+    <span class="md-ellipsis">
+      What the declaration promises
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-hazard-that-outlives-the-declaration" class="md-nav__link">
+    <span class="md-ellipsis">
+      The hazard that outlives the declaration
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#where-it-is-tested" class="md-nav__link">
+    <span class="md-ellipsis">
+      Where it is tested
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#conventions-kept-from-the-papers-and-kept-away-from-them" class="md-nav__link">
+    <span class="md-ellipsis">
+      Conventions kept from the papers, and kept away from them
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Conventions kept from the papers, and kept away from them">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#edr-two-conventions-both-first-class" class="md-nav__link">
+    <span class="md-ellipsis">
+      EDR: two conventions, both first-class
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#match-predicate-strict-where-the-papers-use" class="md-nav__link">
+    <span class="md-ellipsis">
+      Match predicate: strict &lt; where the papers use &lt;=
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#edrlcss-matching-distance-euclidean-not-per-dimension" class="md-nav__link">
+    <span class="md-ellipsis">
+      EDR/LCSS matching distance: Euclidean, not per-dimension
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#dtw-is-the-accumulated-cost-unnormalised" class="md-nav__link">
+    <span class="md-ellipsis">
+      DTW is the accumulated cost, unnormalised
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#normalisation-of-lcss-and-edr" class="md-nav__link">
+    <span class="md-ellipsis">
+      Normalisation of LCSS and EDR
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-continuous-frechet-kernel" class="md-nav__link">
+    <span class="md-ellipsis">
+      The continuous Frechet kernel
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#numerical-notes" class="md-nav__link">
+    <span class="md-ellipsis">
+      Numerical notes
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#checking-your-own-assumptions" class="md-nav__link">
+    <span class="md-ellipsis">
+      Checking your own assumptions
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Checking your own assumptions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#exact-zero-for-identical-inputs" class="md-nav__link">
+    <span class="md-ellipsis">
+      Exact zero for identical inputs
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#see-also" class="md-nav__link">
+    <span class="md-ellipsis">
+      See also
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+<h1 id="known-limitations">Known Limitations</h1>
+<p>This page records the behaviour boundaries of <code>traj-dist-rs</code>: what the algorithms return
+for degenerate input, what changes when you migrate off traj-dist, and which conventions
+deliberately differ from the original papers. It is not a bug list; these are documented,
+tested behaviours, most of them decisions.</p>
+<p>For per-algorithm capabilities (distance types, hyperparameters, return shapes, what is
+not implemented at all) see <a href="../algorithm_coverage/">Algorithm Coverage</a>.</p>
+<h2 id="the-degenerate-input-contract">The degenerate-input contract</h2>
+<p>Every algorithm follows one policy, uniform since 1.0.0-rc.6. Before that release each
+algorithm had its own mix of sentinels.</p>
+<table>
+<thead>
+<tr>
+<th>Input</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Any coordinate is <code>NaN</code></td>
+<td><code>NaN</code>. NaN dominates: a NaN coordinate anywhere in either trajectory wins over infinite coordinates and over every sentinel</td>
+</tr>
+<tr>
+<td>Any coordinate is ±<code>Inf</code>, no <code>NaN</code></td>
+<td><code>Infinity</code> (the maximum over non-finite pairwise distances)</td>
+</tr>
+<tr>
+<td>One trajectory empty, other non-empty</td>
+<td>Exactly <code>f64::MAX</code> = <code>1.7976931348623157e308</code>, the "no similarity" sentinel. LCSS, EDR and EDR-compatible return exactly <code>1.0</code> instead: they are normalised to <code>[0, 1]</code>, and an empty sequence has nothing to match, so their maximum is the honest answer</td>
+</tr>
+<tr>
+<td>Both trajectories empty</td>
+<td>Same sentinel rule as above (<code>f64::MAX</code>, or <code>1.0</code> for LCSS / EDR / EDR-compatible). It is not treated as distance 0</td>
+</tr>
+<tr>
+<td>One-point trajectory against a non-empty trajectory</td>
+<td>The exact value the algorithm computes; no sentinel. Only SSPD and EDwP opt out: they are segment-path measures, so with fewer than 2 points on either side there is no segment and they return exactly <code>f64::MAX</code></td>
+</tr>
+<tr>
+<td>LCSS / EDR / EDR-compatible with a one-point trajectory</td>
+<td>The exact DP value: <code>1.0</code> when no point pair lies within <code>eps</code>, otherwise a value from the DP</td>
+</tr>
+<tr>
+<td>Identical trajectories</td>
+<td>Exactly <code>0</code> for every algorithm, in either distance type and at coordinate scales from <code>1e-8</code> to <code>1e300</code>. <code>sspd</code> and <code>hausdorff</code> needed an explicit endpoint guard in 1.0.0-rc.7 to join the other eight; see <a href="#exact-zero-for-identical-inputs">Exact zero for identical inputs</a></td>
+</tr>
+</tbody>
+</table>
+<p>Additional details of the same contract:</p>
+<ul>
+<li><code>frechet(point, curve)</code> returns the distance from the point to the farthest vertex of
+  the curve, which is the exact continuous Fréchet distance for a degenerate curve.
+  <code>is_frechet_distance_at_most</code> accepts one-point curves and raises <code>ValueError</code>
+  (<code>"is_frechet_distance_at_most requires trajectories with at least 1 point"</code>) on empty
+  ones; <code>frechet</code> with an empty curve returns the <code>f64::MAX</code> sentinel.</li>
+<li>Coordinates around ±<code>1e155</code> and above are handled with scaled kernels (hypot-style
+  point distance, scaled projection parameters, power-of-two scaled quadratics in the
+  Fréchet predicate), so results stay finite whenever the true distance fits in <code>f64</code>.
+  Finite coordinates up to ~<code>1e150</code> and <code>eps</code> up to ~<code>1e154</code> are resolved correctly by
+  the continuous Fréchet decision predicate.</li>
+<li>The <code>*_with_matrix</code> entry points consume a caller-supplied distance matrix verbatim.
+  Coordinate-level screening does not apply there: the matrix values <em>are</em> the input, so
+  a <code>NaN</code> or <code>f64::MAX</code> you put in propagates out.</li>
+<li><code>pdist</code> / <code>cdist</code> do not screen the collection. A list containing an empty or
+  one-point trajectory is not rejected; that pair silently gets the sentinel or the exact
+  degenerate value described above. If your collection may contain such trajectories,
+  filter it yourself before calling.</li>
+</ul>
+<h3 id="detecting-not-computable-in-your-code">Detecting "not computable" in your code</h3>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="n">F64_MAX</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">finfo</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">)</span>   <span class="c1"># 1.7976931348623157e+308</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="k">def</span><span class="w"> </span><span class="nf">not_computable</span><span class="p">(</span><span class="n">d</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="k">return</span> <span class="n">math</span><span class="o">.</span><span class="n">isnan</span><span class="p">(</span><span class="n">d</span><span class="p">)</span> <span class="ow">or</span> <span class="n">d</span> <span class="o">==</span> <span class="n">F64_MAX</span>
+</span></code></pre></div>
+<p><code>math.isinf(d)</code> does <strong>not</strong> mean "not computable" here: <code>Infinity</code> means some coordinate
+was infinite. Equality against <code>f64::MAX</code> is exact by construction, so <code>==</code> is safe; so is
+<code>d &gt; 1e308</code>.</p>
+<h2 id="migrating-from-traj-dist">Migrating from traj-dist</h2>
+<div class="admonition warning">
+<p class="admonition-title">Sentinel checks break silently</p>
+<p>traj-dist signals the same situations with <code>inf</code>, with the magic number <code>9e100</code>, or
+by raising. None of those checks match what <code>traj-dist-rs</code> returns, and they do not
+fail loudly: <code>math.isinf(1.7976931348623157e308)</code> is <code>False</code>, and
+<code>1.7976931348623157e308 == 9e100</code> is <code>False</code>. Code that used them to detect
+"not computable" starts reporting every degenerate pair as a legitimate large
+distance.</p>
+</div>
+<p>Measured on the traj-dist baseline used by this project (a <code>[[1,2],[3,4]]</code> trajectory, an
+empty one, a one-point one, and one with a NaN coordinate), with <code>eps=1.0</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Call</th>
+<th>traj-dist</th>
+<th>traj-dist-rs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sspd</code> with an empty side</td>
+<td><code>4.5e+100</code> (euclidean), <code>inf</code> (spherical)</td>
+<td><code>f64::MAX</code></td>
+</tr>
+<tr>
+<td><code>sspd</code> with a one-point side</td>
+<td><code>4.5e+100</code> (euclidean), <code>inf</code> (spherical)</td>
+<td><code>f64::MAX</code></td>
+</tr>
+<tr>
+<td><code>dtw</code> with an empty side</td>
+<td><code>inf</code></td>
+<td><code>f64::MAX</code></td>
+</tr>
+<tr>
+<td><code>hausdorff</code> with an empty side</td>
+<td><code>9e+100</code></td>
+<td><code>f64::MAX</code></td>
+</tr>
+<tr>
+<td><code>hausdorff</code> with a one-point side</td>
+<td><code>9e+100</code></td>
+<td>exact value, no sentinel (<code>[[1,2]]</code> vs <code>[[4,6]]</code> gives <code>5.0</code>)</td>
+</tr>
+<tr>
+<td><code>discret_frechet</code> with an empty side</td>
+<td><code>inf</code></td>
+<td><code>f64::MAX</code></td>
+</tr>
+<tr>
+<td><code>frechet</code> with an empty side</td>
+<td>raises <code>IndexError: Out of bounds on buffer access (axis 0)</code></td>
+<td><code>f64::MAX</code></td>
+</tr>
+<tr>
+<td><code>lcss</code> with an empty side</td>
+<td>raises <code>ZeroDivisionError: float division</code></td>
+<td><code>1.0</code></td>
+</tr>
+<tr>
+<td><code>edr</code> with an empty side</td>
+<td><code>0.0</code>, i.e. it reports "identical"</td>
+<td><code>1.0</code></td>
+</tr>
+<tr>
+<td>both sides empty</td>
+<td><code>0.0</code> for every algorithm measured</td>
+<td><code>f64::MAX</code> (<code>1.0</code> for LCSS / EDR)</td>
+</tr>
+<tr>
+<td>one <code>NaN</code> coordinate</td>
+<td>varies by algorithm and is often wrong: <code>dtw</code> <code>inf</code>, <code>hausdorff</code> <code>9e+100</code>, <code>sspd</code> a finite value with the NaN point skipped, <code>frechet</code> and <code>discret_frechet</code> <code>0.0</code>, <code>lcss</code> / <code>edr</code> <code>0.5</code></td>
+<td><code>NaN</code> for every algorithm</td>
+</tr>
+</tbody>
+</table>
+<p>Two of those rows deserve a comment. traj-dist's <code>edr</code> returning <code>0.0</code> for
+<code>edr(traj, [])</code> means an empty trajectory is reported as identical to a full one. And
+traj-dist skips <code>NaN</code> coordinates instead of propagating them (its Cython kernels reduce
+with <code>fmin</code>, which ignores NaN), so a trajectory containing a NaN point yields a finite,
+plausible-looking, too-small distance. <code>traj-dist-rs</code> propagates NaN in every algorithm;
+this is a deliberate divergence from the baseline.</p>
+<h3 id="numeric-differences-that-are-not-sentinel-related">Numeric differences that are not sentinel-related</h3>
+<ul>
+<li><strong>Spherical SSPD is halved on purpose.</strong> This library returns the mean of the two
+  directional spd distances, as the algorithm definition and traj-dist's own docstrings
+  say; unpatched traj-dist returns their sum. See CHANGELOG 1.0.0-rc.6.</li>
+<li><strong><code>edr()</code> follows the paper</strong>, <code>edr_compat_traj_dist()</code> follows traj-dist bit-for-bit.
+  Values from <code>edr()</code> can be larger for unequal-length pairs.</li>
+<li><strong>Continuous Fréchet values changed in rc.6, usually upward.</strong> The traj-dist kernel is an
+  approximation: for <code>[[0,0],[10,0]]</code> vs <code>[[0,0],[5,10],[10,0]]</code> it returns
+  <code>8.94427190999916</code>, below the provable lower bound of <code>10.0</code>, and its results can
+  violate <code>d_cont &lt;= d_discrete</code>. This library computes the true value, within a few ULP
+  (about <code>1e-15</code> relative, either side). Unlike EDR and ERP, <strong>there is no
+  <code>frechet_compat_traj_dist()</code></strong>: the old numbers were errors, not an alternative
+  convention worth pinning. If you need to reproduce a pre-rc.6 number, you have to keep
+  traj-dist installed for it. See <a href="#the-continuous-frechet-kernel">The continuous Frechet kernel</a>.</li>
+<li><strong>Near-antipodal spherical coordinates were fixed here, not in traj-dist.</strong> The Haversine
+  argument is mathematically at most <code>1</code>, but for an ordinary pair of valid coordinates in
+  the band <code>|lat| &gt;~ 80</code> with <code>delta-lon</code> near <code>180</code> it rounds to <code>1.0000000000000002</code>, and
+  <code>sqrt(1 - a)</code> then yields <code>NaN</code>. traj-dist has the same unclamped formula, and because its
+  reductions use min/max (which return the non-<code>NaN</code> operand), one <code>NaN</code> cell surfaces as
+  several different wrong answers for the same input. For
+  <code>A = [[0, -87.5], [0, -87.5]]</code>, <code>B = [[180, 87.5], [180, 87.5]]</code> (true distance
+  <code>20037508.3</code> m, the half circumference):</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>call</th>
+<th>traj-dist</th>
+<th>traj-dist-rs before rc.7</th>
+<th>traj-dist-rs rc.7</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sspd</code></td>
+<td><code>inf</code></td>
+<td><code>inf</code></td>
+<td><code>20037508.342789244</code></td>
+</tr>
+<tr>
+<td><code>hausdorff</code></td>
+<td><code>9e+100</code> (its sentinel)</td>
+<td><code>1.7976931348623157e+308</code> (this library's sentinel)</td>
+<td><code>20037508.342789244</code></td>
+</tr>
+<tr>
+<td><code>dtw</code></td>
+<td><code>nan</code></td>
+<td><code>nan</code></td>
+<td><code>40075016.68557849</code></td>
+</tr>
+<tr>
+<td><code>erp_standard</code></td>
+<td><code>40075016.685578495</code></td>
+<td><code>40075016.685578495</code></td>
+<td><code>40075016.68557849</code></td>
+</tr>
+<tr>
+<td><code>lcss</code> (eps=1 m) / <code>edr</code> (eps=1 m)</td>
+<td><code>1.0</code> (saturated)</td>
+<td><code>1.0</code> (saturated)</td>
+<td><code>1.0</code>, and now for the right reason: <code>2e7 m &gt;&gt; eps</code>, so the pair genuinely is maximally dissimilar at that threshold</td>
+</tr>
+</tbody>
+</table>
+<p>Two readings of that table. <code>dtw</code> and <code>erp_standard</code> return twice the point distance
+  because they are <em>accumulated</em> costs: the optimal path crosses two cells, one per point
+  pair, and neither normalises. <code>erp_standard</code> looks unchanged because its <code>NaN</code> cell was
+  already being skipped by a <code>min</code> reduction and the surviving border path happened to
+  carry the right cost; only its last digits move. The two measures that report a distance
+  per point, <code>sspd</code> and <code>hausdorff</code>, are the ones whose answer changed from unusable to
+  correct.</p>
+<p>The defect class is a wrong answer, not an undefined-input case: coordinates were finite
+  and in range. That is why this library clamps where traj-dist does not, breaking
+  bug-for-bug parity here on purpose. The exact antipode (<code>lat = ±90</code>) was never affected,
+  in either library. See CHANGELOG 1.0.0-rc.7.
+- <strong><code>eps</code> and <code>g</code> defaults are gone.</strong> traj-dist defaults <code>eps</code> to <code>200</code> in <code>lcss</code> and
+  <code>edr</code> and <code>g</code> to <code>(0, 0)</code> in <code>erp</code> (with a warning). Here <code>eps</code> and <code>g</code> are required,
+  so a comparison against traj-dist defaults needs <code>eps=200</code> / <code>g=[0.0, 0.0]</code> spelled out.
+  Passing <code>g=None</code> explicitly to <code>erp_compat_traj_dist</code> also gives <code>(0, 0)</code> as of rc.7;
+  <code>erp_standard</code> resolves <code>g=None</code> to the centroid instead, deliberately.</p>
+<h2 id="input-rejection-and-resource-limits">Input rejection and resource limits</h2>
+<p>These raise instead of computing something:</p>
+<table>
+<thead>
+<tr>
+<th>Condition</th>
+<th>Error</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>eps</code> negative, NaN or infinite (LCSS, EDR, EDR-compatible, both single-pair and <code>Metric</code> factories)</td>
+<td><code>ValueError: eps must be non-negative, got -1</code> / <code>eps must be finite, got NaN</code>. Via a <code>Metric</code> factory the same message carries the Rust error prefix, e.g. <code>ValueError: InvalidParams: eps must be finite, got NaN</code></td>
+</tr>
+<tr>
+<td><code>g</code> with a length other than 2</td>
+<td><code>ValueError: gap point g must have exactly 2 coordinates, got 3</code></td>
+</tr>
+<tr>
+<td><code>g</code> with a non-finite component</td>
+<td><code>ValueError: gap point g must be finite, got [...]</code></td>
+</tr>
+<tr>
+<td>Unrecognised distance type string</td>
+<td><code>ValueError: Invalid distance type '...'. ...</code>, including <code>spherical</code> for <code>discret_frechet</code></td>
+</tr>
+<tr>
+<td><code>type_d=</code> passed to <code>Metric.frechet()</code> or <code>Metric.edwp()</code>, which take no arguments</td>
+<td><code>TypeError: Metric.frechet() takes no keyword arguments</code></td>
+</tr>
+<tr>
+<td><code>use_full_matrix=True</code> on a pair whose DP table exceeds the 4 GiB budget (<code>4 &lt;&lt; 30</code> bytes of <code>f64</code>)</td>
+<td><code>ValueError: DP matrix of R x C f64 would need N bytes, above the 4294967296 byte limit; split the computation or compute distances in chunks</code></td>
+</tr>
+<tr>
+<td>Gap-distance arrays whose lengths do not match the matrix shape (<code>erp_*_with_matrix</code>)</td>
+<td><code>ValueError</code> naming the expected shape</td>
+</tr>
+<tr>
+<td>Non-2-D or non-<code>float64</code> matrix input to any <code>*_with_matrix</code> function</td>
+<td><code>ValueError</code></td>
+</tr>
+<tr>
+<td>Distance matrix that is not in C order: Fortran-ordered, a <code>.T</code> view, a broadcast view, a strided slice</td>
+<td><code>ValueError: distance_matrix must be contiguous (C-order)</code></td>
+</tr>
+<tr>
+<td>A <code>(N, 2)</code> <code>float64</code> trajectory that is not in C order, same list of views</td>
+<td><code>ValueError: DataConvertionError: Numpy array must be contiguous (C-order)</code></td>
+</tr>
+<tr>
+<td>A pickled <code>DpResult</code> declaring an absurd matrix (&gt; 1 TiB allocation limit) or carrying trailing bytes</td>
+<td><code>RuntimeError: Deserialization failed: ...</code></td>
+</tr>
+</tbody>
+</table>
+<p>Both C-order messages come from reading the caller's buffer in place: the bindings are zero-copy,
+so a view whose strides are not C order is rejected rather than copied. <code>np.ascontiguousarray(a)</code>
+(or <code>a.copy()</code>) is the fix. Note what the check is <em>not</em>: NumPy's own <code>is_contiguous()</code> also
+accepts Fortran order, and using it would turn the two rows above into silently wrong numbers,
+because the buffer would be read in memory order. <code>py_tests/test_c_order_contract.py</code> keeps the
+rejection and the reason for it together.</p>
+<p>One asymmetry to be aware of: a one-row or one-column array is C- <strong>and</strong> F-contiguous to NumPy
+(a length-1 axis does not constrain stride order), so <code>np.asfortranarray([[1., 2., 3.]])</code> is
+accepted, computes, and a <code>(1, 2)</code> trajectory is too. That is today's contract; tightening it would
+be a breaking change, and the same test file pins it open.</p>
+<p>The matrix budget is a per-call budget, not exact accounting of every transient copy, and
+it exists so that an oversized request raises instead of aborting the process inside the
+allocator. The Rust API has no such cap; Rust callers own their memory.</p>
+<p>Memory used as scratch is a separate matter, and one trade is worth naming. <code>sspd</code> and
+<code>hausdorff</code> read their geometry out of the n x m table of point-to-point distances, twice
+over: <code>sspd</code> builds one table per direction, <code>hausdorff</code> builds one plus an explicit
+transpose of it. A call on trajectories of n and m points therefore touches about
+<code>16 n m</code> bytes of scratch - roughly 1.6 GB for a 10 000 x 10 000 point pair - in addition to
+whatever the DP costs. <code>sspd</code> did not do this before 1.0.0-rc.7, where each distance was
+recomputed per segment instead; the two functions now behave alike, and that memory is what
+buys the speed. Neither allocation falls under the budget above, which covers the DP table
+and the batch output only.</p>
+<h2 id="free-threaded-python">Free-threaded Python</h2>
+<p>Wheels for the free-threaded CPython builds (<code>cp314t</code> and friends) are published. <code>src/lib.rs</code>
+declares <code>#[pymodule(gil_used = false)]</code>, pyo3 fills the module's <code>Py_mod_gil</code> slot with
+<code>Py_MOD_GIL_NOT_USED</code>, and CPython loads the extension without re-arming the GIL, so the import is
+silent and the interpreter's default policy is left alone:</p>
+<div class="language-console highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="gp">$ </span>python<span class="w"> </span>-c<span class="w"> </span><span class="s1">&#39;import sys, traj_dist_rs; print(sys._is_gil_enabled())&#39;</span><span class="w">   </span><span class="c1"># free-threaded interpreter</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="go">False</span>
+</span></code></pre></div>
+<p>The wheel metadata states how far that reaches: the classifier is
+<code>Programming Language :: Python :: Free Threading :: 2 - Beta</code>, not <code>3 - Stable</code>, because of the
+one hazard below that does not live in this repository. The tier was skipped by name until this
+declaration existed, and the reason had been measured rather than assumed; the sections below keep
+that record together, because it says both what the line of code was for and what it did not fix.</p>
+<p><code>PYTHON_GIL=0</code> remains available on any free-threaded interpreter and is silent, but it is a
+different kind of promise: it is the user overriding the policy for every module in the process,
+whereas the declaration is this library answering for its own. The two numbers that matter here are
+the speed-up it buys and the hazard it does not remove.</p>
+<h3 id="what-the-declaration-is-worth">What the declaration is worth</h3>
+<p><code>scripts/benchmark/free_threaded_scaling.py</code> runs a fixed number of identical tasks on 1, 2, 4 and
+8 threads and keeps the best wall clock of each. The table is the speed-up at 8 threads over 1
+thread on one 20-core machine, medians with that column's min-max in parentheses. The two left
+columns are three runs each, taken before the declaration existed; the right column is six runs of
+the wheel that ships with it. Nothing else about the build or the machine changed.</p>
+<table>
+<thead>
+<tr>
+<th>Workload (8 tasks)</th>
+<th>GIL build, 3.10</th>
+<th>3.14t without the declaration</th>
+<th>3.14t as shipped</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dtw</code>, 400 x 400 points, 120 calls per task</td>
+<td>0.94x (0.87-0.97)</td>
+<td>0.98x (0.83-1.01)</td>
+<td><strong>3.98x</strong> (2.94-4.99)</td>
+</tr>
+<tr>
+<td><code>sspd</code>, 20 x 22 points, 2000 calls per task</td>
+<td>0.98x (0.95-1.01)</td>
+<td>0.93x (0.65-1.17)</td>
+<td><strong>2.96x</strong> (2.76-3.22)</td>
+</tr>
+<tr>
+<td>pure-Python float sum, 4e6 additions (control)</td>
+<td>0.95x (0.94-0.96)</td>
+<td>0.97x (0.94-0.99)</td>
+<td><strong>2.73x</strong> (1.81-4.15)</td>
+</tr>
+<tr>
+<td><code>pdist(parallel=True)</code>, 12 x 300 points</td>
+<td>0.73x (0.70-0.76)</td>
+<td>0.80x (0.76-1.36)</td>
+<td>0.82x (0.75-1.03)</td>
+</tr>
+</tbody>
+</table>
+<p>The middle column says the obvious thing about a free-threaded interpreter whose GIL got re-armed:
+eight threads buy nothing. The right column is the same interpreter with its default policy left
+alone, and there both this library and a pure-Python control scale, which is the whole argument for
+the declaration. Read the control before the Rust rows: it medians 2.73x here against 3.28x in the
+three runs that forced the GIL off past the missing declaration, so this session's machine was the
+noisier one and the honest claim is "roughly 3x instead of roughly 1x", not the second digit. The
+last row is flat in every column, and its spread is wider than the difference between columns, as it
+should be: <code>parallel=True</code> already releases the GIL and hands the work to a Rayon pool, so it was
+never waiting on the interpreter - a row where it <em>did</em> scale would mean the measurement was wrong.
+Four threads instead of eight reach 3.24x (2.53-3.78) on the first row, against the 2.0x floor
+<code>py_tests/test_free_threaded.py</code> holds there so that shipping these wheels cannot quietly stop
+meaning what they say.</p>
+<h3 id="what-the-declaration-promises">What the declaration promises</h3>
+<p><code>#[pymodule(gil_used = false)]</code> is one line in <code>src/lib.rs</code>, and it is a promise about every entry
+point, present and future, on every platform we ship. Two parts of it are held by tests rather than
+by this paragraph:</p>
+<ul>
+<li><code>DpResult</code> and <code>Metric</code> are <code>Send + Sync</code>, asserted at compile time in <code>tests/thread_safety.rs</code>,
+  along with the property that makes sharing one cheap: a <code>&amp;Metric</code> cannot be reconfigured, so no
+  lock stands between two callers. The two <code>#[pyclass]</code> types are newtypes over them. The crate
+  keeps no global mutable state beyond one <code>AtomicBool</code> that exists to print a warning once, and
+  the batch progress handle - the only Rust object shared across worker threads - derives <code>Sync</code>
+  rather than asserting it.</li>
+<li>With the GIL genuinely off, the Python suite passes in full: 431 tests on CPython 3.14.4t under
+  the interpreter's own default policy, with the wheel this tree builds, nothing skipped and no
+  override set. Those tests cover the shapes where a race could live: eight <code>Metric</code> objects each
+  serving ten concurrent batch calls, <code>DpResult.matrix</code> reads (every read clones), concurrent
+  <code>pickle</code> decoding of one payload, <code>show_progress=True</code> combined with <code>parallel=True</code>, and caller
+  arrays that come back bit-identical after 50 overlapping batch calls.</li>
+</ul>
+<h3 id="the-hazard-that-outlives-the-declaration">The hazard that outlives the declaration</h3>
+<p>The bindings read caller arrays in place (see the C-order rows above), so a call holds a pointer
+into your buffer for as long as it runs. Two probes, each against both a GIL build and a
+free-threaded one with the GIL off:</p>
+<ul>
+<li><strong>Writing an element mid-call changes the answer, on both builds.</strong> A thread landing
+  <code>traj[0, 0] = 12345.0</code> while <code>pdist</code> was in flight moved the reported distance from <code>327.29</code> to
+  <code>12671.08</code>, identically on CPython 3.10 and on <code>PYTHON_GIL=0</code>. Nothing raised, and nothing
+  could: <code>pdist</code> and <code>cdist</code> release the GIL to run Rayon, so a GIL build lets that writer through
+  as well.</li>
+<li><strong>Reshaping the array mid-call is refused, unless you insist.</strong> <code>ndarray.resize</code> has a
+  refcount-based guard, and every one of 971,240 attempts during a call hit <code>ValueError: cannot
+  resize an array that may be referenced by another object</code>. With <code>refcheck=False</code>, which turns that
+  guard off, the free-threaded run aborted inside rust-numpy 0.26's borrow bookkeeping while the GIL
+  run came out clean, and the asymmetry is not luck. That bookkeeping is a table keyed by the buffer
+  address plus a stride-derived key, recorded when the borrow is taken and looked up again when it is
+  released; a buffer that moved in between makes an <code>unwrap()</code> on a missing key fire in a function
+  that cannot unwind. A mutex already guards the table, so the missing protection is not a lock. It
+  is the invariant that nobody moves the buffer while a borrowed view is alive, and under the GIL
+  another thread cannot even start the <code>resize</code> while a call is running.</li>
+</ul>
+<p>That is where the Beta tier earns its name. The declaration covers this library's own code, and that
+probe fails one level down: what <code>rust-numpy</code> does not survive is a borrow whose buffer was
+reallocated underneath it, and nothing in this repository can stop that once the caller has switched
+off numpy's own guard. Reaching <code>3 - Stable</code> means either that the panic upstream becomes a
+recoverable error, or this library refusing the zero-copy path by default behind an option.</p>
+<p>That is what the declaration really changes, and it is narrower than "everything gets faster". Only
+the two batch functions used to be observable in parallel, because they were the only ones that
+released the GIL; with the GIL off, every call is concurrently observable, including the ones that
+never detach. Copy an input that may move under you, and treat <code>refcheck=False</code> on an array some
+call is reading as what it is: opting out.</p>
+<h3 id="where-it-is-tested">Where it is tested</h3>
+<p>Three places, at three costs:</p>
+<ul>
+<li>Every push and pull request runs <code>py_tests/test_free_threaded.py</code> on a CPython 3.14t interpreter
+  built from this tree: the <code>Test free-threaded Python</code> job in <code>.github/workflows/ci.yml</code>. It uses
+  <code>--noconftest</code>, because the shared fixtures of the data-driven suite import polars at module level
+  and polars publishes no free-threaded wheel. That is a resolver fact, not an opinion: <code>packaging.tags.sys_tags()</code>
+  on CPython 3.14.4t returns 1102 compatible tags, 455 of them <code>abi3t</code> and not one plain <code>abi3</code>,
+  while every <code>polars-runtime-32</code> wheel on PyPI - across all 30 versions it has ever published - is
+  an <code>abi3</code> wheel (cp39, cp310 or cp311) or pure Python.</li>
+<li>The wheel matrix builds the <code>cp314t</code> identifiers (30 build identifiers, up from 25), but
+  <code>[tool.cibuildwheel] test-skip</code> names <code>cp3*t-*</code> instead of running <code>test-command</code> there: the
+  <code>test</code> extra needs the same polars, so the alternative to skipping the test run is building
+  polars from its sdist inside the build container. That is not a small build: done here on native
+  x86_64 it produced a 1.4 GiB <code>_polars_runtime.cpython-314t-x86_64-linux-gnu.so</code>, and the aarch64
+  cell of this matrix runs under qemu.</li>
+<li>The whole suite, by hand, on a free-threaded interpreter. Measured with the wheel built from this
+  tree on CPython 3.14.4t and no <code>PYTHON_GIL</code> set: 431 passed, nothing skipped. On the GIL builds the
+  same tree reports 420 passed and 11 skipped, because those 11 need calls that overlap. Getting to
+  431 needs the polars source build above; the other test dependencies are not a problem, they
+  publish free-threaded wheels (<code>numpy</code> 10, <code>pyarrow</code> 7, <code>pydantic-core</code> 15, counted on the PyPI
+  JSON API for the versions this tree resolves).</li>
+</ul>
+<p>Until the upstream panic becomes a recoverable error, the two probes in the section above are the
+regressions to re-run whenever <code>rust-numpy</code> is upgraded, and they are the reason the advice in this
+section is a sentence rather than a footnote.</p>
+<h2 id="conventions-kept-from-the-papers-and-kept-away-from-them">Conventions kept from the papers, and kept away from them</h2>
+<p>These are library-level conventions, chosen and consistent across entry points. They are
+the main reason a value here may not equal a value you computed from a reference
+implementation.</p>
+<h3 id="edr-two-conventions-both-first-class">EDR: two conventions, both first-class</h3>
+<p><code>edr_compat_traj_dist()</code> (and the traj-dist baseline it reproduces) zero-initialises the
+first row and column of the DP table instead of using the paper's base cases
+<code>pi[i][0] = i</code>, <code>pi[0][j] = j</code>. The consequence is that <strong>a trajectory prefix can be
+discarded for free</strong>, so unequal-length pairs score systematically low. Measured in the
+audit behind this release: 45 of 50 random unequal-length pairs deviated from the paper
+value at <code>eps=0.3</code>. The extreme case is exact rather than statistical:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">t1</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">10.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">11.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">12.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]]</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">t2</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">10.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">11.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">12.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]]</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">edr_compat_traj_dist</span><span class="p">(</span><span class="n">t1</span><span class="p">,</span> <span class="n">t2</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">)</span><span class="o">.</span><span class="n">distance</span>  <span class="c1"># 0.0</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">edr</span><span class="p">(</span><span class="n">t1</span><span class="p">,</span> <span class="n">t2</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">)</span><span class="o">.</span><span class="n">distance</span>                   <span class="c1"># 0.25</span>
+</span></code></pre></div>
+<p><code>edr()</code> implements Definition 2 of Chen et al. (SIGMOD 2005) and is validated against an
+executable reference for that definition; <code>edr_compat_traj_dist()</code> is validated against
+the traj-dist Cython samples and is bit-exact with it. If you compare EDR numbers with a
+third-party library, use <code>edr()</code>; if you compare them with traj-dist, use
+<code>edr_compat_traj_dist()</code>.</p>
+<h3 id="match-predicate-strict-where-the-papers-use">Match predicate: strict <code>&lt;</code> where the papers use <code>&lt;=</code></h3>
+<p>LCSS and the traj-dist-compatible EDR match a point pair on <code>dist &lt; eps</code>; the LCSS and EDR
+papers use <code>&lt;= eps</code>. The paper-faithful <code>edr()</code> uses <code>&lt;= eps</code>, like the paper. Only a point
+distance exactly equal to <code>eps</code> distinguishes the two, which is rare in floating point and
+did not occur in the baseline samples; where it does occur, <code>edr()</code> and
+<code>edr_compat_traj_dist()</code> disagree by design.</p>
+<h3 id="edrlcss-matching-distance-euclidean-not-per-dimension">EDR/LCSS matching distance: Euclidean, not per-dimension</h3>
+<p>The EDR paper matches two points when each coordinate difference is within <code>eps</code>
+(a per-dimension, Chebyshev-style test). Both this library and traj-dist compare the
+Euclidean point distance (or the Haversine distance for <code>type_d="spherical"</code>). With
+<code>dx = dy = 0.8 * eps</code> the paper matches (<code>0.8 &lt;= 1</code>) and this library does not
+(<code>1.13 * eps &gt; eps</code>). Same convention for LCSS.</p>
+<h3 id="dtw-is-the-accumulated-cost-unnormalised">DTW is the accumulated cost, unnormalised</h3>
+<p><code>dtw()</code> returns the plain accumulated alignment cost, like the traj-dist baseline and the
+textbook formulation. It is not divided by path length and not normalised by trajectory
+length, so it grows with the number of points. Differences against libraries that
+normalise are a preprocessing convention, not an implementation gap.</p>
+<h3 id="normalisation-of-lcss-and-edr">Normalisation of LCSS and EDR</h3>
+<p>LCSS is <code>1 - LCS / min(n, m)</code> and both EDR conventions are <code>edits / max(n, m)</code>, so both
+land in <code>[0, 1]</code>. Everything else is an unnormalised cost.</p>
+<h2 id="the-continuous-frechet-kernel">The continuous Frechet kernel</h2>
+<p>Since 1.0.0-rc.6 <code>frechet()</code> computes the true continuous Fréchet distance, not an
+estimate of it. The precise claim matters, so here it is in both directions.</p>
+<p><strong>What it guarantees.</strong> <code>frechet()</code> bisects the decision predicate
+<code>is_frechet_distance_at_most(t1, t2, eps)</code> over double-precision <code>eps</code> until adjacent
+doubles meet, and returns the accepting end. The bisection starts from two analytically
+valid brackets - the endpoint leash <code>max(d(t1[0], t2[0]), d(t1[-1], t2[-1]))</code> below, the
+largest vertex-vertex distance above - and converges until the two bounds are consecutive
+doubles. So the result is the smallest double the predicate accepted, within a few ULP of
+the true optimum, about <code>1e-15</code> relative, <strong>on either side</strong>. That is not "approximate", and
+it is also not "exact to the last bit".
+Measured on <code>[[0,0],[10,0]]</code> vs <code>[[0,0],[5,10],[10,0]]</code>: <code>frechet()</code> returns
+<code>9.999999999999995</code>, i.e. the true <code>10.0</code> minus 3 ULP. The predicate accepts <code>10.0</code> and
+rejects <code>8.94427190999916</code>, the value the pre-rc.6 kernel returned for this pair (below
+the provable lower bound of <code>10.0</code>); <code>d_cont &lt;= d_discrete</code> holds here
+(<code>9.999999999999995 &lt;= 11.180339887498949</code>).</p>
+<p><strong>The predicate is a public, independent certificate.</strong> You can check any distance value
+without recomputing it:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="kn">import</span><span class="w"> </span><span class="nn">traj_dist_rs</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">m</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="n">t1</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">10.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]]</span>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="n">t2</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">5.0</span><span class="p">,</span> <span class="mf">10.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">10.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]]</span>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="n">d</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">frechet</span><span class="p">(</span><span class="n">t1</span><span class="p">,</span> <span class="n">t2</span><span class="p">)</span>
+</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="k">assert</span> <span class="n">m</span><span class="o">.</span><span class="n">is_frechet_distance_at_most</span><span class="p">(</span><span class="n">t1</span><span class="p">,</span> <span class="n">t2</span><span class="p">,</span> <span class="n">d</span><span class="p">)</span>                      <span class="c1"># self-certifying</span>
+</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="k">assert</span> <span class="n">m</span><span class="o">.</span><span class="n">is_frechet_distance_at_most</span><span class="p">(</span><span class="n">t1</span><span class="p">,</span> <span class="n">t2</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">nextafter</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="n">math</span><span class="o">.</span><span class="n">inf</span><span class="p">)))</span>
+</span></code></pre></div>
+<p>One deliberate edge, which you have to know before writing tests around it: the predicate is
+the exact procedure plus a rounding envelope around critical values, and the bisection never
+tests its own lower seed, so the returned distance is the smallest double the predicate
+accepted <strong>during the bisection</strong>, not a threshold after which every larger value behaves
+differently. In particular the predicate <strong>may also accept a value 1 ULP below the returned
+distance</strong>. Measured on 200 random pairs of 4- and 5-point curves:
+<code>is_frechet_distance_at_most(t1, t2, nextafter(d, -inf))</code> was <code>True</code> for 90 of them, and in
+every one of those 90 that value equalled the endpoint leash <code>max(d(t1[0], t2[0]),
+d(t1[-1], t2[-1]))</code>, the untested lower seed; a value 2 ULP below was still accepted in 5 of
+400 pairs, i.e. inside the predicate's rounding envelope. Treat "1 ULP below must be
+rejected" as not part of the contract; treat "meaningfully below must be rejected" (say,
+<code>d * (1 - 1e-9)</code>) as the test.</p>
+<p><strong>Precision envelope.</strong> All predicate arithmetic is scale-normalised, so finite
+coordinates up to about <code>1e150</code> and <code>eps</code> up to about <code>1e154</code> are resolved exactly. Beyond
+about <code>1.34e154</code>, <code>eps * eps</code> overflows and the predicate degrades to always-accept. A
+one-point curve is measured exactly, as the farthest distance from the point to the other
+curve. Degenerate inputs follow the <a href="#the-degenerate-input-contract">contract</a> above: the
+<code>f64::MAX</code> sentinel for an empty curve, <code>NaN</code> for a NaN coordinate, <code>Infinity</code> for infinite
+coordinates that admit no finite traversal.</p>
+<p><strong>Why not enumerate critical values.</strong> The exact optimum is a critical value of the link
+function, but the critical-value families include <em>two-link equilibria</em> that no
+vertex/edge element distance produces, so no cheap candidate list can contain the answer.
+The vendored fixtures <code>fr_rand_12</code> (true value <code>10.732262478579123893</code>) and <code>fr_rand_13</code>
+(<code>12.236395180270713134</code>) are exactly of this kind; the frog/refinement oracle
+<code>frechetlib</code> overshoots both by about <code>4e-5</code> / <code>8e-5</code> because it realises those events only
+in the limit. Bisection of an exact predicate is what scales here.</p>
+<p><strong>Cost.</strong> This is deliberately an exact-first kernel: about 50 predicate calls, each an
+<code>O(n*m)</code> sweep. It is by a wide margin the most expensive measure in the library. On a
+pair of random 100-point trajectories in this project's development environment, <code>frechet()</code>
+measured about 28 ms against 0.11 ms for <code>discret_frechet()</code>, 0.47 ms for <code>sspd()</code> and
+0.06 ms for <code>dtw()</code>. <a href="../performance/">Performance</a> leaves continuous Fréchet out of the
+speedup tables for a different reason: the traj-dist kernel computes a different quantity,
+so its runtime is not comparable. Budget for the exact kernel, not for the old numbers.</p>
+<h2 id="numerical-notes">Numerical notes</h2>
+<ul>
+<li><strong>The clamp fixes <code>NaN</code>, and what remains near the antipode is centimetre-scale, not
+  large.</strong> The kernel computes <code>a = sin^2(dlat/2) + cos(lat1)*cos(lat2)*sin^2(dlon/2)</code> and then
+  <code>d = R * 2 * atan2(sqrt(a), sqrt(1 - a))</code>. As <code>a</code> approaches <code>1</code> (the antipode), an absolute
+  error <code>e</code> in <code>a</code> moves the distance by about <code>R * e / sqrt(1 - a)</code>: the square root amplifies
+  rounding, and once <code>1 - a</code> falls below what the argument can represent the answer saturates at
+  <code>pi * R</code>. Measured against a closed form for the same geometry (<code>lat2 = -lat1</code>,
+  <code>delta-lon = 180 - eps</code>, so <code>d = R * (pi - 2*asin(cos(phi) * sin(eps/2)))</code>, which has no
+  cancellation because its <code>asin</code> argument is small):</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th><code>|lat|</code></th>
+<th><code>delta-lon</code></th>
+<th>this library</th>
+<th>closed form</th>
+<th>absolute error</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>87.5</code></td>
+<td>exactly <code>180</code></td>
+<td><code>20037508.342789244</code></td>
+<td><code>pi * R</code> exactly</td>
+<td><code>0</code></td>
+</tr>
+<tr>
+<td><code>87.5</code></td>
+<td><code>180 - 1e-4</code></td>
+<td><code>20037507.8771821596</code></td>
+<td><code>20037507.8572204411</code></td>
+<td><code>2.0e-2</code> m</td>
+</tr>
+<tr>
+<td><code>89.9</code></td>
+<td><code>180 - 1e-4</code></td>
+<td><code>20037508.3427892439</code></td>
+<td><code>20037508.3233603351</code></td>
+<td><code>1.9e-2</code> m</td>
+</tr>
+<tr>
+<td><code>89.99999</code></td>
+<td><code>180 - 1e-6</code></td>
+<td><code>20037508.3427892439</code></td>
+<td><code>20037508.3427892216</code></td>
+<td><code>2.2e-8</code> m</td>
+</tr>
+</tbody>
+</table>
+<p>Worst observed over the probes: <strong>2 cm</strong> (<code>1e-9</code> relative) - the plateau reached by a pair whose
+  true distance is within a few centimetres of the half circumference. traj-dist carries the same
+  formula without the clamp, so the same pair returns <code>NaN</code> there instead. If you need
+  sub-centimetre accuracy near the antipode, use a proper geodesic formula (Vincenty or Karney):
+  a great-circle distance on a sphere is the wrong model for that, clamp or not.</p>
+<ul>
+<li><strong>The euclidean point-to-segment kernel snaps the closest point to a segment start inside a thin
+  band, and so does traj-dist.</strong> The interior branch is taken for <code>1e-5 &lt; t &lt; 1.0</code>; a point whose
+  projection lands within the first one hundred-thousandth of a segment is scored as its distance to
+  that segment's <em>start</em>, not as the perpendicular distance. Measured with a point placed exactly on
+  a 1000 km segment at along-track offset <code>a</code> = 5 m, using the construction in <a href="#checking-your-own-assumptions">Checking your own
+  assumptions</a> so that the reading is the kernel's own answer for
+  that point:</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>perpendicular offset</th>
+<th>kernel's answer</th>
+<th>true</th>
+<th>error</th>
+<th>predicted <code>hypot(p, a) - p</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0 m</td>
+<td>5 m</td>
+<td>0 m</td>
+<td>5 m</td>
+<td>5 m</td>
+</tr>
+<tr>
+<td>1 m</td>
+<td>5.099 m</td>
+<td>1 m</td>
+<td>4.099 m</td>
+<td>4.099 m</td>
+</tr>
+<tr>
+<td>1 km</td>
+<td>1000.0125 m</td>
+<td>1000 m</td>
+<td>0.0125 m</td>
+<td>0.0125 m</td>
+</tr>
+</tbody>
+</table>
+<p>The answer is the distance to the start endpoint, so the error is bounded by the
+  along-track offset (<code>&lt;= 1e-5 * segment_length</code>) and decays as <code>a*a / (2p)</code> once the
+  perpendicular offset is no longer small: centimetres on GPS-scale legs, up to 10 m on a
+  1000 km leg. It reaches <code>sspd</code> and <code>hausdorff</code> in euclidean; <code>edwp</code> uses a separate
+  projection with a plain <code>t &lt; 0 || t &gt; 1</code> clamp and has no band. The baseline has the same
+  band, so this is not a cross-library difference, except exactly at <code>t == 1e-5</code> where this
+  library snaps and traj-dist does not. Changing the band would move every SSPD and Hausdorff
+  number, so it is kept.
+- <strong>Along-track spherical projection is the weak link of the spherical kernels.</strong> The
+  endpoint-versus-interior test for a perpendicular foot uses
+  <code>acos(cos(d13/R) / cos(crt/R))</code>, which suffers catastrophic cancellation on metre-scale
+  segments: the derived <code>d1p</code> / <code>d2p</code> can carry close to 100% relative error there. It is
+  only ever used in a <code>&gt; d12</code> comparison, and the audit observed no branch flips across
+  its samples, so the practical exposure is limited to cases whose foot lands almost
+  exactly on a segment endpoint. traj-dist has the identical formula, so this does not
+  create a cross-library difference. <code>R = 6378137.0</code> m is used by both.
+- <strong>Spherical directed Hausdorff direction in the baseline is reversed.</strong> traj-dist's
+  <code>_g_directed_hausdorff</code> documents "from t1 to t2" but computes <code>h(t2 -&gt; t1)</code> (its
+  euclidean namesake has the opposite direction). This library mirrors the baseline in a
+  private function and labels the direction in a source comment. The public symmetric
+  <code>hausdorff()</code> takes the max of both directions, so it is unaffected: all 1225 baseline
+  sample pairs agree. There is no public directed-Hausdorff entry point.
+- <strong>Continuous Fréchet precision.</strong> See <a href="#the-continuous-frechet-kernel">The continuous Frechet kernel</a>
+  above: the result is within a few ULP of the true value on either side, the decision
+  predicate is public and self-certifying, and 1-ULP-below acceptance is expected
+  behaviour rather than a defect.
+- <strong><code>pdist</code> assumes symmetry.</strong> All supported measures are symmetric, so this is safe
+  today; a hypothetical asymmetric measure would need <code>cdist</code>.</p>
+<h2 id="checking-your-own-assumptions">Checking your own assumptions</h2>
+<p>The snippet below pins every part of the contract above. If a future release changes one
+of them, this stops being true and the <a href="https://github.com/Davidham3/traj-dist-rs/blob/main/CHANGELOG.md">CHANGELOG</a>
+should say so.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="kn">import</span><span class="w"> </span><span class="nn">traj_dist_rs</span>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="n">F64_MAX</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">finfo</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">)</span>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="n">T</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">3.0</span><span class="p">,</span> <span class="mf">4.0</span><span class="p">]]</span>
+</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="n">EMPTY</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="n">ONE</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">]]</span>
+</span><span id="__span-4-9"><a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>
+</span><span id="__span-4-10"><a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="c1"># NaN dominates, everywhere.</span>
+</span><span id="__span-4-11"><a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="n">nan_traj</span> <span class="o">=</span> <span class="p">[[</span><span class="nb">float</span><span class="p">(</span><span class="s2">&quot;nan&quot;</span><span class="p">),</span> <span class="mf">1.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">3.0</span><span class="p">,</span> <span class="mf">4.0</span><span class="p">]]</span>
+</span><span id="__span-4-12"><a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="k">assert</span> <span class="n">math</span><span class="o">.</span><span class="n">isnan</span><span class="p">(</span><span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">dtw</span><span class="p">(</span><span class="n">nan_traj</span><span class="p">,</span> <span class="n">T</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">distance</span><span class="p">)</span>
+</span><span id="__span-4-13"><a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="k">assert</span> <span class="n">math</span><span class="o">.</span><span class="n">isnan</span><span class="p">(</span><span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">sspd</span><span class="p">(</span><span class="n">nan_traj</span><span class="p">,</span> <span class="n">T</span><span class="p">,</span> <span class="s2">&quot;spherical&quot;</span><span class="p">))</span>
+</span><span id="__span-4-14"><a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a>
+</span><span id="__span-4-15"><a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="c1"># Infinite coordinate -&gt; Infinity, not the sentinel.</span>
+</span><span id="__span-4-16"><a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a><span class="n">inf_traj</span> <span class="o">=</span> <span class="p">[[</span><span class="nb">float</span><span class="p">(</span><span class="s2">&quot;inf&quot;</span><span class="p">),</span> <span class="mf">1.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">3.0</span><span class="p">,</span> <span class="mf">4.0</span><span class="p">]]</span>
+</span><span id="__span-4-17"><a id="__codelineno-4-17" name="__codelineno-4-17" href="#__codelineno-4-17"></a><span class="k">assert</span> <span class="n">math</span><span class="o">.</span><span class="n">isinf</span><span class="p">(</span><span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">hausdorff</span><span class="p">(</span><span class="n">inf_traj</span><span class="p">,</span> <span class="n">T</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">))</span>
+</span><span id="__span-4-18"><a id="__codelineno-4-18" name="__codelineno-4-18" href="#__codelineno-4-18"></a>
+</span><span id="__span-4-19"><a id="__codelineno-4-19" name="__codelineno-4-19" href="#__codelineno-4-19"></a><span class="c1"># Empty side -&gt; sentinel, except the [0, 1]-normalised family.</span>
+</span><span id="__span-4-20"><a id="__codelineno-4-20" name="__codelineno-4-20" href="#__codelineno-4-20"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">dtw</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">EMPTY</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">distance</span> <span class="o">==</span> <span class="n">F64_MAX</span>
+</span><span id="__span-4-21"><a id="__codelineno-4-21" name="__codelineno-4-21" href="#__codelineno-4-21"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">sspd</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">EMPTY</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span> <span class="o">==</span> <span class="n">F64_MAX</span>
+</span><span id="__span-4-22"><a id="__codelineno-4-22" name="__codelineno-4-22" href="#__codelineno-4-22"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">hausdorff</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">EMPTY</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span> <span class="o">==</span> <span class="n">F64_MAX</span>
+</span><span id="__span-4-23"><a id="__codelineno-4-23" name="__codelineno-4-23" href="#__codelineno-4-23"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">lcss</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">EMPTY</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span><span class="o">.</span><span class="n">distance</span> <span class="o">==</span> <span class="mf">1.0</span>
+</span><span id="__span-4-24"><a id="__codelineno-4-24" name="__codelineno-4-24" href="#__codelineno-4-24"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">edr</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">EMPTY</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span><span class="o">.</span><span class="n">distance</span> <span class="o">==</span> <span class="mf">1.0</span>
+</span><span id="__span-4-25"><a id="__codelineno-4-25" name="__codelineno-4-25" href="#__codelineno-4-25"></a>
+</span><span id="__span-4-26"><a id="__codelineno-4-26" name="__codelineno-4-26" href="#__codelineno-4-26"></a><span class="c1"># Segment-based measures need a segment on both sides.</span>
+</span><span id="__span-4-27"><a id="__codelineno-4-27" name="__codelineno-4-27" href="#__codelineno-4-27"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">sspd</span><span class="p">(</span><span class="n">ONE</span><span class="p">,</span> <span class="n">T</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span> <span class="o">==</span> <span class="n">F64_MAX</span>
+</span><span id="__span-4-28"><a id="__codelineno-4-28" name="__codelineno-4-28" href="#__codelineno-4-28"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">edwp</span><span class="p">(</span><span class="n">ONE</span><span class="p">,</span> <span class="n">T</span><span class="p">)</span><span class="o">.</span><span class="n">distance</span> <span class="o">==</span> <span class="n">F64_MAX</span>
+</span><span id="__span-4-29"><a id="__codelineno-4-29" name="__codelineno-4-29" href="#__codelineno-4-29"></a>
+</span><span id="__span-4-30"><a id="__codelineno-4-30" name="__codelineno-4-30" href="#__codelineno-4-30"></a><span class="c1"># Identical trajectories are exactly 0 for every algorithm, on the overflow-hardened</span>
+</span><span id="__span-4-31"><a id="__codelineno-4-31" name="__codelineno-4-31" href="#__codelineno-4-31"></a><span class="c1"># paths and at absurd scale. `sspd`/`hausdorff` need the 1.0.0-rc.7 endpoint guard for</span>
+</span><span id="__span-4-32"><a id="__codelineno-4-32" name="__codelineno-4-32" href="#__codelineno-4-32"></a><span class="c1"># this: a probe point that coincides bit-for-bit with a segment endpoint scores exactly 0,</span>
+</span><span id="__span-4-33"><a id="__codelineno-4-33" name="__codelineno-4-33" href="#__codelineno-4-33"></a><span class="c1"># so `== 0.0` IS a valid identity test for them too.</span>
+</span><span id="__span-4-34"><a id="__codelineno-4-34" name="__codelineno-4-34" href="#__codelineno-4-34"></a><span class="n">skew</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">]]</span>
+</span><span id="__span-4-35"><a id="__codelineno-4-35" name="__codelineno-4-35" href="#__codelineno-4-35"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">sspd</span><span class="p">(</span><span class="n">skew</span><span class="p">,</span> <span class="n">skew</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span> <span class="o">==</span> <span class="mf">0.0</span>
+</span><span id="__span-4-36"><a id="__codelineno-4-36" name="__codelineno-4-36" href="#__codelineno-4-36"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">hausdorff</span><span class="p">(</span><span class="n">skew</span><span class="p">,</span> <span class="n">skew</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span> <span class="o">==</span> <span class="mf">0.0</span>
+</span><span id="__span-4-37"><a id="__codelineno-4-37" name="__codelineno-4-37" href="#__codelineno-4-37"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">sspd</span><span class="p">(</span><span class="n">skew</span><span class="p">,</span> <span class="n">skew</span><span class="p">,</span> <span class="s2">&quot;spherical&quot;</span><span class="p">)</span> <span class="o">==</span> <span class="mf">0.0</span>
+</span><span id="__span-4-38"><a id="__codelineno-4-38" name="__codelineno-4-38" href="#__codelineno-4-38"></a><span class="n">big</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">1e200</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">1e200</span><span class="p">,</span> <span class="mf">1e200</span><span class="p">]]</span>
+</span><span id="__span-4-39"><a id="__codelineno-4-39" name="__codelineno-4-39" href="#__codelineno-4-39"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">sspd</span><span class="p">(</span><span class="n">big</span><span class="p">,</span> <span class="n">big</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span> <span class="o">==</span> <span class="mf">0.0</span>
+</span><span id="__span-4-40"><a id="__codelineno-4-40" name="__codelineno-4-40" href="#__codelineno-4-40"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">frechet</span><span class="p">(</span><span class="n">big</span><span class="p">,</span> <span class="n">big</span><span class="p">)</span> <span class="o">==</span> <span class="mf">0.0</span>
+</span><span id="__span-4-41"><a id="__codelineno-4-41" name="__codelineno-4-41" href="#__codelineno-4-41"></a>
+</span><span id="__span-4-42"><a id="__codelineno-4-42" name="__codelineno-4-42" href="#__codelineno-4-42"></a><span class="c1"># The euclidean kernel snaps the closest point to a segment&#39;s start inside a thin</span>
+</span><span id="__span-4-43"><a id="__codelineno-4-43" name="__codelineno-4-43" href="#__codelineno-4-43"></a><span class="c1"># band (t &lt;= 1e-5), an approximation inherited from traj-dist. Here a point sits</span>
+</span><span id="__span-4-44"><a id="__codelineno-4-44" name="__codelineno-4-44" href="#__codelineno-4-44"></a><span class="c1"># exactly ON a 1000 km segment, 5 m from its start, and is scored as 5 m away.</span>
+</span><span id="__span-4-45"><a id="__codelineno-4-45" name="__codelineno-4-45" href="#__codelineno-4-45"></a><span class="n">on_path</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">1e6</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">5.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">5.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]]</span>
+</span><span id="__span-4-46"><a id="__codelineno-4-46" name="__codelineno-4-46" href="#__codelineno-4-46"></a><span class="n">segment</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">1e6</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]]</span>
+</span><span id="__span-4-47"><a id="__codelineno-4-47" name="__codelineno-4-47" href="#__codelineno-4-47"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">sspd</span><span class="p">(</span><span class="n">on_path</span><span class="p">,</span> <span class="n">segment</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span> <span class="o">==</span> <span class="mf">5.0</span> <span class="o">/</span> <span class="mi">4</span>  <span class="c1"># (0+0+5+5)/4, then averaged with the 0 the other direction gives</span>
+</span><span id="__span-4-48"><a id="__codelineno-4-48" name="__codelineno-4-48" href="#__codelineno-4-48"></a><span class="c1"># Move past the band (1e-5 * 1e6 m = 10 m) and the same query returns the true 0:</span>
+</span><span id="__span-4-49"><a id="__codelineno-4-49" name="__codelineno-4-49" href="#__codelineno-4-49"></a><span class="n">past_band</span> <span class="o">=</span> <span class="p">[[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">1e6</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">10.001</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">10.001</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]]</span>
+</span><span id="__span-4-50"><a id="__codelineno-4-50" name="__codelineno-4-50" href="#__codelineno-4-50"></a><span class="k">assert</span> <span class="n">traj_dist_rs</span><span class="o">.</span><span class="n">sspd</span><span class="p">(</span><span class="n">past_band</span><span class="p">,</span> <span class="n">segment</span><span class="p">,</span> <span class="s2">&quot;euclidean&quot;</span><span class="p">)</span> <span class="o">==</span> <span class="mf">0.0</span>
+</span></code></pre></div>
+<h3 id="exact-zero-for-identical-inputs">Exact zero for identical inputs</h3>
+<p>Measured on 400 random trajectories (2-6 points, coordinates uniform in ±10 scaled by
+<code>1e-8</code>, <code>1</code>, <code>1e8</code> or <code>1e155</code>), each compared against itself.</p>
+<p><strong>Every algorithm returns exactly <code>0</code>: 400/400</strong>, at every one of those scales and in both
+distance types. The <code>1e155</code> and larger scales are where this is non-trivial: <code>dx*dx + dy*dy</code>
+overflows there, so the answer depends on the overflow-hardened <code>hypot</code> paths (the segment
+kernel) and on the exact-zero DP paths (the other algorithms). traj-dist has no such hardening
+and leaks its <code>9e+100</code> sentinel or a garbage magnitude at those scales.</p>
+<p><code>sspd</code> and <code>hausdorff</code> got their exactness in <strong>1.0.0-rc.7</strong>, from a guard in the euclidean
+point-to-segment kernel: a point that coincides bit-for-bit with one of the segment's
+endpoints returns <code>0</code> before any arithmetic. Without it, the projection parameter
+<code>dot / (seg_len * seg_len)</code> rounds to <code>1.0 - 1 ulp</code> for the segment's own end vertex often
+enough to take the interior branch, whose perpendicular residual is <code>~1e-15</code> of the
+coordinate scale - so identical trajectories came back <strong>96/400 non-zero</strong> (<code>1.8e-15</code> worst
+for <code>sspd</code>, <code>5.6e-15</code> for <code>hausdorff</code>), reading out as <code>~1e140</code> at scale <code>1e155</code>.</p>
+<ul>
+<li><strong><code>== 0.0</code> is now a valid identity test for every measure.</strong> It was not before rc.7.</li>
+<li><strong>The guard is bit-equality, not proximity</strong>, so it does not soften anything else: an
+  on-path point that is not a vertex still gets the <a href="#numerical-notes">snap band</a>, and
+  because <code>NaN != NaN</code> the "NaN dominates" policy cannot route through it.</li>
+<li><strong>This widens the deliberate divergence from traj-dist, in one direction.</strong> On the same
+  corpus (<code>400</code> trajectories x <code>2</code> measures = <code>800</code> measurements) the split is now <code>328</code>
+  cells where both return <code>0</code> and <code>472</code> where only this library returns <code>0</code> (the baseline
+  keeps its residual); before rc.7 that second class was <code>280</code>, with <code>148</code> cells agreeing
+  bit-for-bit on a non-zero value. No cell went the other way, before or after.</li>
+<li><strong>Nothing else moves.</strong> The change is unreachable unless a probe point is bit-identical to
+  a segment endpoint: a 312-cell golden baseline (52 trajectory pairs x 3 algorithms x 2
+  distance types) came back 310/312 identical, the 2 exceptions being exactly the euclidean
+  <code>sspd</code> / <code>hausdorff</code> cells of the one identical pair in the corpus. 600 non-identical pairs
+  (2.2M segment evaluations, including pairs sharing exact vertices) stayed bit-identical.</li>
+</ul>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="../algorithm_coverage/">Algorithm Coverage</a>: distance types, hyperparameters, return
+  shapes, and the explicit list of what is not implemented (SOWD).</li>
+<li><a href="../performance/">Performance</a>.</li>
+<li>The Python and Rust user guides for intended usage.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    <script id="__config" type="application/json">{"base": "..", "features": ["content.code.copy", "navigation.sections"], "search": "../assets/javascripts/workers/search.b8dbb3d2.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.3220b9d7.min.js"></script>
+      
+    
+  </body>
+</html>
