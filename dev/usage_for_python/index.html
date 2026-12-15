@@ -3021,9 +3021,9 @@ print(f"Results match: {distances_seq.shape == distances_par.shape}")</div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>Sequential time: 0.304s
-Parallel time: 0.117s
-Speedup: 2.60x
+<pre>Sequential time: 0.252s
+Parallel time: 0.087s
+Speedup: 2.89x
 Results match: True
 </pre>
 </div>
@@ -3133,9 +3133,9 @@ print(f"Matrix shape: {matrix_par.shape}")</div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
 <pre>Collection A: 30 trajectories
 Collection B: 30 trajectories
-Sequential time: 0.048s
-Parallel time: 0.025s
-Speedup: 1.89x
+Sequential time: 0.044s
+Parallel time: 0.016s
+Speedup: 2.70x
 Results match: True
 Matrix shape: (30, 30)
 </pre>
@@ -3355,7 +3355,7 @@ print(f"Sample distances: {results[:5]}")</div>
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
 <pre>Computed 190 pairwise distances
-Sample distances: [20.114612560994583, 19.685890796653503, 18.853942841941592, 20.216962706314636, 18.615336606068624]
+Sample distances: [19.640588916087918, 20.851165502388767, 17.761297000046167, 20.68877519259337, 19.652907894113795]
 </pre>
 </div>
 </div>
@@ -3453,10 +3453,10 @@ for name, func in algorithms:
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
 <pre>Performance Comparison (short trajectory - 10 points):
-SSPD: 0.000019s, distance: 0.000000
-DTW: 0.000005s, distance: 0.000000
-Hausdorff: 0.000007s, distance: 0.000000
-Discret Frechet: 0.000005s, distance: 0.000000
+SSPD: 0.000018s, distance: 0.000000
+DTW: 0.000004s, distance: 0.000000
+Hausdorff: 0.000006s, distance: 0.000000
+Discret Frechet: 0.000004s, distance: 0.000000
 </pre>
 </div>
 </div>
@@ -3537,8 +3537,8 @@ print(f"GPS Trajectory 2 (first 3 points): {gps_traj2[:3]}")</div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>GPS Trajectory 1 (first 3 points): [[-74.00729575778605, 40.71397914583784], [-74.00922806713842, 40.7175370044814], [-74.00560616949038, 40.71533440617166]]
-GPS Trajectory 2 (first 3 points): [[-74.01595481512705, 40.70478798286867], [-74.01353053669206, 40.70544564606925], [-74.0138614202141, 40.70860491057366]]
+<pre>GPS Trajectory 1 (first 3 points): [[-74.01570471958777, 40.71424073346269], [-73.99917580667639, 40.70508986718433], [-74.00401195587196, 40.7173325731204]]
+GPS Trajectory 2 (first 3 points): [[-74.00235300691435, 40.718338895406674], [-74.00848796653747, 40.712450742438875], [-73.99422386392243, 40.71346784516997]]
 </pre>
 </div>
 </div>
@@ -3592,9 +3592,9 @@ print(f"Hausdorff spherical distance: {hausdorff_dist:.2f} meters")</div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>SSPD spherical distance: 228.81 meters
-DTW spherical distance: 15706.91 meters
-Hausdorff spherical distance: 1239.77 meters
+<pre>SSPD spherical distance: 163.29 meters
+DTW spherical distance: 16104.33 meters
+Hausdorff spherical distance: 640.71 meters
 </pre>
 </div>
 </div>
