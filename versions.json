@@ -5,12 +5,17 @@
     "aliases": []
   },
   {
-    "version": "1.0.0-rc.8",
-    "title": "1.0.0-rc.8",
+    "version": "1.0.0",
+    "title": "1.0.0",
     "aliases": [
       "latest",
       "stable"
     ]
+  },
+  {
+    "version": "1.0.0-rc.8",
+    "title": "1.0.0-rc.8",
+    "aliases": []
   },
   {
     "version": "1.0.0-rc.7",
