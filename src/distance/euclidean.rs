@@ -5,7 +5,6 @@
 //! ## Functions
 //!
 //! - `euclidean_distance`: Distance between two points
-//! - `euclidean_distance_traj`: Pairwise distances between all points in two trajectories
 //! - `point_to_segment`: Minimum distance from a point to a line segment
 //! - `point_to_trajectory`: Minimum distance from a point to any segment of a trajectory
 //!
@@ -76,26 +75,6 @@ fn projection_parameter<C: AsCoord, D: AsCoord>(
     ((point.x() - seg_start.x()) * ux + (point.y() - seg_start.y()) * uy) / seg_len
 }
 
-/// Compute pairwise Euclidean distances between two trajectories
-pub fn euclidean_distance_traj<T: CoordSequence>(t1: &T, t2: &T) -> Vec<f64>
-where
-    T::Coord: AsCoord,
-{
-    let l_t1 = t1.len();
-    let l_t2 = t2.len();
-    let mut mdist = vec![0.0; l_t1 * l_t2];
-
-    for i in 0..l_t1 {
-        let coord1 = t1.get(i);
-        for j in 0..l_t2 {
-            let coord2 = t2.get(j);
-            mdist[i * l_t2 + j] = euclidean_distance(&coord1, &coord2);
-        }
-    }
-
-    mdist
-}
-
 /// Point to segment distance
 ///
 /// A `point` that coincides bit-for-bit with one of the segment's endpoints is at
@@ -110,7 +89,7 @@ where
 /// coincide exactly the guard cannot change the returned value, and 600 such pairs
 /// (2.2M segment evaluations) came out bit-identical with and without it. NaN
 /// coordinates never compare equal, so the "NaN dominates" policy is untouched.
-pub fn point_to_segment<C: AsCoord>(
+pub(crate) fn point_to_segment<C: AsCoord>(
     point: &C,
     seg_start: &C,
     seg_end: &C,
@@ -213,7 +192,7 @@ pub fn project_point_to_segment<C: AsCoord, D: AsCoord, E: AsCoord>(
 }
 
 /// Point to trajectory distance (minimum distance from point to any segment of trajectory)
-pub fn point_to_trajectory<T: CoordSequence>(
+pub(crate) fn point_to_trajectory<T: CoordSequence>(
     point: &T::Coord,
     trajectory: &T,
     mdist_p: &[f64],
@@ -251,7 +230,8 @@ where
 }
 
 /// Point to trajectory distance (minimum distance from point to any segment of trajectory)
-pub fn point_to_trajectory_simple<T: CoordSequence>(trajectory: &T, point: &T::Coord) -> f64
+#[cfg(test)]
+pub(crate) fn point_to_trajectory_simple<T: CoordSequence>(trajectory: &T, point: &T::Coord) -> f64
 where
     T::Coord: AsCoord,
 {
@@ -286,7 +266,8 @@ where
 /// Note: Uses threshold `t <= 0.00001` (matching the original traj-dist implementation)
 /// to handle floating-point edge cases near segment endpoints.
 #[inline]
-pub fn point_to_segment_distance<C: AsCoord, D: AsCoord, E: AsCoord>(
+#[cfg(test)]
+pub(crate) fn point_to_segment_distance<C: AsCoord, D: AsCoord, E: AsCoord>(
     point: &C,
     seg_start: &D,
     seg_end: &E,

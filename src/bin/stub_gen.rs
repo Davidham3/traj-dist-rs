@@ -3,8 +3,7 @@ use pyo3_stub_gen::Result;
 
 #[cfg(feature = "python-binding")]
 fn main() -> Result<()> {
-    traj_dist_rs::binding::distance::sspd::stub_info()?.generate()?;
-    Ok(())
+    traj_dist_rs::__generate_stubs()
 }
 
 #[cfg(not(feature = "python-binding"))]

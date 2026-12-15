@@ -148,10 +148,22 @@ pub mod prelude {
 }
 
 #[cfg(feature = "python-binding")]
-pub mod binding;
+pub(crate) mod binding;
 
 #[cfg(feature = "python-binding")]
 use pyo3::prelude::*;
+
+/// Entry point for `src/bin/stub_gen.rs`.
+///
+/// The binary is its own crate, so it cannot see `binding` now that the module is
+/// `pub(crate)`. This is one hidden bridge instead of exposing the whole binding
+/// module: it is not part of the Rust API and is compiled only with `python-binding`.
+#[cfg(feature = "python-binding")]
+#[doc(hidden)]
+pub fn __generate_stubs() -> pyo3_stub_gen::Result<()> {
+    crate::binding::distance::sspd::stub_info()?.generate()?;
+    Ok(())
+}
 
 /// Trajectory distance calculation library
 ///

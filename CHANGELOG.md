@@ -73,6 +73,25 @@ release.
   interpreter - and that hazard is unfixed in the latest release of the crate that owns
   it. Dropping the tier would advertise a guarantee we have measured against us.
 
+#### The Rust Public Surface Is 32 Intended Items, Not 72
+- Everything reachable through a `pub` path becomes a 1.x promise now. The crate exposed
+  72 items; the 40 that were implementation detail have been pulled back. They leaked
+  only because the modules are `pub mod`: the whole PyO3 `binding` layer (`PyDpResult`,
+  `PyMetric`, the `*_with_matrix` wrappers, `TrajectoryRef`, ...),
+  `base::{NonFiniteVerdict, nonfinite_value}`, `erp::*_with_distances`,
+  `euclidean::{point_to_segment, point_to_trajectory}`,
+  `spherical::point_to_path_cached`, `discret_frechet::discret_frechet_euclidean`, and
+  helpers only unit tests called. They are now `pub(crate)` (or `#[cfg(test)]` where
+  only tests use them); two dead functions, `euclidean_distance_traj` and
+  `extract_coords`, are gone. `binding` is `pub(crate)` as well - the `stub_gen` binary
+  is a separate crate and reaches it through one `#[doc(hidden)] pub fn
+  __generate_stubs()` compiled only with `python-binding`.
+- The 32 that stay are the root re-exports and `prelude`, the module paths the README
+  and the Rust guide use, and the documented spherical cache helpers
+  (`SphericalTrajectoryCache`, `great_circle_distance{,_cached}`). A Rust caller who
+  reached into one of the removed items from 1.0.0-rc.8 has to use the public entry
+  point instead; none of them appeared in the README or the guide.
+
 ### Performance
 
 #### The Published Report Now Describes 1.0.0

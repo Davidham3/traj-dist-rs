@@ -237,11 +237,15 @@ fn self_certification_on_all_fixtures() {
 
 #[test]
 fn continuous_never_exceeds_discrete() {
-    use traj_dist_rs::distance::discret_frechet::discret_frechet_euclidean;
     use traj_dist_rs::distance::frechet::frechet;
+    use traj_dist_rs::{DistanceType, TrajectoryCalculator, discret_frechet};
     for (name, a, b) in all_fixtures() {
         let cont = frechet(&a, &b);
-        let disc = discret_frechet_euclidean(&a, &b, false).distance;
+        let disc = discret_frechet(
+            &TrajectoryCalculator::new(&a, &b, DistanceType::Euclidean),
+            false,
+        )
+        .distance;
         assert!(
             cont <= disc + 1e-9,
             "{name}: continuous {cont} exceeds discrete {disc}"

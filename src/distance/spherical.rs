@@ -180,6 +180,7 @@ pub fn great_circle_distance<C: AsCoord, D: AsCoord>(p1: &C, p2: &D) -> f64 {
 }
 
 /// Compute the initial bearing from point 1 to point 2
+#[cfg(test)]
 fn initial_bearing<C: AsCoord>(p1: &C, p2: &C) -> f64 {
     let lat1 = p1.y();
     let lon1 = p1.x();
@@ -194,6 +195,7 @@ fn initial_bearing<C: AsCoord>(p1: &C, p2: &C) -> f64 {
 }
 
 /// Cross-track distance from point 3 to the great circle path from point 1 to point 2
+#[cfg(test)]
 fn cross_track_distance<C: AsCoord>(p1: &C, p2: &C, p3: &C, d13: f64) -> f64 {
     let theta13 = initial_bearing(p1, p3);
     let theta12 = initial_bearing(p1, p2);
@@ -207,7 +209,15 @@ fn along_track_distance(crt: f64, d13: f64) -> f64 {
 }
 
 /// Point to path distance between point 3 and path from point 1 to point 2
-pub fn point_to_path<C: AsCoord>(p1: &C, p2: &C, p3: &C, d13: f64, d23: f64, d12: f64) -> f64 {
+#[cfg(test)]
+pub(crate) fn point_to_path<C: AsCoord>(
+    p1: &C,
+    p2: &C,
+    p3: &C,
+    d13: f64,
+    d23: f64,
+    d12: f64,
+) -> f64 {
     let crt = cross_track_distance(p1, p2, p3, d13);
     let d1p = along_track_distance(crt, d13);
     let d2p = along_track_distance(crt, d23);
@@ -220,7 +230,8 @@ pub fn point_to_path<C: AsCoord>(p1: &C, p2: &C, p3: &C, d13: f64, d23: f64, d12
 }
 
 /// Point to path distance between point 3 and path from point 1 to point 2 (computes distances internally)
-pub fn point_to_path_simple<C: AsCoord>(p1: &C, p2: &C, p3: &C) -> f64 {
+#[cfg(test)]
+pub(crate) fn point_to_path_simple<C: AsCoord>(p1: &C, p2: &C, p3: &C) -> f64 {
     let d13 = great_circle_distance(p1, p3);
     let d23 = great_circle_distance(p2, p3);
     let d12 = great_circle_distance(p1, p2);
@@ -273,7 +284,7 @@ fn cross_track_distance_cached(
 /// in cache1-cache2. The distances d_ik, d_jk, and d_ij must be precomputed.
 #[inline]
 #[allow(clippy::too_many_arguments)]
-pub fn point_to_path_cached(
+pub(crate) fn point_to_path_cached(
     cache1: &SphericalTrajectoryCache,
     i: usize,
     cache2: &SphericalTrajectoryCache,

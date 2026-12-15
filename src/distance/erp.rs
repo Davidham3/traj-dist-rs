@@ -320,7 +320,7 @@ pub fn erp_compat_traj_dist<D: DistanceCalculator, C: AsCoord>(
 /// # Returns
 ///
 /// Returns a `DpResult` containing the ERP distance and optionally the full DP matrix.
-pub fn erp_compat_traj_dist_with_distances<D: DistanceCalculator>(
+pub(crate) fn erp_compat_traj_dist_with_distances<D: DistanceCalculator>(
     calculator: &D,
     gt0_dist: &[f64],
     gt1_dist: &[f64],
@@ -422,7 +422,7 @@ pub fn erp_compat_traj_dist_with_distances<D: DistanceCalculator>(
 /// # Returns
 ///
 /// Returns a `DpResult` containing the ERP distance and optionally the full DP matrix.
-pub fn erp_standard_with_distances<D: DistanceCalculator>(
+pub(crate) fn erp_standard_with_distances<D: DistanceCalculator>(
     calculator: &D,
     gt0_dist: &[f64],
     gt1_dist: &[f64],

@@ -164,7 +164,8 @@ pub fn discret_frechet<D: DistanceCalculator>(
 /// let result = discret_frechet_euclidean(&traj1, &traj2, false);
 /// println!("Discrete Fréchet distance: {}", result.distance);
 /// ```
-pub fn discret_frechet_euclidean<T: crate::traits::CoordSequence>(
+#[cfg(test)]
+pub(crate) fn discret_frechet_euclidean<T: crate::traits::CoordSequence>(
     t0: &T,
     t1: &T,
     use_full_matrix: bool,

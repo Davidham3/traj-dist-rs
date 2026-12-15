@@ -1,8 +1,8 @@
 //! Continuous Fréchet decision predicate and exact `frechet` regression
 //! tests (P3 rewrite).
 
-use traj_dist_rs::distance::discret_frechet::discret_frechet_euclidean;
 use traj_dist_rs::distance::frechet::{frechet, is_frechet_distance_at_most};
+use traj_dist_rs::{DistanceType, TrajectoryCalculator, discret_frechet};
 
 #[test]
 fn decision_is_monotone_in_eps() {
@@ -116,7 +116,11 @@ fn randomized_certificate_properties() {
             "case {case}: accept below d={d}"
         );
         // continuous <= discrete
-        let disc = discret_frechet_euclidean(&a, &b, false).distance;
+        let disc = discret_frechet(
+            &TrajectoryCalculator::new(&a, &b, DistanceType::Euclidean),
+            false,
+        )
+        .distance;
         assert!(d <= disc + 1e-9, "case {case}: cont {d} > disc {disc}");
         // symmetry (bitwise: the transposed call replays identical interval
         // arithmetic through mirrored tables and mirrored sweep rules)

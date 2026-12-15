@@ -133,7 +133,7 @@ where
 
 /// Uniform degenerate-input policy for trajectory coordinates: NaN wins
 /// over infinity; returns `None` when everything is finite.
-pub fn nonfinite_value<T: CoordSequence>(traj: &T) -> NonFiniteVerdict
+pub(crate) fn nonfinite_value<T: CoordSequence>(traj: &T) -> NonFiniteVerdict
 where
     T::Coord: AsCoord,
 {
@@ -153,7 +153,7 @@ where
 
 /// Outcome of scanning trajectory coordinates for non-finite values.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum NonFiniteVerdict {
+pub(crate) enum NonFiniteVerdict {
     /// All coordinates finite
     Finite,
     /// At least one infinite (but no NaN) coordinate

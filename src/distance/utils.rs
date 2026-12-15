@@ -85,34 +85,6 @@ where
     distance_matrix
 }
 
-/// Extract coordinates from a trajectory into a vector of [f64; 2]
-///
-/// This helper function is used to convert a trajectory into a format
-/// that can be used with PrecomputedDistanceCalculator.
-///
-/// # Arguments
-///
-/// * `t` - The trajectory to extract coordinates from
-///
-/// # Type Parameters
-///
-/// * `T` - A type that implements the `CoordSequence` trait
-///
-/// # Returns
-///
-/// Returns a vector of coordinates as [f64; 2] arrays.
-pub fn extract_coords<T: CoordSequence>(t: &T) -> Vec<[f64; 2]>
-where
-    T::Coord: AsCoord,
-{
-    let mut coords = Vec::with_capacity(t.len());
-    for i in 0..t.len() {
-        let coord = t.get(i);
-        coords.push([coord.x(), coord.y()]);
-    }
-    coords
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
