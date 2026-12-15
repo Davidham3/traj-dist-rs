@@ -1,6 +1,6 @@
 [project]
 name = "traj-dist-rs"
-version = "1.0.0rc8"
+version = "1.0.0"
 description = "High-performance trajectory distance & similarity measures in Rust with Python bindings"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -21,7 +21,7 @@ keywords = [
     "spatial-temporal"
 ]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Science/Research",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python",

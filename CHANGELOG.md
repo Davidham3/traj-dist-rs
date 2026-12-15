@@ -7,6 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [1.0.0] - 2026-12-15
+
+The version-number freeze that 1.0.0-rc.7 announced. Everything a caller can reach
+is now what 1.x promises to keep: the ten measures, their Python and Rust signatures,
+the `Metric` factories, `DpResult`, and the boundary policy the known-limitations page
+documents. Additions stay open; changes to those names and answers do not. One
+algorithm sits outside that surface on purpose - SOWD has never been implemented here,
+is documented as missing, and would arrive as a 1.x addition rather than gate this
+release.
+
+### Added
+
+#### CI Runs The Rust Gates That Only Lived In pre_build.sh
+- A `Lint` job runs `cargo fmt --check` and `cargo clippy --features
+  python-binding,parallel,progress --all-targets -- -D warnings` - the same two commands
+  `scripts/pre_build.sh` runs - plus `ruff check` and `ruff format --check` over
+  `python/`, `py_tests/`, `examples/python/` and `scripts/`. Until now those four only
+  ever ran on whichever machine ran the script, so a push could arrive unformatted and
+  unlinted with all four CI jobs green. ruff runs at the version `uv.lock` resolves
+  (0.15.4) rather than a floating one: its formatter is not stable across minors, so a
+  floating version could flag a checkout that `pre_build.sh` had just cleaned.
+
+#### The Free-Threaded Wheels Are Tested By The Wheel Matrix
+- `[tool.cibuildwheel] test-skip` no longer carries `cp3*t-*`. Those cells get an
+  override instead: no extras, `pytest` as the only test dependency, and `pytest
+  --noconftest py_tests/test_free_threaded.py -m "not timing"` as the command. That file
+  is the one part of the suite needing nothing beyond numpy and pytest - the `test`
+  extra pulls polars, polars ships no free-threaded wheel, and building its sdist inside
+  a test container is unbounded on the emulated aarch64 job - and it is the file that
+  tests what those wheels claim: importing the extension leaves the GIL off, and
+  concurrent answers equal sequential ones. Four of the five cells now run it;
+  `cp314t-macosx_x86_64` stays build-only like every other Intel macOS cell. Resolved
+  against the pinned cibuildwheel 3.3.1: all five free-threaded identifiers build, and
+  the four non-Intel ones resolve a test command that runs.
+- The deselected test asserts a wall-clock speedup floor, and a `timing` marker records
+  why it cannot run there. Pinned to 4 CPUs under a best-performance CPU profile, its
+  workload reaches 3.2x - 3.7x on an idle host but 1.30x - 1.52x with six CPU-bound
+  processes sharing those same CPUs, against a bar of 2.0x - and a wheel-matrix runner
+  is four shared cores on hardware this release process does not choose. The CI job
+  `Test free-threaded Python` keeps the test: a red bar there costs a re-run, where on
+  the release path it would cost the publish.
+
 ### Changed
 
 #### The Wheel Matrix Is Explicitly Capped At CPython 3.14
@@ -19,6 +63,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   PyO3's maximum supported version (3.14)`. Supporting 3.15 is therefore a pyo3
   0.26 -> 0.30 upgrade plus the `numpy`/`pyo3-stub-gen` bumps that come with it, to be
   done once 3.15 is final rather than into an unstable ABI
+
+#### Development Status Is Production/Stable
+- `pyproject.toml` moves `Development Status :: 4 - Beta` to `5 - Production/Stable`, in
+  step with the version number. The other Beta in that file stays: `Programming Language
+  :: Python :: Free Threading :: 2 - Beta` is not a statement about how mature this
+  library is but about one hazard that does not belong to this library - a caller who
+  passes `refcheck=False` and mutates the input mid-call can still abort the
+  interpreter - and that hazard is unfixed in the latest release of the crate that owns
+  it. Dropping the tier would advertise a guarantee we have measured against us.
+
+### Performance
+
+#### The Published Report Now Describes 1.0.0
+- `mk_docs/docs/performance.md` was regenerated at this version, and README and the
+  docs index now quote its medians: **~6.0x** over the Cython implementation, **~239x**
+  over the pure-Python one, **8.0x** and **340x** on Euclidean, **3.6x** and **103x**
+  on spherical, and up to **44.74x** on `pdist` and **32.92x** on `cdist` in parallel
+  batch. The report this one replaces carried rc.6's numbers and read ~6.4x and ~232x.
+- `src/` and `python/` carry no commits between v1.0.0-rc.8 and here, so every delta
+  in these ratios is host state, not code. Four full runs on one day over the same
+  seed-42 baseline bracket that state: two under a battery-saver CPU profile rounded to
+  5.6x over Cython (207x and 203x over Python), two under best performance read 5.7x
+  (222x) and 6.0x (239x). The published report is the last of these.
+- The power profile is worth naming because it moves the baselines more than this
+  library: switching profiles made absolute medians ~9% slower for the Rust kernels,
+  ~18% slower for traj-dist (Cython) and ~27% slower for traj-dist (Python), so the
+  ratios rise while every implementation gets slower - the pure-Python baseline is the
+  most clock-sensitive of the three. Expect a few percent of drift per host, not just
+  per release.
+- One casualty of regenerating the page: the rc.7 note written by hand under the
+  provenance stamp, explaining why that release shipped rc.6's numbers, does not
+  survive it, since the page no longer describes rc.6. The measurements it referenced
+  stay in the 1.0.0-rc.7 entry.
 
 ---
 
@@ -1697,7 +1774,8 @@ print(f"DTW distance: {result.distance}")
 
 ---
 
-[Unreleased]: https://github.com/Davidham3/traj-dist-rs/compare/v1.0.0-rc.8...HEAD
+[Unreleased]: https://github.com/Davidham3/traj-dist-rs/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/Davidham3/traj-dist-rs/compare/v1.0.0-rc.8...v1.0.0
 [1.0.0-rc.8]: https://github.com/Davidham3/traj-dist-rs/compare/v1.0.0-rc.7...v1.0.0-rc.8
 [1.0.0-rc.7]: https://github.com/Davidham3/traj-dist-rs/compare/v1.0.0-rc.6...v1.0.0-rc.7
 [1.0.0-rc.6]: https://github.com/Davidham3/traj-dist-rs/compare/v1.0.0-rc.5...v1.0.0-rc.6
