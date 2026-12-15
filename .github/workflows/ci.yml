@@ -7,7 +7,51 @@ on:
     branches: [main]
 
 jobs:
-  # Job 1: Rust tests
+  # Job 1: Lint
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      # `cargo clippy` compiles the whole crate graph, so this is the step worth
+      # warming; `cargo fmt --check` parses and never links a binary.
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/registry
+          key: ${{ runner.os }}-cargo-registry-lint-${{ hashFiles('**/Cargo.lock') }}
+
+      # The other four jobs run tests, so a formatting or lint regression only ever
+      # reached the author's machine, through scripts/pre_build.sh. These are exactly
+      # the two Rust gates that script runs. `--all-targets` covers examples/, tests/
+      # and bin/, and the feature set is the one the wheel ships with: `default = []`
+      # in Cargo.toml, so a bare `cargo clippy --all-targets` never compiles
+      # src/binding/ and reports success on code it did not see.
+      - name: Check Rust formatting
+        run: cargo fmt --check
+
+      - name: Check Rust lints
+        run: cargo clippy --features python-binding,parallel,progress --all-targets -- -D warnings
+
+      # The Python half of pre_build.sh. These read as `check --fix` and `format`
+      # locally, so the CI forms report the diff instead of applying it. The version
+      # is the one uv.lock resolves: ruff's formatter is not stable across minors, so
+      # a floating version could flag a checkout that pre_build.sh just cleaned. Bump
+      # it together with the lock.
+      - name: Check Python formatting and lints
+        run: |
+          uvx ruff@0.15.4 check python/ py_tests/ examples/python/ scripts/
+          uvx ruff@0.15.4 format --check python/ py_tests/ examples/python/ scripts/
+
+  # Job 2: Rust tests
   test-rust:
     name: Test Rust
     runs-on: ubuntu-latest
@@ -53,7 +97,7 @@ jobs:
       - name: Compile-check the Rust notebook used by the docs
         run: python3 scripts/check_rust_notebook.py
 
-  # Job 2: Python tests
+  # Job 3: Python tests
   test-python:
     name: Test Python
     runs-on: ubuntu-latest
@@ -96,7 +140,7 @@ jobs:
             echo "Test data not found, skipping full Python tests"
           fi
 
-  # Job 3: Check README Rust examples
+  # Job 4: Check README Rust examples
   test-readme-rust:
     name: Test README Rust Examples
     runs-on: ubuntu-latest
@@ -111,7 +155,7 @@ jobs:
       - name: Run README Rust examples test
         run: cargo test --test readme_examples -- --nocapture
 
-  # Job 4: Free-threaded Python
+  # Job 5: Free-threaded Python
   test-free-threaded:
     name: Test free-threaded Python
     runs-on: ubuntu-latest
