@@ -52,9 +52,10 @@ free-threaded wheel). The same command by hand::
     VIRTUAL_ENV=/tmp/v314t uv pip install -e . pytest numpy
     /tmp/v314t/bin/python -m pytest py_tests/test_free_threaded.py --noconftest
 
-The rest of ``py_tests/`` runs there too, once polars is compiled from its sdist; the
-``test-skip`` in ``pyproject.toml`` names ``cp3*t-*`` precisely so the wheel matrix does not pay
-for that build.
+The rest of ``py_tests/`` runs there too, once polars is compiled from its sdist. The
+wheel matrix does not pay for that build: an override in ``pyproject.toml`` gives the
+free-threaded wheels this file alone, with no extras and ``pytest`` as their only test
+dependency, and deselects the ``timing``-marked test below.
 
 ``PYTHON_GIL=0`` reaches the same code on a wheel built before the declaration, which
 is how the measurements in ``mk_docs/docs/known_limitations.md`` were taken. It is not
@@ -680,6 +681,7 @@ class TestGilContract:
         assert "traj_dist_rs" in proc.stdout
 
     @pytest.mark.skipif(GIL_ACTIVE, reason="needs an interpreter that stays GIL-free")
+    @pytest.mark.timing
     @needs_four_cpus
     def test_distances_actually_run_in_parallel(self):
         """Proof that a GIL-free build buys something, not just a clean import.
@@ -692,7 +694,15 @@ class TestGilContract:
         ``scripts/benchmark/free_threaded_scaling.py``. The bar below is a regression
         guard for the shipped ``cp*t`` wheels: under 2x on 4 workers, those wheels are
         promising a concurrency they no longer deliver.
+
+        It carries ``@pytest.mark.timing`` because that bar belongs to the host as much
+        as to this library. Pinned to 4 CPUs under a best-performance CPU profile, this
+        workload reaches 3.2x - 3.7x on an idle host and 1.30x - 1.52x with six
+        CPU-bound processes sharing the same four CPUs - the condition a CI runner is
+        in. The wheel matrix's test command deselects the marker; the
+        ``Test free-threaded Python`` CI job keeps it.
         """
+
         a, b = make_traj(21, 400), make_traj(22, 400)
 
         def workload():

@@ -303,12 +303,16 @@ Three places, at three costs:
   on CPython 3.14.4t returns 1102 compatible tags, 455 of them `abi3t` and not one plain `abi3`,
   while every `polars-runtime-32` wheel on PyPI - across all 30 versions it has ever published - is
   an `abi3` wheel (cp39, cp310 or cp311) or pure Python.
-- The wheel matrix builds the `cp314t` identifiers (30 build identifiers, up from 25), but
-  `[tool.cibuildwheel] test-skip` names `cp3*t-*` instead of running `test-command` there: the
-  `test` extra needs the same polars, so the alternative to skipping the test run is building
-  polars from its sdist inside the build container. That is not a small build: done here on native
-  x86_64 it produced a 1.4 GiB `_polars_runtime.cpython-314t-x86_64-linux-gnu.so`, and the aarch64
-  cell of this matrix runs under qemu.
+- The wheel matrix builds the `cp314t` identifiers (30 build identifiers, up from 25) and now tests
+  four of the five. `[[tool.cibuildwheel.overrides]]` selects `cp3*t-*` and replaces the test command
+  with `pytest --noconftest py_tests/test_free_threaded.py -m "not timing"`, no extras and `pytest` as
+  its only test dependency: the `test` extra would pull the polars source build described above, and
+  this file is the one part of the suite that needs nothing beyond numpy and pytest. The `timing` test
+  is deselected because its bar is a property of the host - under a best-performance CPU profile, pinned
+  to 4 CPUs, the same workload reaches 3.2x - 3.7x when the machine is idle and 1.30x - 1.52x with six
+  CPU-bound processes sharing those four CPUs, and a matrix runner is four shared cores on hardware this
+  project does not choose.
+  `cp314t-macosx_x86_64` runs no tests, in line with every other Intel macOS cell.
 - The whole suite, by hand, on a free-threaded interpreter. Measured with the wheel built from this
   tree on CPython 3.14.4t and no `PYTHON_GIL` set: 431 passed, nothing skipped. On the GIL builds the
   same tree reports 420 passed and 11 skipped, because those 11 need calls that overlap. Getting to

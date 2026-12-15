@@ -129,13 +129,13 @@ jobs:
           enable-cache: true
           cache-dependency-glob: "uv.lock"
 
-      # The wheel matrix builds the `cp*t` wheels but does not run the suite on them:
-      # the `test` extra needs polars, polars publishes no free-threaded wheel (a `cp*t`
-      # interpreter accepts `abi3t` and no plain `abi3` tag), and compiling it from the
-      # sdist is unbounded on the emulated aarch64 job. This job covers what those wheels
-      # promise - a module the interpreter does not have to re-arm the GIL for - against
-      # the two dependencies this file imports. `--noconftest` keeps the data-driven
-      # framework, and its module-level polars import, out of collection.
+      # The wheel matrix does test the `cp*t` wheels now - the override in
+      # pyproject.toml runs exactly this file on them - but that only happens in the
+      # wheel-build workflow, which is not part of this workflow's triggers. So on a
+      # push or a PR this is the only free-threaded signal, and it arrives in minutes
+      # instead of after a matrix build. `--noconftest` keeps the data-driven framework,
+      # and its module-level polars import, out of collection: the only two dependencies
+      # this file needs are pytest and numpy.
       - name: Set up a free-threaded environment and build the extension on it
         run: |
           uv venv --python 3.14t .venv-ft

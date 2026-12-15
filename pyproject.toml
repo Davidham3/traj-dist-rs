@@ -97,6 +97,18 @@ python-source = "python"
 module-name = "traj_dist_rs._lib"
 features = ["python-binding", "parallel", "progress", "pyo3/extension-module"]
 
+[tool.pytest.ini_options]
+markers = [
+    # A test that asserts on wall-clock speedup rather than on an answer. The number it
+    # checks belongs to the host as much as to this library. Measured with the shipped
+    # workload on a host pinned to 4 CPUs under a best-performance CPU profile: idle it
+    # reaches 3.2x - 3.7x against a 2.0x bar; with 6 CPU-burning processes sharing those
+    # same 4 CPUs it reaches 1.30x - 1.52x and misses the bar every time. A CI runner is
+    # that second machine. Suites that run on hardware this project does not choose -
+    # the wheel matrix's test command - deselect it with `-m "not timing"`.
+    "timing: asserts on measured wall-clock speedup, so it needs a machine it can trust",
+]
+
 [tool.ruff]
 target-version = "py310"
 
@@ -138,16 +150,25 @@ build-frontend = "build[uv]"
 # that come with it, once 3.15 is final. Drop this pattern then.
 skip = "*musllinux* cp315*"
 test-extras = ["test"]
-# The free-threaded wheels are built but not tested by this command. The `test` extra
-# needs polars, polars publishes no free-threaded wheels (a `cp*t` interpreter accepts
-# `abi3t` tags and zero plain `abi3` ones), and building polars from its sdist inside the
-# test container is unbounded on the emulated aarch64 job - a native x86_64 build of that
-# sdist lands a 1.4 GiB `_polars_runtime*.so`. cibuildwheel's own wording for
-# this case is "missing dependencies upstream that are slow or hard to build". The suite
-# still runs on a real free-threaded interpreter: the `Test free-threaded Python` job in
-# ci.yml, and by hand as documented under "Free-threaded Python" in the known limitations.
-test-skip = "cp3*t-*"
 test-command = "pytest {project}/py_tests -v --ignore={project}/py_tests/test_debug_metainfo.py"
+
+# The free-threaded wheels get a test command of their own rather than being skipped.
+# The `test` extra needs polars, and polars publishes no free-threaded wheels (a `cp*t`
+# interpreter accepts `abi3t` tags and zero plain `abi3` ones), so installing it here
+# would mean building its sdist inside the test container - unbounded on the emulated
+# aarch64 job, where a native x86_64 build lands a 1.4 GiB `_polars_runtime*.so`.
+# `py_tests/test_free_threaded.py` is the one suite file that needs nothing beyond numpy
+# and pytest, and it is the file that tests what this wheel actually claims: that
+# importing the extension leaves the GIL off, and that concurrent results equal
+# sequential ones. `--noconftest` keeps the suite's conftest - which imports polars at
+# module level - out of collection, and `-m "not timing"` drops the one test that asserts
+# a speedup floor, because that bar needs a host this project chooses (see the `timing`
+# marker). The `Test free-threaded Python` job in ci.yml runs the same file with it.
+[[tool.cibuildwheel.overrides]]
+select = "cp3*t-*"
+test-extras = []
+test-requires = ["pytest"]
+test-command = 'pytest --noconftest {project}/py_tests/test_free_threaded.py -v -m "not timing"'
 
 [tool.cibuildwheel.linux]
 # Build for x86_64 and aarch64, glibc only (musllinux is excluded by `skip`)
@@ -158,9 +179,11 @@ environment = { CARGO_TERM_COLOR = "always" }
 before-build = "rustup target add x86_64-apple-darwin"
 # Build for both Intel (x86_64) and Apple Silicon (arm64)
 archs = ["x86_64", "arm64"]
-# `cp3*t-*` repeats the top-level selector rather than relying on it surviving the
-# override: this table already replaces it to skip the Intel tests.
-test-skip = "*_x86_64 cp3*t-*"
+# Intel macOS runners do not run the test command, for any interpreter. This does not
+# reach the free-threaded wheel's own `test-command` (that comes from the override, which
+# cannot be platform-scoped), it only keeps `cp314t-macosx_x86_64` untested like its
+# GIL siblings.
+test-skip = "*_x86_64"
 environment = { CARGO_TERM_COLOR = "always", MACOSX_DEPLOYMENT_TARGET = "11.0" }
 
 [tool.cibuildwheel.windows]
