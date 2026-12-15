@@ -703,8 +703,8 @@
 <p><strong>traj-dist-rs</strong> is a high-performance trajectory distance calculation library written in Rust, providing both native Rust APIs and Python bindings via PyO3. It is based on the original <a href="https://github.com/bguillouet/traj-dist">traj-dist</a> library with additional algorithms (e.g., EDwP), focusing on performance optimization and modern language features.</p>
 <h3 id="why-traj-dist-rs">Why traj-dist-rs?</h3>
 <ul>
-<li><strong>Performance</strong>: <strong>~232x faster</strong> than Python implementation and <strong>~6.4x faster</strong> than Cython implementation on average</li>
-<li><strong>Batch Computation</strong>: Native <code>pdist</code> and <code>cdist</code> functions with parallel support up to <strong>60.7x</strong> faster than <code>traj-dist</code></li>
+<li><strong>Performance</strong>: <strong>~239x faster</strong> than Python implementation and <strong>~6.0x faster</strong> than Cython implementation on average</li>
+<li><strong>Batch Computation</strong>: Native <code>pdist</code> and <code>cdist</code> functions with parallel support up to <strong>44.7x</strong> faster than <code>traj-dist</code></li>
 <li><strong>Zero Dependencies</strong>: Only requires <strong>numpy &gt;= 1.21</strong> - no heavy dependencies like polars, pyarrow, pandas, or shapely</li>
 <li><strong>Safety</strong>: Rust's memory safety guarantees eliminate common runtime errors</li>
 <li><strong>Cross-platform</strong>: Supports Linux, macOS, and Windows with native binaries</li>
@@ -859,7 +859,7 @@
 <li><strong>Known intentional divergence</strong>: spherical SSPD returns the mean of the two directional distances (per the SSPD definition); the unpatched traj-dist returns twice that value (upstream bug, see CHANGELOG 1.0.0-rc.6)</li>
 <li><strong>Known intentional divergence</strong>: <code>edr()</code> follows the paper definition (Chen et al., SIGMOD 2005, Definition 2): the DP base case is <code>pi[i][0] = i</code>, <code>pi[0][j] = j</code> and points match when the distance is <code>&lt;= eps</code>, so dropping leading points is no longer free and values can be larger than traj-dist returns (e.g. <code>[[0,0],[10,0],[11,0],[12,0]]</code> vs <code>[[10,0],[11,0],[12,0]]</code> with <code>eps=0.5</code>: 0.25 here vs 0.0 there). Use <code>edr_compat_traj_dist()</code> / <code>Metric.edr_compat_traj_dist()</code> to reproduce the original traj-dist behavior (zero-initialized boundary, strict <code>&lt;</code>) bit-for-bit</li>
 <li><strong>Behavior change (no compat entry, on purpose)</strong>: <code>frechet()</code> now computes the continuous Fréchet distance exactly, via an exact Eiter–Mannila decision predicate (directional free-space propagation) bisected to machine precision. The previous implementation, inherited from traj-dist, was a defective approximation: e.g. <code>[[0,0],[10,0]]</code> vs <code>[[0,0],[5,10],[10,0]]</code> returned 8.94427190999916, below the provable lower bound 10.0, and results could violate <code>d_cont &lt;= d_discrete</code>. Values will change systematically, usually upward. Unlike <code>edr</code>, no <code>frechet_compat_traj_dist()</code> is offered: the old numbers were errors, not an alternative convention.</li>
-<li><strong>Performance</strong>: ~6.4x faster than Cython implementation on average (~8.5x for Euclidean distances; ~232x vs. the pure-Python traj-dist implementation). See <code>mk_docs/docs/performance.md</code> for the full 1.0.0-rc.6 benchmark.</li>
+<li><strong>Performance</strong>: ~6.0x faster than Cython implementation on average (~8.0x for Euclidean distances; ~239x vs. the pure-Python traj-dist implementation). See <code>mk_docs/docs/performance.md</code> for the full 1.0.0 benchmark.</li>
 </ul>
 
 

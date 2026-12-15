@@ -1383,12 +1383,16 @@ call is reading as what it is: opting out.</p>
   on CPython 3.14.4t returns 1102 compatible tags, 455 of them <code>abi3t</code> and not one plain <code>abi3</code>,
   while every <code>polars-runtime-32</code> wheel on PyPI - across all 30 versions it has ever published - is
   an <code>abi3</code> wheel (cp39, cp310 or cp311) or pure Python.</li>
-<li>The wheel matrix builds the <code>cp314t</code> identifiers (30 build identifiers, up from 25), but
-  <code>[tool.cibuildwheel] test-skip</code> names <code>cp3*t-*</code> instead of running <code>test-command</code> there: the
-  <code>test</code> extra needs the same polars, so the alternative to skipping the test run is building
-  polars from its sdist inside the build container. That is not a small build: done here on native
-  x86_64 it produced a 1.4 GiB <code>_polars_runtime.cpython-314t-x86_64-linux-gnu.so</code>, and the aarch64
-  cell of this matrix runs under qemu.</li>
+<li>The wheel matrix builds the <code>cp314t</code> identifiers (30 build identifiers, up from 25) and now tests
+  four of the five. <code>[[tool.cibuildwheel.overrides]]</code> selects <code>cp3*t-*</code> and replaces the test command
+  with <code>pytest --noconftest py_tests/test_free_threaded.py -m "not timing"</code>, no extras and <code>pytest</code> as
+  its only test dependency: the <code>test</code> extra would pull the polars source build described above, and
+  this file is the one part of the suite that needs nothing beyond numpy and pytest. The <code>timing</code> test
+  is deselected because its bar is a property of the host - under a best-performance CPU profile, pinned
+  to 4 CPUs, the same workload reaches 3.2x - 3.7x when the machine is idle and 1.30x - 1.52x with six
+  CPU-bound processes sharing those four CPUs, and a matrix runner is four shared cores on hardware this
+  project does not choose.
+  <code>cp314t-macosx_x86_64</code> runs no tests, in line with every other Intel macOS cell.</li>
 <li>The whole suite, by hand, on a free-threaded interpreter. Measured with the wheel built from this
   tree on CPython 3.14.4t and no <code>PYTHON_GIL</code> set: 431 passed, nothing skipped. On the GIL builds the
   same tree reports 420 passed and 11 skipped, because those 11 need calls that overlap. Getting to
