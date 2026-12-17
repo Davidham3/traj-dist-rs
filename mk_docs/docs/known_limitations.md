@@ -10,12 +10,14 @@ not implemented at all) see [Algorithm Coverage](algorithm_coverage.md).
 
 ## The degenerate-input contract
 
-Every algorithm follows one policy, uniform since 1.0.0-rc.6. Before that release each
-algorithm had its own mix of sentinels.
+Every trajectory-pair algorithm follows the same coordinate-level policy, uniform
+since 1.0.0-rc.6. Before that release each algorithm had its own mix of sentinels.
+The shape rules (empty / one-point inputs) and the caller-supplied-matrix surfaces are
+carve-outs, listed below the table, not covered by the NaN-dominates row.
 
 | Input | Result |
 |-------|--------|
-| Any coordinate is `NaN` | `NaN`. NaN dominates: a NaN coordinate anywhere in either trajectory wins over infinite coordinates and over every sentinel |
+| Any coordinate is `NaN` | `NaN`. NaN dominates: a NaN coordinate anywhere in either trajectory wins over infinite coordinates and over every sentinel — except the empty-curve rule of `frechet` (see the carve-outs below) |
 | Any coordinate is ±`Inf`, no `NaN` | `Infinity` (the maximum over non-finite pairwise distances) |
 | One trajectory empty, other non-empty | Exactly `f64::MAX` = `1.7976931348623157e308`, the "no similarity" sentinel. LCSS, EDR and EDR-compatible return exactly `1.0` instead: they are normalised to `[0, 1]`, and an empty sequence has nothing to match, so their maximum is the honest answer |
 | Both trajectories empty | Same sentinel rule as above (`f64::MAX`, or `1.0` for LCSS / EDR / EDR-compatible). It is not treated as distance 0 |
@@ -30,14 +32,33 @@ Additional details of the same contract:
   `is_frechet_distance_at_most` accepts one-point curves and raises `ValueError`
   (`"is_frechet_distance_at_most requires trajectories with at least 1 point"`) on empty
   ones; `frechet` with an empty curve returns the `f64::MAX` sentinel.
+- The empty-curve rule of `frechet` takes precedence over the coordinate rules: if one
+  curve is empty, `frechet` returns the `f64::MAX` sentinel without examining the other
+  curve's coordinates, so `frechet(empty, traj_with_NaN)` returns `f64::MAX`, not `NaN`.
+  Every other algorithm screens for NaN first and answers `NaN` for that combination.
+- Longitude and latitude ranges are not validated. Out-of-range latitudes (finite values
+  outside `[-90, 90]`) are treated as plain arguments to the trigonometric functions and
+  yield silently wrong finite distances. One consequence of the 1.0.0-rc.7 Haversine
+  clamp (see the near-antipodal entry under [Migrating from
+  traj-dist](#migrating-from-traj-dist)): for some out-of-range finite latitudes the
+  Haversine argument `a` becomes negative, and clamping it to `0` turns what used to be
+  `NaN` (`sqrt` of a negative) into a finite distance — including exactly `0` for some
+  *distinct* coordinate pairs that mix an out-of-range latitude, e.g. `(lon=0, lat=80)`
+  against `(lon=180, lat=100)`, where `a ≈ -6.9e-18`. Identical points always had
+  `a = 0` and were never affected by this. The failure of this input moved from loud to
+  quiet; it was never defined behavior in either library.
 - Coordinates around ±`1e155` and above are handled with scaled kernels (hypot-style
   point distance, scaled projection parameters, power-of-two scaled quadratics in the
   Fréchet predicate), so results stay finite whenever the true distance fits in `f64`.
   Finite coordinates up to ~`1e150` and `eps` up to ~`1e154` are resolved correctly by
   the continuous Fréchet decision predicate.
-- The `*_with_matrix` entry points consume a caller-supplied distance matrix verbatim.
-  Coordinate-level screening does not apply there: the matrix values *are* the input, so
-  a `NaN` or `f64::MAX` you put in propagates out.
+- Caller-supplied distance matrices are screened in Python and consumed verbatim in
+  Rust. The Python `*_with_matrix` entry points reject a cell that is NaN, infinite, or
+  negative, with a `ValueError` naming the flat index (finite cells of any magnitude —
+  including `f64::MAX` — pass). The Rust `PrecomputedDistanceCalculator::new` performs
+  no validation: the matrix values *are* the input there, and a `NaN` you put in is
+  absorbed by the DP `min`/`max` reductions like any other cell. Coordinate-level
+  screening does not apply on either side of this surface.
 - `pdist` / `cdist` do not screen the collection. A list containing an empty or
   one-point trajectory is not rejected; that pair silently gets the sentinel or the exact
   degenerate value described above. If your collection may contain such trajectories,

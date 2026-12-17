@@ -415,7 +415,10 @@ fn decide_sq(a: &[[f64; 2]], b: &[[f64; 2]], eps_sq: f64) -> bool {
 ///
 /// Returns `f64::MAX` if either curve is empty (legacy sentinel), `NaN` if
 /// any coordinate is NaN, `f64::INFINITY` for infinite coordinates that
-/// admit no finite traversal. A one-point curve is measured exactly: the
+/// admit no finite traversal. The empty-curve rule takes precedence: an
+/// empty curve returns the sentinel without examining the other curve's
+/// coordinates, so an empty curve paired with NaN coordinates returns
+/// `f64::MAX`, not `NaN`. A one-point curve is measured exactly: the
 /// distance to another curve is the farthest distance from that point to
 /// the curve (the stationary endpoint must leash all of it).
 pub fn frechet<T: CoordSequence>(traj1: &T, traj2: &T) -> f64
@@ -546,6 +549,18 @@ mod tests {
 
         let empty: Vec<[f64; 2]> = vec![];
         assert_eq!(frechet(&empty, &traj), f64::MAX);
+
+        // Pinned contract: the empty-curve sentinel takes precedence over the
+        // coordinate rules. An empty curve answers f64::MAX without examining
+        // the other curve, so empty + NaN (or empty + Inf) is the sentinel,
+        // not NaN. Documented in known_limitations.md as a carve-out from the
+        // crate-wide "NaN dominates" policy; every other algorithm screens
+        // for NaN first and answers NaN for this combination.
+        let nan_traj: Vec<[f64; 2]> = vec![[f64::NAN, 1.0], [3.0, 4.0]];
+        let inf_traj: Vec<[f64; 2]> = vec![[f64::INFINITY, 1.0], [3.0, 4.0]];
+        assert_eq!(frechet(&empty, &nan_traj), f64::MAX);
+        assert_eq!(frechet(&nan_traj, &empty), f64::MAX);
+        assert_eq!(frechet(&empty, &inf_traj), f64::MAX);
     }
 
     #[test]

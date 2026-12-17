@@ -339,6 +339,21 @@ class TestDegenerateShapes:
         # Not an antipodal pair, so the ordinary 1e-9 holds.
         assert math.isclose(got, haversine(0.0, 0.0, 1.0, 1.0), rel_tol=1e-9)
 
+    def test_frechet_empty_curve_outranks_non_finite_coordinates(self):
+        """Documented carve-out: frechet answers the empty-curve sentinel
+        before it examines the other curve, so empty + NaN (or empty + Inf)
+        returns f64::MAX, not NaN. Every other algorithm screens for NaN
+        first and answers NaN for the same combination."""
+        nan_traj = [[float("nan"), 1.0], [3.0, 4.0]]
+        inf_traj = [[float("inf"), 1.0], [3.0, 4.0]]
+
+        assert traj_dist_rs.frechet([], nan_traj) == F64_MAX
+        assert traj_dist_rs.frechet(nan_traj, []) == F64_MAX
+        assert traj_dist_rs.frechet([], inf_traj) == F64_MAX
+        # The other side of the carve-out: with both curves non-empty, the
+        # NaN rule still dominates for frechet like everywhere else.
+        assert math.isnan(traj_dist_rs.frechet([[0.0, 0.0]], nan_traj))
+
     def test_erp_g_none_resolves_per_entry_point(self):
         """The runtime accepted ``g=None`` while the stub said it could not."""
         t1 = [[0.0, 0.0], [2.0, 0.0], [2.0, 2.0]]

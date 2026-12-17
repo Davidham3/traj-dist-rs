@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+
+#### The Degenerate-Input Contract States Its Carve-Outs
+- No algorithm behavior changed. An external review found that the contract page's
+  opening sentence ("Every algorithm follows one policy") and the NaN-dominates table row
+  were worded universally, while `frechet` has always answered the empty-curve sentinel
+  before examining the other curve — so `frechet(empty, traj_with_NaN)` returns
+  `f64::MAX`, not `NaN`. The page now scopes the coordinate rules to the trajectory-pair
+  entry points and lists the shape and matrix surfaces as explicit carve-outs.
+- The page's matrix sentence was stale: it said a caller-supplied matrix is consumed
+  verbatim and NaN propagates out, which has not been true on the Python side since
+  rc.7's `check_distance_matrix` (rejects NaN, infinite, and negative cells by flat
+  index; finite cells of any magnitude pass). It now separates the Python screening from
+  the Rust `PrecomputedDistanceCalculator`, which still consumes its matrix verbatim.
+- Added: longitude/latitude ranges are not validated, and for some out-of-range finite
+  latitudes the rc.7 Haversine clamp turns the old `sqrt`-of-negative `NaN` into a finite
+  distance — including exact `0` for some distinct coordinate pairs that mix an
+  out-of-range latitude, e.g. `(lon=0, lat=80)` against `(lon=180, lat=100)` where the
+  argument is `a ≈ -6.9e-18`; identical points always had `a = 0` and were never
+  affected — the failure of that input moved from loud to quiet.
+- The precedence is now pinned rather than implied: the `frechet` docstring says the
+  empty-curve rule outranks the coordinate rules, and `test_frechet_too_short` plus
+  `TestDegenerateShapes` assert `frechet(empty, NaN/Inf) == f64::MAX` on both sides.
+
 ---
 
 ## [1.0.0] - 2026-12-15
