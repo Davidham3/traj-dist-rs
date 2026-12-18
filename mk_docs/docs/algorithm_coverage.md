@@ -228,7 +228,7 @@ Beyond algorithm coverage, the Python API is not a drop-in replacement:
 | Hausdorff | `distance::hausdorff::hausdorff(t1, t2, DistanceType) -> f64` |
 | LCSS | `distance::lcss::lcss(&calculator, eps, use_full_matrix) -> DpResult` |
 | EDR | `distance::edr::edr(...) -> DpResult`, `distance::edr::edr_compat_traj_dist(...)` |
-| ERP | `distance::erp::erp_standard(&calculator, &g, use_full_matrix)`, `distance::erp::erp_compat_traj_dist(...)`; precomputed-matrix forms `erp_standard_with_distances` / `erp_compat_traj_dist_with_distances` |
+| ERP | `distance::erp::erp_standard(&calculator, &g, use_full_matrix)`, `distance::erp::erp_compat_traj_dist(...)` — both accept any `DistanceCalculator`, so the precomputed-matrix form is `erp_standard(&PrecomputedDistanceCalculator::with_extra_distances(matrix, n0, n1, Some(gt0), Some(gt1)), &g, use_full_matrix)` (same for the compat entry point) |
 | Discrete Fréchet | `distance::discret_frechet::discret_frechet(&calculator, use_full_matrix) -> DpResult` |
 | Fréchet (continuous) | `distance::frechet::frechet(t1, t2) -> f64`, `distance::frechet::is_frechet_distance_at_most(t1, t2, eps) -> bool` |
 | EDwP | `distance::edwp::edwp(t1, t2, use_full_matrix) -> DpResult` (Euclidean), `distance::edwp::edwp_with_distance_type(t1, t2, use_full_matrix, DistanceType) -> DpResult` |

@@ -107,3 +107,21 @@ jobs:
 
           echo "--- versions after deploy ---"
           uv run mike list
+
+      - name: Sync robots.txt to the gh-pages root
+        run: |
+          # Search engines only read robots.txt from the site root
+          # (/<repo>/robots.txt), and mike can only place files inside version
+          # directories. Write it onto the gh-pages root here; it points at the
+          # latest version's sitemap.
+          git fetch origin gh-pages
+          git worktree add --detach /tmp/gh-pages-root origin/gh-pages
+          cp mk_docs/docs/robots.txt /tmp/gh-pages-root/robots.txt
+          cd /tmp/gh-pages-root
+          git add robots.txt
+          if git diff --cached --quiet; then
+            echo "robots.txt already in sync"
+          else
+            git commit -m "chore(docs): sync robots.txt"
+            git push origin HEAD:gh-pages
+          fi

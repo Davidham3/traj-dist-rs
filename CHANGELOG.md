@@ -102,6 +102,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation
 
+#### The Rust ERP Matrix Path Was Documented Under a Name That No Longer Exists
+- The "Rust entry points" table in Algorithm Coverage listed
+  `erp_standard_with_distances` / `erp_compat_traj_dist_with_distances` as entry
+  points. Those functions became crate-internal in the pre-1.0 public-surface
+  cleanup, leaving the documented path uncallable while the real path went
+  unadvertised: the precomputed-matrix ERP form is reachable today through the
+  public API, as
+  `erp_standard(&PrecomputedDistanceCalculator::with_extra_distances(matrix, n0,
+  n1, Some(gt0), Some(gt1)), &g, use_full_matrix)` (likewise for the compat
+  entry point) - the calculator carries the gap-distance vectors, the entry
+  point emits the DP matrix via `DpResult`. Verified end to end. The table now
+  spells out this call; there is no capability gap with the other algorithms'
+  matrix forms, only a naming/ergonomics difference with the Python binding
+  (which takes `g` directly and derives the two vectors in the binding layer).
+
+#### FAQ and Migration Guide Join the Docs Site
+- Two new pages. `FAQ & Recipes` (faq.md): measure selection (alignment-aware
+  vs point-set, max- vs mean-family, discrete vs continuous Fréchet with the
+  provable-lower-bound counterexample), coordinate guidance (spherical metres vs
+  local projections, the Web-Mercator trap), trajectory preparation
+  (split/resample/NaN policy), the clustering pipeline from condensed `pdist`
+  output to `scipy.cluster.hierarchy`, scaling (provable bounding-box pruning vs
+  approximate candidate recall, and why the DTW sum breaks the former), batch
+  functions vs joblib, and performance caveats. `Migrating from traj-dist`
+  (migrating_from_traj_dist.md): the docs-site edition of the published
+  migration guide, brought current for 1.1.0 - the SOWD row is now a bit-identical
+  call instead of "no equivalent yet", and EDwP / discrete Fréchet are flagged as
+  accepting spherical where traj-dist does not.
+- `llms.txt` ships inside every mike version directory; `robots.txt` lives in
+  `mk_docs/docs/` (served per version) and `deploy-docs.yml` gained a step that
+  syncs it onto the gh-pages root after `mike deploy`, because search engines
+  only read `/traj-dist-rs/robots.txt` and mike cannot place files there. The
+  root file points at `latest/sitemap.xml`.
+
 #### The Degenerate-Input Contract States Its Carve-Outs
 - No algorithm behavior changed. An external review found that the contract page's
   opening sentence ("Every algorithm follows one policy") and the NaN-dominates table row

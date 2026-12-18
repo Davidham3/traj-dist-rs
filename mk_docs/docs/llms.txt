@@ -1,0 +1,44 @@
+# traj-dist-rs
+
+> Trajectory distance computation library: Rust core with Python bindings (PyO3).
+> A faster, contract-hardened reimplementation of traj-dist with extra measures.
+
+Install: `pip install traj-dist-rs` (CPython 3.10-3.14 incl. free-threaded, and
+Rust `cargo add traj-dist-rs`). Import as `import traj_dist_rs`.
+
+Measures: SSPD, DTW, Hausdorff, LCSS, EDR (paper + traj-dist-compatible), ERP
+(standard + traj-dist-compatible), discrete Fréchet, continuous Fréchet (exact),
+EDwP, SOWD. All support euclidean and spherical (great-circle, metres) distance
+types except continuous Fréchet (euclidean only) and SOWD (spherical-only,
+geohash-lattice cell units).
+
+Key API facts when coming from traj-dist: the distance type is a required
+argument (`dist_type=` on single-pair functions, `type_d=` on `Metric` factories);
+most functions return a picklable `DpResult` with `.distance` and optional
+`.matrix`; degenerate input has one contract (NaN → NaN, infinite → Infinity,
+not-computable → `f64::MAX` sentinel); batch `pdist`/`cdist` take a `Metric`
+object and run in parallel by default.
+
+## Documentation
+
+- [Home](./): overview and quickstart
+- [Installation](installation/): wheels, platforms, free-threaded Python
+- [Python User Guide](usage_for_python/): notebook walkthrough of the Python API
+- [Rust User Guide](usage_for_rust/): notebook walkthrough of the Rust API
+- [Algorithm Coverage](algorithm_coverage/): every entry point, return type,
+  hyperparameter, and the exact relationship to traj-dist per algorithm
+- [Known Limitations](known_limitations/): degenerate-input contract, sentinel
+  values, precision envelopes, traj-dist divergence measurements
+- [FAQ & Recipes](faq/): measure selection, clustering pipelines, scaling,
+  batch vs joblib, performance notes
+- [Migrating from traj-dist](migrating_from_traj_dist/): the complete difference
+  list with tested code, and a staged migration recipe
+- [Performance](performance/): benchmark methodology and current speedup tables
+- [Benchmark Reproduction Guide](benchmark_guide/): how to reproduce the tables
+
+## Source
+
+- Repository: https://github.com/Davidham3/traj-dist-rs
+- Changelog (every behaviour change with measurements):
+  https://github.com/Davidham3/traj-dist-rs/blob/main/CHANGELOG.md
+- PyPI: https://pypi.org/project/traj-dist-rs/
