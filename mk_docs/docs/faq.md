@@ -63,6 +63,29 @@ as planar coordinates in whatever unit they are in.
 - SOWD is the exception: it has no distance type at all — its lattice is a
   geohash over lon/lat, and its output is in cell-index units, not metres.
 
+## Choosing `eps` for LCSS and EDR
+
+`eps` is a distance threshold, not a similarity score: two points match when their
+distance is within it, in the same units as the result (metres for `spherical`,
+coordinate units for `euclidean`; see [Algorithm Coverage](algorithm_coverage.md)).
+There is no universal default - traj-dist's old `200` is a legacy number, not a
+recommendation - and for both measures the output can change abruptly around values
+where many point pairs sit just below and just above the threshold.
+
+Practical starting points:
+
+- Scale `eps` to the measurement noise plus the sampling spacing. For GPS traces at
+  1 Hz a few metres; at 10-30 s sampling, tens of metres (roughly the distance moved
+  between samples). For a road network, the road width is a natural tolerance.
+- Use the unit of the distance type you selected: metres for `spherical`, the CRS unit
+  for `euclidean` after projecting to a local coordinate system.
+- Look at the distribution of distances between consecutive samples (or between a
+  track and a slightly shifted copy of itself) and start near its median.
+- Sweep a few values (0.5x, 1x, 2x of your candidate) and check that the ranking or
+  clustering is stable.
+- `edr()` matches on `<= eps` (paper convention); LCSS and the traj-dist-compatible
+  `edr_compat_traj_dist()` match on `< eps`.
+
 ## Preparing trajectories
 
 Distance values are only comparable across pairs when the inputs are:

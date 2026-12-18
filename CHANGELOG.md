@@ -175,6 +175,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   single-pair call, self-distance zero and the batch `Metric.sowd` shared
   lattice. Notebooks stay source-only: outputs are generated at docs build time.
 
+#### Upstream Issue Audit Notes
+- Audited `bguillouet/traj-dist` issues and pull requests against this codebase.
+  The correctness reports are already fixed or covered here: spherical SSPD
+  halved (#23), ERP cumulative border initialisation via `erp_standard` (#8),
+  EDR paper base cases via `edr()` with the compat entry preserved (#18), the
+  SOWD `converted`/buffer-dtype crash removed by the API shape (#15),
+  multithreaded `cdist` (#6), and the install/import reports (#1-#5, #9-#12,
+  #16, #20-#22, #28, #29) addressed by prebuilt wheels and a proper
+  `pyproject.toml`/maturin build.
+- Three documentation gaps it surfaced are filled. Known Limitations states
+  that coordinates are strictly 2-D (#27 is a shared scope limit; the
+  precomputed-matrix route covers high-dimensional DP measures) and explains
+  the tslearn DTW difference (#7: tslearn returns `sqrt(sum of squared point
+  distances)`; this library sums point distances); FAQ gained guidance on
+  choosing `eps` for LCSS/EDR (#14).
+
 #### The Degenerate-Input Contract States Its Carve-Outs
 - No algorithm behavior changed. An external review found that the contract page's
   opening sentence ("Every algorithm follows one policy") and the NaN-dominates table row

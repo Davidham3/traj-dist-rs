@@ -171,6 +171,22 @@ this is a deliberate divergence from the baseline.
   Passing `g=None` explicitly to `erp_compat_traj_dist` also gives `(0, 0)` as of rc.7;
   `erp_standard` resolves `g=None` to the centroid instead, deliberately.
 
+## Coordinates are two-dimensional
+
+Every trajectory point is an `[x, y]` pair: the `AsCoord` trait exposes `x()` and `y()`
+only, the Python bindings require shape `(n, 2)`, and `spherical` interprets the pair
+as `[longitude, latitude]`. There is no z coordinate, timestamp or extra feature
+channel; time is encoded by point order. The upstream project has the same restriction
+(its unmerged high-dimensional PR #27 touches the pure-Python kernels only), so this
+is a shared scope limit, not a regression.
+
+For high-dimensional trajectories the calculator-based DP measures (DTW, LCSS, EDR,
+ERP, discrete Fréchet) can still be used through precomputed distance matrices: build
+the `n0 x n1` point-distance matrix in any embedding and pass it to the corresponding
+`*_with_matrix` function (or `PrecomputedDistanceCalculator` in Rust; ERP additionally
+needs the two gap-distance vectors). The geometry-based measures (SSPD, Hausdorff,
+EDwP, continuous Fréchet) and SOWD have no matrix form and require 2-D coordinates.
+
 ## Input rejection and resource limits
 
 These raise instead of computing something:
@@ -401,6 +417,15 @@ Euclidean point distance (or the Haversine distance for `type_d="spherical"`). W
 textbook formulation. It is not divided by path length and not normalised by trajectory
 length, so it grows with the number of points. Differences against libraries that
 normalise are a preprocessing convention, not an implementation gap.
+
+There is also a definitional difference behind the frequent "traj-dist DTW is ~10x
+larger than tslearn" reports (upstream issue #7). `tslearn.metrics.dtw` computes
+`sqrt(sum of squared point distances)` along the warping path, while traj-dist and this
+library accumulate the Euclidean point distances themselves (`sum of point distances`).
+For path steps `d_k` the two are `sqrt(sum d_k^2)` versus `sum d_k`, equal only when one
+step is non-zero. To reproduce the tslearn number from a precomputed matrix, feed
+squared point distances into `dtw_with_matrix` and take the square root of the result
+(square root is monotone, so minimising the sum of squares is equivalent).
 
 ### Normalisation of LCSS and EDR
 
