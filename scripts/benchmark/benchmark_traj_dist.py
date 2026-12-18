@@ -118,6 +118,14 @@ def get_traj_dist_functions(implementation: str):
                 "euclidean": tdist.c_e_erp,
                 "spherical": tdist.c_g_erp,
             },
+            # SOWD upstream is spherical-only; converted=False builds the geohash
+            # grid from the two trajectories (Python rasterizer) then runs the
+            # Cython kernel.
+            "sowd_grid": {
+                "spherical": lambda t1, t2, precision=7: tdist.sowd_grid(
+                    t1, t2, type_d="spherical", converted=False, precision=precision
+                ),
+            },
             # EDwP has no Cython implementation — will be skipped
         }
     else:  # python
@@ -129,6 +137,21 @@ def get_traj_dist_functions(implementation: str):
         import traj_dist.pydist.lcss as py_lcss
         import traj_dist.pydist.sspd as py_sspd
         from edwp import edwp as edwp_python
+        from traj_dist.pydist import sowd as py_sowd
+        from traj_dist.pydist.linecell import trajectory_set_grid
+
+        def _py_sowd(traj1, traj2, precision=7):
+            # `pydist.sowd.sowd(converted=False)` unpacks the wrong number of
+            # values from trajectory_set_grid in this traj-dist fork, so build
+            # the grid here and call the Python kernel directly (same work as
+            # the Cython branch, whose sowd_grid wrapper also rasterizes in
+            # Python).
+            cells_list_, *_ = trajectory_set_grid([traj1, traj2], precision)
+            cells = [
+                np.array(cells_list_[0])[:, :2],
+                np.array(cells_list_[1])[:, :2],
+            ]
+            return py_sowd.sowd_grid(cells[0], cells[1])
 
         functions = {
             "sspd": {
@@ -157,6 +180,9 @@ def get_traj_dist_functions(implementation: str):
             "erp": {
                 "euclidean": py_erp.e_erp,
                 "spherical": py_erp.s_erp,
+            },
+            "sowd_grid": {
+                "spherical": _py_sowd,
             },
             # frechet: Python implementation has a Python 2/3 bug
             # (len(cc) / 2 returns float in Python 3, cannot be used as list index)

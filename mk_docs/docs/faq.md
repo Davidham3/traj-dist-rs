@@ -179,16 +179,20 @@ clean.
 
 ## Performance notes
 
-- Speedups on record (1.0.0 benchmark, see [Performance](performance.md)):
-  ~6x mean over the traj-dist Cython kernels, ~239x over the pure-Python
-  fallback; the batch path gains further with cores for long trajectories, while
-  tiny workloads (length-10 segments) can be dominated by dispatch overhead.
+- Speedups on record (1.1.0 benchmark, see [Performance](performance.md)):
+  ~17.5x mean over the traj-dist Cython implementations, ~251x over the
+  pure-Python fallbacks (SOWD at precision 7 is 174x / 386x on its own); the
+  batch path gains further with cores for long trajectories, while tiny
+  workloads (length-10 segments) can be dominated by dispatch overhead.
 - `frechet()` is an exact-first kernel (roughly 50 calls to an `O(n·m)` decision
   predicate) and is by a wide margin the most expensive measure; benchmark tables
-  exclude it because the traj-dist kernel computes a different quantity.
-- Measurements are machine state, not constants: the published reports pin the
-  host power profile, and cross-report comparisons only make sense within one
-  profile. Treat the ratios in the docs as orders of magnitude.
+  exclude it because the traj-dist kernel computes a different quantity, and
+  spherical discrete Fréchet / spherical EDwP have no upstream counterpart to
+  race against.
+- Measurements are machine state, not constants: the host's power/frequency
+  profile moves absolute medians by 10-25% and speedup ratios by a few percent,
+  so compare rows within one run, not absolute milliseconds across reports.
+  Treat the ratios in the docs as orders of magnitude.
 - A full-matrix request above a 4 GiB pre-flight budget raises `ValueError`
   instead of OOM-aborting; split the computation in chunks.
 

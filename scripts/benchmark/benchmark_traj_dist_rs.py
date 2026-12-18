@@ -72,7 +72,7 @@ def load_baseline_trajectories(baseline_path: Path) -> pl.DataFrame:
 
 
 # Algorithms that don't accept distance_type parameter
-ALGORITHMS_WITHOUT_DISTANCE_TYPE = {"edwp"}
+ALGORITHMS_WITHOUT_DISTANCE_TYPE = {"edwp", "sowd_grid"}
 
 
 def get_rust_function(algorithm_name: str):
@@ -93,7 +93,7 @@ def get_rust_function(algorithm_name: str):
         "lcss": "lcss",
         "edr": "edr_compat_traj_dist",
         "erp": "erp_compat_traj_dist",
-        "sowd_grid": "sowd_grid",
+        "sowd_grid": "sowd",
         "edwp": "edwp",
     }
 

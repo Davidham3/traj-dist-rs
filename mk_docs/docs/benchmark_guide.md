@@ -237,6 +237,7 @@ The benchmark script tests the following distance algorithms:
 6. **ERP** (Edit distance with Real Penalty)
 7. **Discret Frechet Distance**
 8. **EDwP** (Edit Distance with Projections) — benchmarked on Euclidean distance only, no Cython implementation
+9. **SOWD** (Symmetrized One-Way Distance) — spherical only, benchmarked at `precision=7`
 
 Algorithms 1–6 support two distance types:
 - **Euclidean**: Euclidean distance based on 2D coordinates
@@ -260,6 +261,8 @@ bisected to machine precision, O(n*m*log(1/tol))); see the CHANGELOG.
 
 Algorithm 8 (EDwP) is benchmarked on Euclidean distance only: the Python baseline from [TrajCL](https://github.com/changyanchuan/TrajCL) is Euclidean-only, so that is the branch the speedup numbers cover (the spherical branch added in 1.1.0 has no benchmark counterpart). EDwP is benchmarked as Rust vs Python; there is no Cython implementation available for EDwP.
 
+Algorithm 9 (SOWD) is spherical-only and benchmarked at `precision=7`. On the traj-dist side the Cython entry is `sowd_grid(..., converted=False)`, which rasterizes with the Python `linecell` grid builder and then runs the Cython kernel; the Python baseline uses the same grid builder plus the pure-Python `pydist.sowd` kernel. There is no batch comparison for SOWD: upstream `pdist(metric="sowd_grid")` raises in every mode.
+
 ## 6. References
 
 - **traj-dist**: Original Python/Cython implementation, with improved spherical distance precision
@@ -275,4 +278,4 @@ If you encounter issues during the benchmark reproduction process, or have sugge
 
 ---
 
-**Last Updated**: 2026-03-03
+**Last Updated**: 2026-12-18

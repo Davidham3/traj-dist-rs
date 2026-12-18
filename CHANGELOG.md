@@ -108,6 +108,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `traj_dist_rs` package docstring no longer calls discrete Fréchet and EDwP
   Euclidean-only.
 
+### Performance
+
+#### The 1.1.0 Benchmark Report Is Regenerated And Covers SOWD
+- `mk_docs/docs/performance.md` and the benchmark figures are regenerated for
+  `traj-dist-rs 1.1.0-alpha.1` with the default run (`K=50`, `WARMUP_RUNS=5`,
+  `NUM_RUNS=10`). Headline: ~251x over traj-dist (Python), ~17.5x over
+  traj-dist (Cython), parallel batch up to ~64.5x. Existing algorithms kept
+  their 1.0.0 hot paths; per-row movement is host noise, so compare ratios
+  within one report rather than absolute medians across reports.
+- SOWD joins the single-pair comparison at its spherical-only `precision=7`
+  setting: 0.0111 ms on Rust vs 1.9351 ms for traj-dist (Cython, 174.3x) and
+  4.2867 ms for traj-dist (Python, 386.2x). The upstream Cython entry is
+  `sowd_grid(..., converted=False)` (Python geohash rasterizer - shared by
+  both traj-dist baselines - plus the Cython kernel); the Python baseline runs
+  the pure-Python kernel over the same grid builder. Batch SOWD cannot be
+  compared because upstream `pdist(metric="sowd_grid")` raises. Spherical
+  discrete Frechet and spherical EDwP have no upstream counterpart and are
+  listed as not compared.
+- `scripts/benchmark/` now carries SOWD end to end: `algorithms_config.json`,
+  `benchmark_traj_dist.py` (both traj-dist baselines), `benchmark_traj_dist_rs.py`
+  (SOWD takes no distance type and is named `sowd` in the Python binding) and
+  `analyze_benchmark_results.py` (label mapping, ordering, scope note).
+
 ### Documentation
 
 #### The Rust ERP Matrix Path Was Documented Under a Name That No Longer Exists

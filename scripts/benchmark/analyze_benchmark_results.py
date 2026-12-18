@@ -34,6 +34,7 @@ ALGORITHM_ORDER = [
     "HAUSDORFF",
     "LCSS",
     "SSPD",
+    "SOWD",
 ]
 
 REPORT_DIR = Path("../../mk_docs/docs")
@@ -73,6 +74,8 @@ def norm_algo(x: str) -> str:
         "edr": "EDR",
         "edwp": "EDWP",
         "erp": "ERP",
+        "sowd": "SOWD",
+        "sowd grid": "SOWD",
     }.get(x, x.upper())
 
 
@@ -515,6 +518,10 @@ def render_scope():
             "- HAUSDORFF",
             "- LCSS",
             "- SSPD",
+            "- SOWD (spherical only; `sowd_grid(..., converted=False, precision=7)` on the traj-dist side, i.e. Python geohash rasterizer plus Cython kernel, against the pure-Python kernel for the Python baseline)",
+            "",
+            "Not compared: spherical discrete FRECHET and spherical EDWP (1.1.0)",
+            "have no traj-dist counterpart to race against.",
             "",
             "Excluded: **continuous FRECHET**. Since 1.0.0-rc.6 the upstream traj-dist",
             "kernel is known to be a defective approximation (e.g. it returns",
