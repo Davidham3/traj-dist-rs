@@ -25,6 +25,25 @@
 use crate::distance::base::DistanceCalculator;
 use crate::traits::AsCoord;
 
+/// Precompute the distances from every point of both sequences to the gap
+/// point `g` (the `gt0_dist` / `gt1_dist` vectors ERP needs).
+fn distances_to_gap_point<D: DistanceCalculator, C: AsCoord>(
+    calculator: &D,
+    g: &C,
+) -> (Vec<f64>, Vec<f64>) {
+    let n0 = calculator.len_seq1();
+    let n1 = calculator.len_seq2();
+    let mut gt0_dist = Vec::with_capacity(n0);
+    let mut gt1_dist = Vec::with_capacity(n1);
+    for i in 0..n0 {
+        gt0_dist.push(calculator.compute_dis_for_extra_point(0, i, Some(g)));
+    }
+    for j in 0..n1 {
+        gt1_dist.push(calculator.compute_dis_for_extra_point(1, j, Some(g)));
+    }
+    (gt0_dist, gt1_dist)
+}
+
 /// ERP (Edit distance with Real Penalty) distance using a distance calculator
 ///
 /// This is the standard ERP implementation that correctly accumulates distances by index.
@@ -67,102 +86,11 @@ pub fn erp_standard<D: DistanceCalculator, C: AsCoord>(
     g: &C,
     use_full_matrix: bool,
 ) -> crate::distance::DpResult {
-    let n0 = calculator.len_seq1();
-    let n1 = calculator.len_seq2();
-
-    // Uniform degenerate-input policy: NaN coordinates -> NaN, infinite
-    // coordinates -> INFINITY, instead of algorithm-specific artifacts.
-    if let Some(v) = calculator.nonfinite_short_circuit() {
-        return crate::distance::DpResult::new(v);
+    if let Some(v) = crate::distance::base::dp_degenerate_guard(calculator, f64::MAX) {
+        return v;
     }
-
-    if n0 == 0 || n1 == 0 {
-        return crate::distance::DpResult::new(f64::MAX);
-    }
-
-    // Compute distances from each point to g using the calculator
-    let mut gt0_dist = Vec::with_capacity(n0);
-    let mut gt1_dist = Vec::with_capacity(n1);
-
-    for i in 0..n0 {
-        let dist = calculator.compute_dis_for_extra_point(0, i, Some(g));
-        gt0_dist.push(dist);
-    }
-
-    for j in 0..n1 {
-        let dist = calculator.compute_dis_for_extra_point(1, j, Some(g));
-        gt1_dist.push(dist);
-    }
-
-    if use_full_matrix {
-        // Create cost matrix (n0 + 1) x (n1 + 1)
-        let mut c = vec![0.0; (n0 + 1) * (n1 + 1)];
-
-        // Initialize first column and row with cumulative sum (CORRECT implementation)
-        let mut sum_t0 = 0.0;
-        for i in 1..=n0 {
-            sum_t0 += gt0_dist[i - 1];
-            c[i * (n1 + 1)] = sum_t0;
-        }
-
-        let mut sum_t1 = 0.0;
-        #[allow(clippy::needless_range_loop)]
-        for j in 1..=n1 {
-            sum_t1 += gt1_dist[j - 1];
-            c[j] = sum_t1;
-        }
-
-        // Fill the cost matrix
-        for i in 1..=n0 {
-            for j in 1..=n1 {
-                let dist = calculator.dis_between(i - 1, j - 1);
-
-                let derp0 = c[(i - 1) * (n1 + 1) + j] + gt0_dist[i - 1];
-                let derp1 = c[i * (n1 + 1) + (j - 1)] + gt1_dist[j - 1];
-                let derp01 = c[(i - 1) * (n1 + 1) + (j - 1)] + dist;
-
-                c[i * (n1 + 1) + j] = derp0.min(derp1).min(derp01);
-            }
-        }
-
-        crate::distance::DpResult::with_matrix(c[n0 * (n1 + 1) + n1], c)
-    } else {
-        // Optimized version: use only 2 rows
-        let mut prev_row = vec![0.0; n1 + 1];
-        let mut curr_row = vec![0.0; n1 + 1];
-
-        // Initialize prev_row (row 0) with cumulative sum for the first row
-        // prev_row[j] = c[j] = sum_{k=0}^{j-1} gt1_dist[k]
-        let mut sum_t1 = 0.0;
-        for j in 1..=n1 {
-            sum_t1 += gt1_dist[j - 1];
-            prev_row[j] = sum_t1;
-        }
-
-        // Keep track of cumulative sum for column 0 (sum of gt0_dist[0..=i-1])
-        let mut sum_t0 = 0.0;
-
-        for i in 1..=n0 {
-            // Accumulate first, then assign: curr_row[0] must match the full
-            // matrix initialization c[i*(n1+1)] = sum_{k=0}^{i-1} gt0_dist[k]
-            sum_t0 += gt0_dist[i - 1];
-            curr_row[0] = sum_t0;
-
-            for j in 1..=n1 {
-                let dist = calculator.dis_between(i - 1, j - 1);
-
-                let derp0 = prev_row[j] + gt0_dist[i - 1];
-                let derp1 = curr_row[j - 1] + gt1_dist[j - 1];
-                let derp01 = prev_row[j - 1] + dist;
-
-                curr_row[j] = derp0.min(derp1).min(derp01);
-            }
-
-            std::mem::swap(&mut prev_row, &mut curr_row);
-        }
-
-        crate::distance::DpResult::new(prev_row[n1])
-    }
+    let (gt0_dist, gt1_dist) = distances_to_gap_point(calculator, g);
+    erp_standard_with_distances(calculator, &gt0_dist, &gt1_dist, use_full_matrix)
 }
 
 /// ERP (Edit distance with Real Penalty) distance using a distance calculator (compat version)
@@ -210,94 +138,11 @@ pub fn erp_compat_traj_dist<D: DistanceCalculator, C: AsCoord>(
     g: &C,
     use_full_matrix: bool,
 ) -> crate::distance::DpResult {
-    let n0 = calculator.len_seq1();
-    let n1 = calculator.len_seq2();
-
-    // Uniform degenerate-input policy: NaN coordinates -> NaN, infinite
-    // coordinates -> INFINITY, instead of algorithm-specific artifacts.
-    if let Some(v) = calculator.nonfinite_short_circuit() {
-        return crate::distance::DpResult::new(v);
+    if let Some(v) = crate::distance::base::dp_degenerate_guard(calculator, f64::MAX) {
+        return v;
     }
-
-    if n0 == 0 || n1 == 0 {
-        return crate::distance::DpResult::new(f64::MAX);
-    }
-
-    // Compute distances from each point to g using the calculator
-    let mut gt0_dist = Vec::with_capacity(n0);
-    let mut gt1_dist = Vec::with_capacity(n1);
-
-    for i in 0..n0 {
-        let dist = calculator.compute_dis_for_extra_point(0, i, Some(g));
-        gt0_dist.push(dist);
-    }
-
-    for j in 0..n1 {
-        let dist = calculator.compute_dis_for_extra_point(1, j, Some(g));
-        gt1_dist.push(dist);
-    }
-
-    // Compute total sums (INCORRECT implementation - matches traj-dist bug)
-    let sum_t0_total: f64 = gt0_dist.iter().sum();
-    let sum_t1_total: f64 = gt1_dist.iter().sum();
-
-    if use_full_matrix {
-        // Create cost matrix (n0 + 1) x (n1 + 1)
-        let mut c = vec![0.0; (n0 + 1) * (n1 + 1)];
-
-        // Initialize first column and row with TOTAL sum (INCORRECT - traj-dist bug)
-        for i in 1..=n0 {
-            c[i * (n1 + 1)] = sum_t0_total;
-        }
-
-        #[allow(clippy::needless_range_loop)]
-        for j in 1..=n1 {
-            c[j] = sum_t1_total;
-        }
-
-        // Fill the cost matrix
-        for i in 1..=n0 {
-            for j in 1..=n1 {
-                let dist = calculator.dis_between(i - 1, j - 1);
-
-                let derp0 = c[(i - 1) * (n1 + 1) + j] + gt0_dist[i - 1];
-                let derp1 = c[i * (n1 + 1) + (j - 1)] + gt1_dist[j - 1];
-                let derp01 = c[(i - 1) * (n1 + 1) + (j - 1)] + dist;
-
-                c[i * (n1 + 1) + j] = derp0.min(derp1).min(derp01);
-            }
-        }
-
-        crate::distance::DpResult::with_matrix(c[n0 * (n1 + 1) + n1], c)
-    } else {
-        // Optimized version: use only 2 rows
-        let mut prev_row = vec![0.0; n1 + 1];
-        let mut curr_row = vec![0.0; n1 + 1];
-
-        // Initialize prev_row (row 0) with TOTAL sum (INCORRECT - traj-dist bug)
-        #[allow(clippy::needless_range_loop)]
-        for j in 1..=n1 {
-            prev_row[j] = sum_t1_total;
-        }
-
-        for i in 1..=n0 {
-            // Initialize first column with TOTAL sum (INCORRECT - traj-dist bug)
-            curr_row[0] = sum_t0_total;
-
-            for j in 1..=n1 {
-                let dist = calculator.dis_between(i - 1, j - 1);
-
-                let derp0 = prev_row[j] + gt0_dist[i - 1];
-                let derp1 = curr_row[j - 1] + gt1_dist[j - 1];
-                let derp01 = prev_row[j - 1] + dist;
-
-                curr_row[j] = derp0.min(derp1).min(derp01);
-            }
-            std::mem::swap(&mut prev_row, &mut curr_row);
-        }
-
-        crate::distance::DpResult::new(prev_row[n1])
-    }
+    let (gt0_dist, gt1_dist) = distances_to_gap_point(calculator, g);
+    erp_compat_traj_dist_with_distances(calculator, &gt0_dist, &gt1_dist, use_full_matrix)
 }
 
 /// ERP (compat version) using precomputed distance arrays
@@ -320,24 +165,20 @@ pub fn erp_compat_traj_dist<D: DistanceCalculator, C: AsCoord>(
 /// # Returns
 ///
 /// Returns a `DpResult` containing the ERP distance and optionally the full DP matrix.
+// Shared DP kernel: called by `erp_compat_traj_dist` (after deriving the
+// gap-distance vectors from `g`) and by the Python binding's matrix entry
+// point `erp_compat_traj_dist_with_matrix` (with caller-supplied vectors).
 pub(crate) fn erp_compat_traj_dist_with_distances<D: DistanceCalculator>(
     calculator: &D,
     gt0_dist: &[f64],
     gt1_dist: &[f64],
     use_full_matrix: bool,
 ) -> crate::distance::DpResult {
+    if let Some(v) = crate::distance::base::dp_degenerate_guard(calculator, f64::MAX) {
+        return v;
+    }
     let n0 = calculator.len_seq1();
     let n1 = calculator.len_seq2();
-
-    // Uniform degenerate-input policy: NaN coordinates -> NaN, infinite
-    // coordinates -> INFINITY, instead of algorithm-specific artifacts.
-    if let Some(v) = calculator.nonfinite_short_circuit() {
-        return crate::distance::DpResult::new(v);
-    }
-
-    if n0 == 0 || n1 == 0 {
-        return crate::distance::DpResult::new(f64::MAX);
-    }
 
     // Compute total sums (INCORRECT implementation - matches traj-dist bug)
     let sum_t0_total: f64 = gt0_dist.iter().sum();
@@ -422,24 +263,20 @@ pub(crate) fn erp_compat_traj_dist_with_distances<D: DistanceCalculator>(
 /// # Returns
 ///
 /// Returns a `DpResult` containing the ERP distance and optionally the full DP matrix.
+// Shared DP kernel: called by `erp_standard` (after deriving the
+// gap-distance vectors from `g`) and by the Python binding's matrix entry
+// point `erp_standard_with_matrix` (with caller-supplied vectors).
 pub(crate) fn erp_standard_with_distances<D: DistanceCalculator>(
     calculator: &D,
     gt0_dist: &[f64],
     gt1_dist: &[f64],
     use_full_matrix: bool,
 ) -> crate::distance::DpResult {
+    if let Some(v) = crate::distance::base::dp_degenerate_guard(calculator, f64::MAX) {
+        return v;
+    }
     let n0 = calculator.len_seq1();
     let n1 = calculator.len_seq2();
-
-    // Uniform degenerate-input policy: NaN coordinates -> NaN, infinite
-    // coordinates -> INFINITY, instead of algorithm-specific artifacts.
-    if let Some(v) = calculator.nonfinite_short_circuit() {
-        return crate::distance::DpResult::new(v);
-    }
-
-    if n0 == 0 || n1 == 0 {
-        return crate::distance::DpResult::new(f64::MAX);
-    }
 
     if use_full_matrix {
         // Create cost matrix (n0 + 1) x (n1 + 1)
@@ -728,5 +565,45 @@ mod tests {
         );
 
         assert!(result.distance >= 0.0);
+    }
+
+    #[test]
+    fn test_erp_public_entries_delegate_to_shared_kernel() {
+        // The `g`-taking public entry points must be thin wrappers: they derive
+        // gt0/gt1 from the calculator and delegate to the shared kernels. Lock
+        // bit equality across the delegation for both variants, both distance
+        // types, and both matrix modes.
+        use crate::distance::base::DistanceCalculator;
+
+        let t0: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 0.5]];
+        let t1: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0], [2.0, 3.0], [3.0, 1.0]];
+        let g = [0.25, -0.5];
+
+        for dist_type in [DistanceType::Euclidean, DistanceType::Spherical] {
+            let calculator = TrajectoryCalculator::new(&t0, &t1, dist_type);
+            let gt0: Vec<f64> = (0..t0.len())
+                .map(|i| calculator.compute_dis_for_extra_point(0, i, Some(&g)))
+                .collect();
+            let gt1: Vec<f64> = (0..t1.len())
+                .map(|j| calculator.compute_dis_for_extra_point(1, j, Some(&g)))
+                .collect();
+
+            for use_full_matrix in [false, true] {
+                let via_g = erp_standard(&calculator, &g, use_full_matrix);
+                let via_kernel =
+                    erp_standard_with_distances(&calculator, &gt0, &gt1, use_full_matrix);
+                assert_eq!(via_g.distance.to_bits(), via_kernel.distance.to_bits());
+                assert_eq!(via_g.matrix, via_kernel.matrix);
+
+                let via_g_compat = erp_compat_traj_dist(&calculator, &g, use_full_matrix);
+                let via_kernel_compat =
+                    erp_compat_traj_dist_with_distances(&calculator, &gt0, &gt1, use_full_matrix);
+                assert_eq!(
+                    via_g_compat.distance.to_bits(),
+                    via_kernel_compat.distance.to_bits()
+                );
+                assert_eq!(via_g_compat.matrix, via_kernel_compat.matrix);
+            }
+        }
     }
 }

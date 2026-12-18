@@ -77,6 +77,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   value; NaN → NaN; infinite → Infinity). `requires_euclidean` narrows to continuous
   Fréchet only.
 
+### Fixed
+
+#### ERP's Public Entries Now Delegate to the Shared DP Kernel
+- `erp_standard` and `erp_compat_traj_dist` carried their own inline copy of the
+  whole DP (full matrix and rolling branches), duplicating the
+  `erp_*_with_distances` kernels that the Python binding's matrix entry points
+  call - four implementations of one recurrence, two of which (the kernels)
+  were dead code in a pure-Rust build. The warning was cosmetic under
+  `cargo build` (and tolerated by the CI examples step) but the evcxr Jupyter
+  kernel compiles the crate with warnings denied, so the Rust user guide could
+  not add any new `use traj_dist_rs::...` after the first one. The public
+  entries now only derive the gap-distance vectors from `g` and delegate to the
+  shared kernels, which are therefore live in every build; the duplicated
+  inline DP and the temporary `#[cfg(feature = "python-binding")]` gate are
+  gone. A new unit test locks bit-for-bit equality between the two paths for
+  both variants, both distance types and both matrix modes.
+- The degenerate-input prologue (NaN → NaN, infinite → Infinity, empty →
+  the algorithm's sentinel) moved into one shared helper,
+  `base::dp_degenerate_guard`, called by every calculator-based DP entry point
+  (DTW, LCSS, EDR, ERP, discrete Frechet). `cargo check` is warning-free on
+  default, `parallel,progress`, and (via clippy `--all-targets`) the full
+  feature set.
+
 ### Documentation
 
 #### The Degenerate-Input Contract States Its Carve-Outs

@@ -68,18 +68,11 @@ pub fn dtw<D: DistanceCalculator>(
     calculator: &D,
     use_full_matrix: bool,
 ) -> crate::distance::DpResult {
+    if let Some(v) = crate::distance::base::dp_degenerate_guard(calculator, f64::MAX) {
+        return v;
+    }
     let n0 = calculator.len_seq1();
     let n1 = calculator.len_seq2();
-
-    // Uniform degenerate-input policy: NaN coordinates -> NaN, infinite
-    // coordinates -> INFINITY, instead of algorithm-specific artifacts.
-    if let Some(v) = calculator.nonfinite_short_circuit() {
-        return crate::distance::DpResult::new(v);
-    }
-
-    if n0 == 0 || n1 == 0 {
-        return crate::distance::DpResult::new(f64::MAX);
-    }
 
     if use_full_matrix {
         // Create cost matrix (n0 + 1) x (n1 + 1)

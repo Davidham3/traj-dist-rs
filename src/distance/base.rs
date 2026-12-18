@@ -81,6 +81,32 @@ pub trait DistanceCalculator {
     }
 }
 
+/// Uniform degenerate-input prologue for DP algorithms that consume a
+/// [`DistanceCalculator`].
+///
+/// Returns the short-circuit [`DpResult`](crate::distance::DpResult) when the
+/// calculator reports non-finite input (`NaN` → `NaN`, infinite → `Infinity`)
+/// or when either sequence is empty, and `None` when the DP should run. Every
+/// calculator-based DP entry point (DTW, LCSS, EDR, ERP, discrete Fréchet)
+/// goes through this guard, so the contract lives in one place instead of
+/// being copied into each algorithm.
+///
+/// `empty_value` is the algorithm's "not computable / no similarity" value:
+/// `f64::MAX` for the unnormalized measures and `1.0` for the `[0, 1]`-scaled
+/// LCSS and EDR.
+pub(crate) fn dp_degenerate_guard<D: DistanceCalculator>(
+    calculator: &D,
+    empty_value: f64,
+) -> Option<crate::distance::DpResult> {
+    if let Some(v) = calculator.nonfinite_short_circuit() {
+        return Some(crate::distance::DpResult::new(v));
+    }
+    if calculator.len_seq1() == 0 || calculator.len_seq2() == 0 {
+        return Some(crate::distance::DpResult::new(empty_value));
+    }
+    None
+}
+
 /// Distance calculator based on trajectories
 pub struct TrajectoryCalculator<'a, T, U>
 where
