@@ -235,11 +235,13 @@ Beyond algorithm coverage, the Python API is not a drop-in replacement:
 | SOWD | `distance::sowd::sowd_grid(t1, t2, precision) -> f64`; converters and cell-path kernels: `distance::sowd::{trajectories_to_grid, owd_grid, sowd_grid_cells}` |
 | Batch | `distance::batch::{pdist, cdist}` with `distance::batch::{Metric, DistanceAlgorithm, DistanceType}` |
 
-All of these are also re-exported at the crate root (`traj_dist_rs::sspd`,
-`traj_dist_rs::Metric`, ...) and in `traj_dist_rs::prelude`. The algorithms without a
-distance-type parameter in Python (`frechet`) have none in Rust either; `edwp()` keeps
-its Euclidean form and the distance type is the extra argument of
-`edwp_with_distance_type`.
+All single-pair algorithm entry points (including `edwp_with_distance_type` and
+`sowd_grid`), the batch API and the calculator types are also re-exported at the crate
+root (`traj_dist_rs::sspd`, `traj_dist_rs::Metric`, ...) and in
+`traj_dist_rs::prelude`; SOWD's cell-path helpers stay in `distance::sowd`. The
+algorithms without a distance-type parameter in Python (`frechet`) have none in Rust
+either; `edwp()` keeps its Euclidean form and the distance type is the extra argument
+of `edwp_with_distance_type`.
 
 ## See also
 

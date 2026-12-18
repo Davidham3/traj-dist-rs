@@ -97,11 +97,12 @@ pub use distance::discret_frechet::discret_frechet;
 pub use distance::distance_type::DistanceType;
 pub use distance::dtw::dtw;
 pub use distance::edr::{edr, edr_compat_traj_dist};
-pub use distance::edwp::edwp;
+pub use distance::edwp::{edwp, edwp_with_distance_type};
 pub use distance::erp::{erp_compat_traj_dist, erp_standard};
 pub use distance::frechet::{frechet, is_frechet_distance_at_most};
 pub use distance::hausdorff::hausdorff;
 pub use distance::lcss::lcss;
+pub use distance::sowd::sowd_grid;
 pub use distance::sspd::sspd;
 pub use err::TrajDistError;
 pub use traits::{AsCoord, CoordSequence};
@@ -142,8 +143,9 @@ pub mod prelude {
     pub use crate::{
         AsCoord, CoordSequence, DistanceAlgorithm, DistanceCalculator, DistanceType, DpResult,
         PARALLEL_ENABLED, PrecomputedDistanceCalculator, TrajDistError, TrajectoryCalculator,
-        cdist, discret_frechet, dtw, edr, edr_compat_traj_dist, edwp, erp_compat_traj_dist,
-        erp_standard, frechet, hausdorff, is_frechet_distance_at_most, lcss, pdist, sspd,
+        cdist, discret_frechet, dtw, edr, edr_compat_traj_dist, edwp, edwp_with_distance_type,
+        erp_compat_traj_dist, erp_standard, frechet, hausdorff, is_frechet_distance_at_most, lcss,
+        pdist, sowd_grid, sspd,
     };
 }
 

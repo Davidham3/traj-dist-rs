@@ -7,9 +7,9 @@ including SSPD, DTW, Hausdorff, LCSS, EDR, ERP, Discret Frechet, Frechet, EDwP, 
 Trajectory similarity is often measured via trajectory distances such as DTW, LCSS, EDR, ERP, Hausdorff, and Fréchet.
 These algorithms are widely used for trajectory similarity search, clustering, and pattern mining.
 
-Most algorithms support both Euclidean (Cartesian) and Spherical (Haversine) distance calculations.
-Frechet, Discret Frechet and EDwP only support Euclidean distance; SOWD is the mirror case,
-Spherical-only, comparing trajectories on a geohash cell lattice in cell-index units.
+All measures except the continuous Frechet distance support both Euclidean (Cartesian) and
+Spherical (Haversine) distance calculations. SOWD is the mirror case: Spherical-only,
+comparing trajectories on a geohash cell lattice in cell-index units.
 The underlying algorithms are implemented in Rust for optimal performance, with Python bindings
 generated using PyO3.
 
@@ -20,9 +20,9 @@ Supported Algorithms:
 - LCSS (Longest Common Subsequence) - Euclidean & Spherical
 - EDR (Edit Distance on Real sequence) - Euclidean & Spherical
 - ERP (Edit distance with Real Penalty) - Euclidean & Spherical
-- Discret Frechet Distance - Euclidean only
+- Discret Frechet Distance - Euclidean & Spherical
 - Frechet Distance (Continuous) - Euclidean only
-- EDwP (Edit Distance with Projections) - Euclidean only
+- EDwP (Edit Distance with Projections) - Euclidean & Spherical
 - SOWD (Symmetrized One-Way Distance) - Spherical only, geohash lattice, cell-index units
 
 Batch Computation:
@@ -57,7 +57,7 @@ Examples:
     >>> distance = traj_dist_rs.frechet(t1, t2)
     >>> print(f"Frechet distance: {distance}")
     >>>
-    >>> # EDwP distance (Euclidean only; returns a DpResult like DTW does)
+    >>> # EDwP distance (Euclidean by default; returns a DpResult like DTW does)
     >>> result = traj_dist_rs.edwp(t1, t2)
     >>> print(f"EDwP distance: {result.distance}")
     >>>
