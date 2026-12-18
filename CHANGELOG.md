@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.1.0.a1] - TBD
 
 ### Added
 
@@ -100,6 +100,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   default, `parallel,progress`, and (via clippy `--all-targets`) the full
   feature set.
 
+#### The 1.1.0 Entry Points Are Exported At The Crate Root
+- `edwp_with_distance_type` and `sowd_grid` were only reachable through their
+  modules; they now join the crate-root re-exports and `prelude` alongside the
+  other single-pair entry points. Algorithm Coverage now states precisely what
+  is re-exported (SOWD's cell-path helpers stay in `distance::sowd`), and the
+  `traj_dist_rs` package docstring no longer calls discrete Fréchet and EDwP
+  Euclidean-only.
+
 ### Documentation
 
 #### The Rust ERP Matrix Path Was Documented Under a Name That No Longer Exists
@@ -135,6 +143,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   syncs it onto the gh-pages root after `mike deploy`, because search engines
   only read `/traj-dist-rs/robots.txt` and mike cannot place files there. The
   root file points at `latest/sitemap.xml`.
+
+#### The User-Guide Notebooks Cover SOWD And The 1.1.0 Distance Types
+- `usage_for_python.ipynb` and `usage_for_rust.ipynb`: the algorithm list now
+  includes Fréchet, EDwP and SOWD, the "each algorithm supports both" claim was
+  replaced by the actual per-measure rule (only continuous Fréchet is
+  Euclidean-only; SOWD is Spherical-only), and a SOWD section demonstrates the
+  single-pair call, self-distance zero and the batch `Metric.sowd` shared
+  lattice. Notebooks stay source-only: outputs are generated at docs build time.
 
 #### The Degenerate-Input Contract States Its Carve-Outs
 - No algorithm behavior changed. An external review found that the contract page's
@@ -1944,7 +1960,8 @@ print(f"DTW distance: {result.distance}")
 
 ---
 
-[Unreleased]: https://github.com/Davidham3/traj-dist-rs/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/Davidham3/traj-dist-rs/compare/v1.1.0.a1...HEAD
+[1.1.0.a1]: https://github.com/Davidham3/traj-dist-rs/compare/v1.0.0...v1.1.0.a1
 [1.0.0]: https://github.com/Davidham3/traj-dist-rs/compare/v1.0.0-rc.8...v1.0.0
 [1.0.0-rc.8]: https://github.com/Davidham3/traj-dist-rs/compare/v1.0.0-rc.7...v1.0.0-rc.8
 [1.0.0-rc.7]: https://github.com/Davidham3/traj-dist-rs/compare/v1.0.0-rc.6...v1.0.0-rc.7

@@ -3769,7 +3769,7 @@ wheels = [
 
 [[package]]
 name = "traj-dist-rs"
-version = "1.0.0"
+version = "1.1.0a1"
 source = { editable = "." }
 dependencies = [
     { name = "numpy" },

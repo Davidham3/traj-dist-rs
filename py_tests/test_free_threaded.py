@@ -149,6 +149,19 @@ def make_traj(seed: int, n: int, *, high_latitude: bool = False) -> np.ndarray:
     return np.column_stack([lon, lat])
 
 
+def make_local_traj(seed: int, n: int = 30) -> np.ndarray:
+    """A compact trajectory around New York City (for lattice/grid measures).
+
+    The world-spanning ``make_traj`` paths are a poor fit for SOWD: rasterizing
+    a trans-continental segment at precision 5 yields tens of thousands of
+    cells, and the symmetrized one-way distance is quadratic in the cell count.
+    """
+    rng = np.random.default_rng(seed)
+    lon = -74.0 + rng.uniform(-0.05, 0.05, size=n)
+    lat = 40.7 + rng.uniform(-0.04, 0.04, size=n)
+    return np.column_stack([lon, lat])
+
+
 def _best_of(rounds, fn):
     """Best wall-clock time over `rounds`, in seconds."""
     best = float("inf")
@@ -183,6 +196,10 @@ SINGLE_PAIR_ALGORITHMS = [
         "discret_frechet",
         lambda a, b: traj_dist_rs.discret_frechet(a, b, "euclidean").distance,
     ),
+    (
+        "discret_frechet_spherical",
+        lambda a, b: traj_dist_rs.discret_frechet(a, b, "spherical").distance,
+    ),
     ("frechet", lambda a, b: traj_dist_rs.frechet(a, b)),
     ("lcss", lambda a, b: traj_dist_rs.lcss(a, b, "euclidean", 5.0).distance),
     ("edr", lambda a, b: traj_dist_rs.edr(a, b, "euclidean", 5.0).distance),
@@ -197,6 +214,10 @@ SINGLE_PAIR_ALGORITHMS = [
         ),
     ),
     ("edwp", lambda a, b: traj_dist_rs.edwp(a, b).distance),
+    (
+        "edwp_spherical",
+        lambda a, b: traj_dist_rs.edwp(a, b, dist_type="spherical").distance,
+    ),
     (
         "frechet_decision",
         lambda a, b: traj_dist_rs.is_frechet_distance_at_most(a, b, 1.0),
@@ -272,9 +293,17 @@ class TestConcurrentResultsMatchSequential:
                 "discret_frechet",
                 lambda t: traj_dist_rs.discret_frechet(t, t, "euclidean").distance,
             ),
+            (
+                "discret_frechet_spherical",
+                lambda t: traj_dist_rs.discret_frechet(t, t, "spherical").distance,
+            ),
             ("lcss", lambda t: traj_dist_rs.lcss(t, t, "euclidean", 5.0).distance),
             ("edr", lambda t: traj_dist_rs.edr(t, t, "euclidean", 5.0).distance),
             ("edwp", lambda t: traj_dist_rs.edwp(t, t).distance),
+            (
+                "edwp_spherical",
+                lambda t: traj_dist_rs.edwp(t, t, dist_type="spherical").distance,
+            ),
         ]
         jobs = [(name, fn, t) for name, fn in algos for t in trajectories]
 
@@ -302,6 +331,41 @@ class TestConcurrentResultsMatchSequential:
                 reference,
                 err_msg=f"batch call {i} (parallel={parallel}) left the sequential reference",
             )
+
+    def test_sowd_concordant_under_thread_pool(self):
+        """SOWD single-pair, Metric.sowd cdist and identical inputs.
+
+        Uses compact local trajectories: SOWD builds a geohash lattice per pair
+        (single) or one shared lattice per batch (Metric.sowd), and the two
+        entry points are allowed to score the same pair differently, so the
+        single-pair and batch results are compared against their own sequential
+        references rather than against each other.
+        """
+        local = [make_local_traj(1000 + i) for i in range(8)]
+        pairs = [
+            (local[i], local[j])
+            for i in range(len(local))
+            for j in range(i + 1, len(local))
+        ]
+        metric = traj_dist_rs.Metric.sowd(precision=6)
+        reference = traj_dist_rs.pdist(local, metric=metric, parallel=False)
+
+        def call(ab):
+            a, b = ab
+            return (
+                traj_dist_rs.sowd(a, b, precision=6),
+                float(traj_dist_rs.cdist([a], [b], metric=metric)[0, 0]),
+            )
+
+        sequential = [call(p) for p in pairs]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            overlapping = list(pool.map(call, pairs))
+
+        assert overlapping == sequential
+        assert traj_dist_rs.sowd(local[0], local[0], precision=6) == 0.0
+        for parallel in (False, True) * 4:
+            got = traj_dist_rs.pdist(local, metric=metric, parallel=parallel)
+            np.testing.assert_array_equal(got, reference)
 
     def test_caller_buffers_come_back_untouched(self, trajectories):
         """Overlapping calls may read a caller's array, never write it.
@@ -398,6 +462,8 @@ class TestSharedPyclassObjects:
             traj_dist_rs.Metric.edr(eps=5.0, type_d="euclidean"),
             traj_dist_rs.Metric.erp(g=[0.0, 0.0], type_d="euclidean"),
             traj_dist_rs.Metric.edwp(),
+            traj_dist_rs.Metric.discret_frechet(type_d="spherical"),
+            traj_dist_rs.Metric.edwp(type_d="spherical"),
             traj_dist_rs.Metric.frechet(),
         ]
         expected = {
