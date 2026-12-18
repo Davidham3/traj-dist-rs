@@ -65,10 +65,11 @@ class TestMetricFactory:
             assert make(g=[-74.0, 40.7], type_d="euclidean") is not None
 
     def test_metric_euclidean_only_factories(self):
-        """Test the Euclidean-only factories construct and batch-compute
+        """Test the Euclidean-default factories construct and batch-compute
 
-        Metric.edwp() / Metric.frechet() take no type_d: Euclidean-only by
-        construction, so an unsupported combination cannot be expressed.
+        Metric.frechet() takes no type_d: Euclidean-only by construction.
+        Metric.edwp() defaults to Euclidean and gained type_d="spherical" in
+        1.1.0; the no-argument call keeps the pre-1.1.0 behaviour.
         """
         trajectories = [
             np.array([[0.0, 0.0], [1.0, 1.0]]),

@@ -238,6 +238,77 @@ pub(crate) fn point_to_path_simple<C: AsCoord>(p1: &C, p2: &C, p3: &C) -> f64 {
     point_to_path(p1, p2, p3, d13, d23, d12)
 }
 
+/// Spherical counterpart of
+/// [`crate::distance::euclidean::project_point_to_segment`], for the spherical
+/// EDwP kernel: the foot point of `p3` on the great-circle arc `p1 -> p2`,
+/// clamped to the arc like the Euclidean kernel (`t < 0` -> start, `t > 1` ->
+/// end). The EDwP DP consumes the foot *point*, not the distance.
+///
+/// The classification reuses the library's along/cross-track machinery:
+/// `d1p > d12 || d2p > d12` is the spherical reading of "the perpendicular
+/// foot falls outside the arc" and selects the nearer endpoint. A degenerate
+/// (zero-length) arc has no direction and projects to `p3` itself, matching
+/// the Euclidean kernel's `l2 == 0` branch.
+///
+/// Note this projection uses the plain `t < 0 || t > 1` clamp semantics: like
+/// the Euclidean EDwP kernel (unlike the point-to-segment kernel behind SSPD
+/// and Hausdorff) it carries no 1e-5 snap band.
+pub fn project_point_to_segment_spherical<C: AsCoord, D: AsCoord, E: AsCoord>(
+    p3: &C,
+    p1: &D,
+    p2: &E,
+) -> [f64; 2] {
+    let d13 = great_circle_distance(p1, p3);
+    let d23 = great_circle_distance(p2, p3);
+    let d12 = great_circle_distance(p1, p2);
+
+    if d12 == 0.0 {
+        // Degenerate arc: no direction to project against (matches the
+        // Euclidean kernel's l2 == 0 branch, which returns the point itself).
+        return [p3.x(), p3.y()];
+    }
+
+    let lat1 = p1.y() * RAD;
+    let lon1 = p1.x() * RAD;
+    let lat3 = p3.y() * RAD;
+    let lon3 = p3.x() * RAD;
+    let dlon13 = lon3 - lon1;
+    let dlon12 = p2.x() * RAD - lon1;
+
+    let theta13 = (dlon13.sin() * lat3.cos())
+        .atan2(lat1.cos() * lat3.sin() - lat1.sin() * lat3.cos() * dlon13.cos());
+    let theta12 = (dlon12.sin() * (p2.y() * RAD).cos()).atan2(
+        lat1.cos() * (p2.y() * RAD).sin() - lat1.sin() * (p2.y() * RAD).cos() * dlon12.cos(),
+    );
+
+    let crt = clamp_domain((d13 / R).sin() * (theta13 - theta12).sin(), -1.0, 1.0).asin() * R;
+    let d1p = along_track_distance(crt, d13);
+    let d2p = along_track_distance(crt, d23);
+
+    if d1p > d12 || d2p > d12 {
+        // Foot outside the arc: snap to the nearer endpoint.
+        if d13 <= d23 {
+            [p1.x(), p1.y()]
+        } else {
+            [p2.x(), p2.y()]
+        }
+    } else {
+        // Foot inside the arc: advance d1p from p1 along the arc's own bearing
+        // p1 -> p2 (standard destination-point formula). Advancing along the
+        // p1 -> p3 bearing instead would place the foot on the wrong great
+        // circle, closer to the point than the true foot.
+        let lat_f = clamp_domain(
+            (lat1.sin() * (d1p / R).cos() + lat1.cos() * (d1p / R).sin() * theta12.cos()).asin(),
+            -std::f64::consts::FRAC_PI_2,
+            std::f64::consts::FRAC_PI_2,
+        );
+        let lon_f = lon1
+            + (theta12.sin() * (d1p / R).sin() * lat1.cos())
+                .atan2((d1p / R).cos() - lat1.sin() * lat_f.sin());
+        [lon_f / RAD, lat_f / RAD]
+    }
+}
+
 // ============================================================================
 // Cached versions for SSPD and Hausdorff algorithms
 // ============================================================================

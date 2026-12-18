@@ -55,7 +55,7 @@ SOWD is Spherical-only and reports distances in cell-index units. See [Algorithm
 ### Distance Types
 
 - **Euclidean** - 2D Euclidean distance (all algorithms except SOWD)
-- **Spherical** - Haversine distance for geographic coordinates (all algorithms except Frechet and EDwP, which are Euclidean-only and reject `spherical` with `ValueError`; SOWD is the mirror case, Spherical-only, and takes no distance type). Geographic input follows the traj-dist convention: `[longitude, latitude]` pairs in degrees (`x` = longitude, `y` = latitude)
+- **Spherical** - Haversine distance for geographic coordinates (all algorithms except continuous Frechet, which is Euclidean-only and rejects `spherical` with `ValueError`; EDwP gained a spherical branch in 1.1.0; SOWD is the mirror case, Spherical-only, and takes no distance type). Geographic input follows the traj-dist convention: `[longitude, latitude]` pairs in degrees (`x` = longitude, `y` = latitude)
 
 ### Batch Computation
 
@@ -92,7 +92,7 @@ complete lists are in [Algorithm coverage](mk_docs/docs/algorithm_coverage.md) a
 [Known limitations](mk_docs/docs/known_limitations.md); the headline items:
 
 - **SOWD: ported, different surface**: `traj_dist_rs.sowd(t1, t2, precision=7)` covers traj-dist's `sowd_grid(t1, t2, type_d="spherical", converted=False, precision=p)`, and `Metric.sowd(precision=...)` powers `pdist` / `cdist` with one shared lattice per batch. No `converted` parameter, degenerate inputs follow the `NaN` / `Infinity` / `f64::MAX` contract instead of raising `IndexError`. Values match upstream bit-for-bit on the golden corpus
-- **Not everywhere**: Frechet and EDwP are Euclidean-only (traj-dist restricts Frechet to `euclidean` too, and adds no EDwP at all). Discrete Fréchet accepts both distance types here since 1.1.0, where traj-dist is Euclidean-only
+- **Not everywhere**: continuous Fréchet is Euclidean-only (traj-dist restricts it to `euclidean` too). Discrete Fréchet and EDwP accept both distance types here since 1.1.0, where traj-dist is Euclidean-only for the former and has no EDwP at all
 - **API differences**: single-pair functions take a required `dist_type` (the `Metric` factories take `type_d`); `eps` and `g` are required where traj-dist defaults them to `200` and `(0, 0)`; DP-based algorithms return a `DpResult` (`.distance`) rather than a float; `pdist` / `cdist` take a `Metric` object rather than a metric name
 - **Degenerate inputs signal differently**: traj-dist returns `inf`, the magic number `9e100`, or raises `ZeroDivisionError` / `IndexError`. traj-dist-rs returns `NaN`, `Infinity`, or exactly `f64::MAX` (`1.7976931348623157e308`). A `math.isinf(d)` or `d == 9e100` check silently stops detecting anything
 - **Known intentional divergence**: spherical SSPD returns the mean of the two directional distances (per the SSPD definition); the unpatched traj-dist returns twice that value (upstream bug, see CHANGELOG 1.0.0-rc.6)

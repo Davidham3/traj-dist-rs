@@ -6,7 +6,9 @@
 //! Reference: <https://www.researchgate.net/publication/228636468_Edit_Distance_with_Projections>
 
 use crate::distance::DpResult;
+use crate::distance::distance_type::DistanceType;
 use crate::distance::euclidean::{euclidean_distance, project_point_to_segment};
+use crate::distance::spherical::{great_circle_distance, project_point_to_segment_spherical};
 use crate::traits::{AsCoord, CoordSequence};
 
 /// Compute EDwP distance between two trajectories
@@ -37,6 +39,40 @@ use crate::traits::{AsCoord, CoordSequence};
 /// println!("EDwP distance: {}", result.distance);
 /// ```
 pub fn edwp<T: CoordSequence>(traj1: &T, traj2: &T, use_full_matrix: bool) -> DpResult
+where
+    T::Coord: AsCoord,
+{
+    edwp_with_distance_type(traj1, traj2, use_full_matrix, DistanceType::Euclidean)
+}
+
+/// EDwP between two trajectories under an explicit distance type.
+///
+/// `Spherical` swaps every kernel of the DP for its great-circle counterpart:
+/// edge lengths, point-to-point scores and the point-to-segment projection
+/// (along/cross-track foot point on the arc, clamped to the arc exactly like
+/// the Euclidean `t < 0 || t > 1` rule — no snap band on either side).
+/// Degenerate inputs follow the same contract as the Euclidean branch:
+/// empty trajectory or no segment anywhere -> `f64::MAX`; NaN -> NaN;
+/// infinite -> Infinity.
+///
+/// # Examples
+///
+/// ```rust
+/// use traj_dist_rs::distance::edwp::edwp_with_distance_type;
+/// use traj_dist_rs::distance::distance_type::DistanceType;
+///
+/// let traj1 = vec![[0.000, 0.000], [0.010, 0.005], [0.020, 0.000]];
+/// let traj2 = vec![[0.001, 0.001], [0.011, 0.006], [0.021, 0.002]];
+///
+/// let result = edwp_with_distance_type(&traj1, &traj2, false, DistanceType::Spherical);
+/// println!("Spherical EDwP distance: {}", result.distance);
+/// ```
+pub fn edwp_with_distance_type<T: CoordSequence>(
+    traj1: &T,
+    traj2: &T,
+    use_full_matrix: bool,
+    distance_type: DistanceType,
+) -> DpResult
 where
     T::Coord: AsCoord,
 {
@@ -78,7 +114,7 @@ where
     // "identical", so handing it out for a pair that cannot be measured at all
     // reports two different trajectories as identical, and a caller comparing
     // distances cannot tell that apart from a real match.
-    if combined_length(traj1, traj2) == 0.0 {
+    if combined_length(traj1, traj2, distance_type) == 0.0 {
         return DpResult {
             distance: f64::MAX,
             matrix: None,
@@ -86,9 +122,36 @@ where
     }
 
     if use_full_matrix {
-        edwp_full_matrix(traj1, traj2)
+        edwp_full_matrix(traj1, traj2, distance_type)
     } else {
-        edwp_rolling_array(traj1, traj2)
+        edwp_rolling_array(traj1, traj2, distance_type)
+    }
+}
+
+/// Point distance under the selected distance type.
+#[inline]
+fn dist_fn<C: AsCoord, D: AsCoord>(distance_type: DistanceType, p1: &C, p2: &D) -> f64 {
+    match distance_type {
+        DistanceType::Euclidean => euclidean_distance(p1, p2),
+        DistanceType::Spherical => great_circle_distance(p1, p2),
+    }
+}
+
+/// Projection of `point` onto `seg_start -> seg_end` under the selected
+/// distance type (clamped to the segment/arc in both branches).
+#[inline]
+fn project_fn<C: AsCoord, D: AsCoord, E: AsCoord>(
+    distance_type: DistanceType,
+    point: &C,
+    seg_start: &D,
+    seg_end: &E,
+) -> (f64, f64) {
+    match distance_type {
+        DistanceType::Euclidean => project_point_to_segment(point, seg_start, seg_end),
+        DistanceType::Spherical => {
+            let p = project_point_to_segment_spherical(point, seg_start, seg_end);
+            (p[0], p[1])
+        }
     }
 }
 
@@ -97,7 +160,7 @@ where
 /// Exactly `0.0` when neither trajectory contributes a segment, i.e. when every
 /// point of both trajectories coincides with its predecessor. A trajectory with
 /// fewer than two points contributes `0.0` by definition.
-fn combined_length<T: CoordSequence>(traj1: &T, traj2: &T) -> f64
+fn combined_length<T: CoordSequence>(traj1: &T, traj2: &T, distance_type: DistanceType) -> f64
 where
     T::Coord: AsCoord,
 {
@@ -105,7 +168,7 @@ where
         .into_iter()
         .map(|traj| {
             (0..traj.len().saturating_sub(1))
-                .map(|i| euclidean_distance(&traj.get(i), &traj.get(i + 1)))
+                .map(|i| dist_fn(distance_type, &traj.get(i), &traj.get(i + 1)))
                 .sum::<f64>()
         })
         .sum()
@@ -115,7 +178,7 @@ where
 ///
 /// This version computes and stores the full DP matrix, which is useful for
 /// debugging and analysis but uses O(n*m) memory.
-fn edwp_full_matrix<T: CoordSequence>(traj1: &T, traj2: &T) -> DpResult
+fn edwp_full_matrix<T: CoordSequence>(traj1: &T, traj2: &T, distance_type: DistanceType) -> DpResult
 where
     T::Coord: AsCoord,
 {
@@ -127,14 +190,14 @@ where
     for i in 0..t1_len.saturating_sub(1) {
         let p1 = traj1.get(i);
         let p2 = traj1.get(i + 1);
-        t1_edge_length.push(euclidean_distance(&p1, &p2));
+        t1_edge_length.push(dist_fn(distance_type, &p1, &p2));
     }
 
     let mut t2_edge_length = Vec::with_capacity(t2_len.saturating_sub(1));
     for i in 0..t2_len.saturating_sub(1) {
         let p1 = traj2.get(i);
         let p2 = traj2.get(i + 1);
-        t2_edge_length.push(euclidean_distance(&p1, &p2));
+        t2_edge_length.push(dist_fn(distance_type, &p1, &p2));
     }
 
     let total_length: f64 = t1_edge_length.iter().sum::<f64>() + t2_edge_length.iter().sum::<f64>();
@@ -167,28 +230,32 @@ where
                 let t2_edit = col_edits[i - 1][j];
                 let t1_edit_arr = [t1_edit.0, t1_edit.1];
                 let t2_edit_arr = [t2_edit.0, t2_edit.1];
-                let prev_point_edge = euclidean_distance(&traj1.get(i - 1), &t1_edit_arr);
+                let prev_point_edge = dist_fn(distance_type, &traj1.get(i - 1), &t1_edit_arr);
 
                 // Project point onto segment (equivalent to _line_map in Python)
                 // _line_map(p1=t2_edit, p2=t2[j], p=t1[i-1])
-                let projected =
-                    project_point_to_segment(&traj1.get(i - 1), &t2_edit_arr, &traj2.get(j));
+                let projected = project_fn(
+                    distance_type,
+                    &traj1.get(i - 1),
+                    &t2_edit_arr,
+                    &traj2.get(j),
+                );
                 let t2_insert_arr = [projected.0, projected.1];
                 t2_insert = Some(projected);
 
-                let row_edit_distance = euclidean_distance(&traj1.get(i - 1), &t2_insert_arr);
-                let row_edit_edge = euclidean_distance(&t2_edit_arr, &t2_insert_arr);
+                let row_edit_distance = dist_fn(distance_type, &traj1.get(i - 1), &t2_insert_arr);
+                let row_edit_edge = dist_fn(distance_type, &t2_edit_arr, &t2_insert_arr);
 
                 let row_converge1 = (row_edit_edge + prev_point_edge) / total_length;
-                let row_converge2 = (euclidean_distance(&traj2.get(j), &t2_insert_arr)
+                let row_converge2 = (dist_fn(distance_type, &traj2.get(j), &t2_insert_arr)
                     + t1_edge_length[i - 1])
                     / total_length;
 
                 row_delta = value[i - 1][j] - delta[i - 1][j]
-                    + (row_edit_distance + euclidean_distance(&t1_edit_arr, &t2_edit_arr))
+                    + (row_edit_distance + dist_fn(distance_type, &t1_edit_arr, &t2_edit_arr))
                         * row_converge1;
                 row_spatial_score = row_delta
-                    + (row_edit_distance + euclidean_distance(&traj2.get(j), &traj1.get(i)))
+                    + (row_edit_distance + dist_fn(distance_type, &traj2.get(j), &traj1.get(i)))
                         * row_converge2;
             }
 
@@ -199,35 +266,39 @@ where
                 let t1_edit_arr = [t1_edit.0, t1_edit.1];
                 let t2_edit_arr = [t2_edit.0, t2_edit.1];
 
-                let prev_point_edge = euclidean_distance(&traj2.get(j - 1), &t2_edit_arr);
+                let prev_point_edge = dist_fn(distance_type, &traj2.get(j - 1), &t2_edit_arr);
 
                 // Project point onto segment (equivalent to _line_map in Python)
                 // _line_map(p1=t1_edit, p2=t1[i], p=t2[j-1])
-                let projected =
-                    project_point_to_segment(&traj2.get(j - 1), &t1_edit_arr, &traj1.get(i));
+                let projected = project_fn(
+                    distance_type,
+                    &traj2.get(j - 1),
+                    &t1_edit_arr,
+                    &traj1.get(i),
+                );
                 let t1_insert_arr = [projected.0, projected.1];
                 t1_insert = Some(projected);
 
-                let col_edit_distance = euclidean_distance(&traj2.get(j - 1), &t1_insert_arr);
-                let col_edit_edge = euclidean_distance(&t1_edit_arr, &t1_insert_arr);
+                let col_edit_distance = dist_fn(distance_type, &traj2.get(j - 1), &t1_insert_arr);
+                let col_edit_edge = dist_fn(distance_type, &t1_edit_arr, &t1_insert_arr);
 
                 let col_converge1 = (col_edit_edge + prev_point_edge) / total_length;
-                let col_converge2 = (euclidean_distance(&traj1.get(i), &t1_insert_arr)
+                let col_converge2 = (dist_fn(distance_type, &traj1.get(i), &t1_insert_arr)
                     + t2_edge_length[j - 1])
                     / total_length;
 
                 col_delta = value[i][j - 1] - delta[i][j - 1]
-                    + (col_edit_distance + euclidean_distance(&t1_edit_arr, &t2_edit_arr))
+                    + (col_edit_distance + dist_fn(distance_type, &t1_edit_arr, &t2_edit_arr))
                         * col_converge1;
                 col_spatial_score = col_delta
-                    + (col_edit_distance + euclidean_distance(&traj1.get(i), &traj2.get(j)))
+                    + (col_edit_distance + dist_fn(distance_type, &traj1.get(i), &traj2.get(j)))
                         * col_converge2;
             }
 
             // Diagonal operation (match points)
             let diag_coverage = (t1_edge_length[i - 1] + t2_edge_length[j - 1]) / total_length;
-            let sub_score = (euclidean_distance(&traj2.get(j), &traj1.get(i))
-                + euclidean_distance(&traj2.get(j - 1), &traj1.get(i - 1)))
+            let sub_score = (dist_fn(distance_type, &traj2.get(j), &traj1.get(i))
+                + dist_fn(distance_type, &traj2.get(j - 1), &traj1.get(i - 1)))
                 * diag_coverage;
             let diag_score = value[i - 1][j - 1] + sub_score;
 
@@ -269,7 +340,11 @@ where
 ///
 /// This version uses O(min(n,m)) memory by only keeping the previous row
 /// of the DP matrix. This is the recommended version for production use.
-fn edwp_rolling_array<T: CoordSequence>(traj1: &T, traj2: &T) -> DpResult
+fn edwp_rolling_array<T: CoordSequence>(
+    traj1: &T,
+    traj2: &T,
+    distance_type: DistanceType,
+) -> DpResult
 where
     T::Coord: AsCoord,
 {
@@ -281,14 +356,14 @@ where
     for i in 0..t1_len.saturating_sub(1) {
         let p1 = traj1.get(i);
         let p2 = traj1.get(i + 1);
-        t1_edge_length.push(euclidean_distance(&p1, &p2));
+        t1_edge_length.push(dist_fn(distance_type, &p1, &p2));
     }
 
     let mut t2_edge_length = Vec::with_capacity(t2_len.saturating_sub(1));
     for i in 0..t2_len.saturating_sub(1) {
         let p1 = traj2.get(i);
         let p2 = traj2.get(i + 1);
-        t2_edge_length.push(euclidean_distance(&p1, &p2));
+        t2_edge_length.push(dist_fn(distance_type, &p1, &p2));
     }
 
     let total_length: f64 = t1_edge_length.iter().sum::<f64>() + t2_edge_length.iter().sum::<f64>();
@@ -325,28 +400,32 @@ where
                 let t2_edit = prev_col_edits[j];
                 let t1_edit_arr = [t1_edit.0, t1_edit.1];
                 let t2_edit_arr = [t2_edit.0, t2_edit.1];
-                let prev_point_edge = euclidean_distance(&traj1.get(i - 1), &t1_edit_arr);
+                let prev_point_edge = dist_fn(distance_type, &traj1.get(i - 1), &t1_edit_arr);
 
                 // Project point onto segment (equivalent to _line_map in Python)
                 // _line_map(p1=t2_edit, p2=t2[j], p=t1[i-1])
-                let projected =
-                    project_point_to_segment(&traj1.get(i - 1), &t2_edit_arr, &traj2.get(j));
+                let projected = project_fn(
+                    distance_type,
+                    &traj1.get(i - 1),
+                    &t2_edit_arr,
+                    &traj2.get(j),
+                );
                 let t2_insert_arr = [projected.0, projected.1];
                 t2_insert = Some(projected);
 
-                let row_edit_distance = euclidean_distance(&traj1.get(i - 1), &t2_insert_arr);
-                let row_edit_edge = euclidean_distance(&t2_edit_arr, &t2_insert_arr);
+                let row_edit_distance = dist_fn(distance_type, &traj1.get(i - 1), &t2_insert_arr);
+                let row_edit_edge = dist_fn(distance_type, &t2_edit_arr, &t2_insert_arr);
 
                 let row_converge1 = (row_edit_edge + prev_point_edge) / total_length;
-                let row_converge2 = (euclidean_distance(&traj2.get(j), &t2_insert_arr)
+                let row_converge2 = (dist_fn(distance_type, &traj2.get(j), &t2_insert_arr)
                     + t1_edge_length[i - 1])
                     / total_length;
 
                 row_delta = prev_value[j] - prev_delta[j]
-                    + (row_edit_distance + euclidean_distance(&t1_edit_arr, &t2_edit_arr))
+                    + (row_edit_distance + dist_fn(distance_type, &t1_edit_arr, &t2_edit_arr))
                         * row_converge1;
                 row_spatial_score = row_delta
-                    + (row_edit_distance + euclidean_distance(&traj2.get(j), &traj1.get(i)))
+                    + (row_edit_distance + dist_fn(distance_type, &traj2.get(j), &traj1.get(i)))
                         * row_converge2;
             }
 
@@ -357,35 +436,39 @@ where
                 let t1_edit_arr = [t1_edit.0, t1_edit.1];
                 let t2_edit_arr = [t2_edit.0, t2_edit.1];
 
-                let prev_point_edge = euclidean_distance(&traj2.get(j - 1), &t2_edit_arr);
+                let prev_point_edge = dist_fn(distance_type, &traj2.get(j - 1), &t2_edit_arr);
 
                 // Project point onto segment (equivalent to _line_map in Python)
                 // _line_map(p1=t1_edit, p2=t1[i], p=t2[j-1])
-                let projected =
-                    project_point_to_segment(&traj2.get(j - 1), &t1_edit_arr, &traj1.get(i));
+                let projected = project_fn(
+                    distance_type,
+                    &traj2.get(j - 1),
+                    &t1_edit_arr,
+                    &traj1.get(i),
+                );
                 let t1_insert_arr = [projected.0, projected.1];
                 t1_insert = Some(projected);
 
-                let col_edit_distance = euclidean_distance(&traj2.get(j - 1), &t1_insert_arr);
-                let col_edit_edge = euclidean_distance(&t1_edit_arr, &t1_insert_arr);
+                let col_edit_distance = dist_fn(distance_type, &traj2.get(j - 1), &t1_insert_arr);
+                let col_edit_edge = dist_fn(distance_type, &t1_edit_arr, &t1_insert_arr);
 
                 let col_converge1 = (col_edit_edge + prev_point_edge) / total_length;
-                let col_converge2 = (euclidean_distance(&traj1.get(i), &t1_insert_arr)
+                let col_converge2 = (dist_fn(distance_type, &traj1.get(i), &t1_insert_arr)
                     + t2_edge_length[j - 1])
                     / total_length;
 
                 col_delta = curr_value[j - 1] - curr_delta[j - 1]
-                    + (col_edit_distance + euclidean_distance(&t1_edit_arr, &t2_edit_arr))
+                    + (col_edit_distance + dist_fn(distance_type, &t1_edit_arr, &t2_edit_arr))
                         * col_converge1;
                 col_spatial_score = col_delta
-                    + (col_edit_distance + euclidean_distance(&traj1.get(i), &traj2.get(j)))
+                    + (col_edit_distance + dist_fn(distance_type, &traj1.get(i), &traj2.get(j)))
                         * col_converge2;
             }
 
             // Diagonal operation (match points)
             let diag_coverage = (t1_edge_length[i - 1] + t2_edge_length[j - 1]) / total_length;
-            let sub_score = (euclidean_distance(&traj2.get(j), &traj1.get(i))
-                + euclidean_distance(&traj2.get(j - 1), &traj1.get(i - 1)))
+            let sub_score = (dist_fn(distance_type, &traj2.get(j), &traj1.get(i))
+                + dist_fn(distance_type, &traj2.get(j - 1), &traj1.get(i - 1)))
                 * diag_coverage;
             let diag_score = prev_value[j - 1] + sub_score;
 
@@ -604,5 +687,224 @@ mod tests {
                 result_rolling.distance
             );
         }
+    }
+
+    // ---- spherical branch (1.1.0) ------------------------------------------
+    //
+    // traj-dist has no spherical EDwP and TrajCL is Euclidean-only, so the
+    // branch is pinned by (a) a manual DP that re-runs the published EDwP
+    // recurrence over great-circle kernels, (b) equinoctial small-extent
+    // agreement with the Euclidean branch scaled by the shared R, and
+    // (c) the degenerate contract being branch-independent.
+
+    /// Manual EDwP over the spherical kernels, mirroring the published
+    /// recurrence exactly (same as the Rust core, written out here so a bug
+    /// shared by rolling and full modes would still be caught from outside).
+    fn manual_edwp_spherical(t1: &[[f64; 2]], t2: &[[f64; 2]]) -> f64 {
+        let d = |p: &[f64; 2], q: &[f64; 2]| great_circle_distance(p, q);
+        let proj =
+            |p: &[f64; 2], a: &[f64; 2], b: &[f64; 2]| project_point_to_segment_spherical(p, a, b);
+        let (n1, n2) = (t1.len(), t2.len());
+        let e1: Vec<f64> = (0..n1 - 1).map(|i| d(&t1[i], &t1[i + 1])).collect();
+        let e2: Vec<f64> = (0..n2 - 1).map(|j| d(&t2[j], &t2[j + 1])).collect();
+        let total: f64 = e1.iter().sum::<f64>() + e2.iter().sum::<f64>();
+
+        let mut value = vec![vec![0.0f64; n2]; n1];
+        let mut delta = vec![vec![0.0f64; n2]; n1];
+        let mut row_edits = vec![vec![(0.0f64, 0.0f64); n2]; n1];
+        let mut col_edits = vec![vec![(0.0f64, 0.0f64); n2]; n1];
+        value[0][1..].fill(f64::MAX);
+        for row in value.iter_mut().skip(1) {
+            row[0] = f64::MAX;
+        }
+
+        for i in 1..n1 {
+            for j in 1..n2 {
+                let mut row_delta = f64::MAX;
+                let mut col_delta = f64::MAX;
+                let mut row_score = f64::MAX;
+                let mut col_score = f64::MAX;
+                let mut t1_insert: Option<(f64, f64)> = None;
+                let mut t2_insert: Option<(f64, f64)> = None;
+
+                if i > 1 {
+                    let t1e = row_edits[i - 1][j];
+                    let t2e = col_edits[i - 1][j];
+                    let t1e_p = [t1e.0, t1e.1];
+                    let t2e_p = [t2e.0, t2e.1];
+                    let prev_point_edge = d(&t1[i - 1], &t1e_p);
+                    let pr = proj(&t1[i - 1], &t2e_p, &t2[j]);
+                    t2_insert = Some((pr[0], pr[1]));
+                    let row_edit_distance = d(&t1[i - 1], &pr);
+                    let row_edit_edge = d(&t2e_p, &pr);
+                    let c1 = (row_edit_edge + prev_point_edge) / total;
+                    let c2 = (d(&t2[j], &pr) + e1[i - 1]) / total;
+                    row_delta = value[i - 1][j] - delta[i - 1][j]
+                        + (row_edit_distance + d(&t1e_p, &t2e_p)) * c1;
+                    row_score = row_delta + (row_edit_distance + d(&t2[j], &t1[i])) * c2;
+                }
+                if j > 1 {
+                    let t1e = row_edits[i][j - 1];
+                    let t2e = col_edits[i][j - 1];
+                    let t1e_p = [t1e.0, t1e.1];
+                    let t2e_p = [t2e.0, t2e.1];
+                    let prev_point_edge = d(&t2[j - 1], &t2e_p);
+                    let pr = proj(&t2[j - 1], &t1e_p, &t1[i]);
+                    t1_insert = Some((pr[0], pr[1]));
+                    let col_edit_distance = d(&t2[j - 1], &pr);
+                    let col_edit_edge = d(&t1e_p, &pr);
+                    let c1 = (col_edit_edge + prev_point_edge) / total;
+                    let c2 = (d(&t1[i], &pr) + e2[j - 1]) / total;
+                    col_delta = value[i][j - 1] - delta[i][j - 1]
+                        + (col_edit_distance + d(&t1e_p, &t2e_p)) * c1;
+                    col_score = col_delta + (col_edit_distance + d(&t1[i], &t2[j])) * c2;
+                }
+                let cov = (e1[i - 1] + e2[j - 1]) / total;
+                let diag_score =
+                    value[i - 1][j - 1] + (d(&t2[j], &t1[i]) + d(&t2[j - 1], &t1[i - 1])) * cov;
+
+                if diag_score <= col_score && diag_score <= row_score {
+                    value[i][j] = diag_score;
+                    delta[i][j] = diag_score - value[i - 1][j - 1];
+                    col_edits[i][j] = (t2[j - 1][0], t2[j - 1][1]);
+                    row_edits[i][j] = (t1[i - 1][0], t1[i - 1][1]);
+                } else if col_score < row_score || (col_score == row_score && n2 > n1) {
+                    value[i][j] = col_score;
+                    delta[i][j] = col_score - col_delta;
+                    col_edits[i][j] = (t2[j - 1][0], t2[j - 1][1]);
+                    row_edits[i][j] = t1_insert.unwrap_or((t1[i][0], t1[i][1]));
+                } else {
+                    value[i][j] = row_score;
+                    delta[i][j] = row_score - row_delta;
+                    col_edits[i][j] = t2_insert.unwrap_or((t2[j][0], t2[j][1]));
+                    row_edits[i][j] = (t1[i - 1][0], t1[i - 1][1]);
+                }
+            }
+        }
+        value[n1 - 1][n2 - 1]
+    }
+
+    fn g1() -> Vec<[f64; 2]> {
+        vec![
+            [0.000, 0.000],
+            [0.010, 0.005],
+            [0.020, 0.000],
+            [0.030, 0.004],
+        ]
+    }
+    fn g2() -> Vec<[f64; 2]> {
+        vec![
+            [0.001, 0.001],
+            [0.011, 0.006],
+            [0.021, 0.001],
+            [0.032, 0.003],
+        ]
+    }
+
+    #[test]
+    fn test_edwp_spherical_matches_manual_dp() {
+        let (t1, t2) = (g1(), g2());
+        let want = manual_edwp_spherical(&t1, &t2);
+        for full in [false, true] {
+            let got = edwp_with_distance_type(&t1, &t2, full, DistanceType::Spherical);
+            assert!(
+                (got.distance - want).abs() / want < 1e-12,
+                "full={full}: kernel {} != manual DP {}",
+                got.distance,
+                want
+            );
+        }
+    }
+
+    #[test]
+    fn test_edwp_spherical_matches_scaled_euclidean_on_small_extent() {
+        // Equator, sub-kilometre extent: haversine degenerates to planar
+        // distance times the shared R, so both branches must agree to ~1e-4
+        // relative after scaling (projection geometry is the second-order
+        // difference).
+        let t1: Vec<[f64; 2]> = vec![[0.0, 0.0], [0.005, 0.002], [0.010, 0.0], [0.015, 0.001]];
+        let t2: Vec<[f64; 2]> = vec![[0.001, 0.001], [0.006, 0.003], [0.011, 0.001]];
+        let euc = edwp(&t1, &t2, false).distance;
+        let sph = edwp_with_distance_type(&t1, &t2, false, DistanceType::Spherical).distance;
+        let deg2m = std::f64::consts::PI / 180.0 * 6378137.0;
+        let rel = (sph - euc * deg2m).abs() / (euc * deg2m);
+        assert!(
+            rel < 1e-4,
+            "spherical {sph} vs euclidean*deg2m {}",
+            euc * deg2m
+        );
+    }
+
+    #[test]
+    fn test_edwp_spherical_properties() {
+        let t1 = g1();
+        let t2 = g2();
+        assert_eq!(
+            edwp_with_distance_type(&t1, &t1, false, DistanceType::Spherical).distance,
+            0.0
+        );
+        let fwd = edwp_with_distance_type(&t1, &t2, false, DistanceType::Spherical).distance;
+        let bwd = edwp_with_distance_type(&t2, &t1, false, DistanceType::Spherical).distance;
+        assert!((fwd - bwd).abs() / fwd < 1e-9, "asymmetry: {fwd} vs {bwd}");
+        assert!(fwd > 0.0 && fwd.is_finite());
+    }
+
+    #[test]
+    fn test_edwp_spherical_degenerate_contract() {
+        let ok = g1();
+        let empty: Vec<[f64; 2]> = vec![];
+        let one = vec![[0.01, 0.01]];
+        let dup = vec![[0.01, 0.01], [0.01, 0.01]];
+        let nan = vec![[f64::NAN, 0.0], [0.01, 0.01]];
+        let inf = vec![[f64::INFINITY, 0.0], [0.01, 0.01]];
+
+        for other in [&empty, &one] {
+            let via_full = edwp_with_distance_type(&ok, other, true, DistanceType::Spherical);
+            let via_roll = edwp_with_distance_type(&ok, other, false, DistanceType::Spherical);
+            // Empty side, or a one-point side against a real trajectory: same
+            // sentinel contract as the Euclidean branch. An empty side returns
+            // matrix=None (early sentinel); a one-point side still runs the DP
+            // (combined length > 0), whose boundary cells carry the sentinel,
+            // exactly like the Euclidean branch.
+            assert_eq!(via_full.distance, f64::MAX);
+            assert_eq!(via_roll.distance, f64::MAX);
+            if other.is_empty() {
+                assert!(via_full.matrix.is_none());
+            } else {
+                let m = via_full
+                    .matrix
+                    .as_ref()
+                    .expect("one-point side runs the DP");
+                assert_eq!(m[m.len() - 1], f64::MAX);
+            }
+        }
+        // All-duplicate points against a real trajectory still measures (the
+        // other side contributes segments), like the Euclidean branch.
+        let dup_score = edwp_with_distance_type(&ok, &dup, false, DistanceType::Spherical).distance;
+        assert!(dup_score.is_finite() && dup_score > 0.0);
+        // One-point against one-point: no segment anywhere -> sentinel too.
+        assert_eq!(
+            edwp_with_distance_type(&one, &dup, false, DistanceType::Spherical).distance,
+            f64::MAX
+        );
+        assert!(
+            edwp_with_distance_type(&nan, &ok, false, DistanceType::Spherical)
+                .distance
+                .is_nan()
+        );
+        assert_eq!(
+            edwp_with_distance_type(&inf, &ok, false, DistanceType::Spherical).distance,
+            f64::INFINITY
+        );
+    }
+
+    #[test]
+    fn test_edwp_spherical_full_matrix_matches_rolling() {
+        let (t1, t2) = (g1(), g2());
+        let full = edwp_with_distance_type(&t1, &t2, true, DistanceType::Spherical);
+        let roll = edwp_with_distance_type(&t1, &t2, false, DistanceType::Spherical);
+        assert_eq!(full.distance, roll.distance);
+        let m = full.matrix.unwrap();
+        assert_eq!(m[t1.len() * t2.len() - 1], roll.distance);
     }
 }

@@ -219,6 +219,38 @@ def test_sowd_basic():
         traj_dist_rs.sowd(traj1, traj2, 0)
 
 
+def test_edwp_basic():
+    """EDwP single pair (Euclidean default) and its DpResult contract"""
+    traj1 = [[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]]
+    traj2 = [[0.1, 0.1], [1.1, 1.1], [2.1, 2.1]]
+
+    result = traj_dist_rs.edwp(traj1, traj2)
+    assert isinstance(result.distance, float)
+    assert 0.0 < result.distance < 1.0
+    assert result.matrix is None
+
+    full = traj_dist_rs.edwp(traj1, traj2, True)
+    assert full.matrix is not None and len(full.matrix) == len(traj1) * len(traj2)
+
+
+def test_edwp_spherical():
+    """EDwP spherical branch (1.1.0): great-circle kernels, metres"""
+    traj1 = [[0.000, 0.000], [0.010, 0.005], [0.020, 0.000]]
+    traj2 = [[0.001, 0.001], [0.011, 0.006], [0.021, 0.001]]
+
+    result = traj_dist_rs.edwp(traj1, traj2, dist_type="spherical")
+    assert isinstance(result.distance, float)
+    assert 0.0 < result.distance < 1e5  # metres, sub-degree extent
+    assert traj_dist_rs.edwp(traj1, traj1, dist_type="spherical").distance == 0.0
+
+    metric = traj_dist_rs.Metric.edwp(type_d="spherical")
+    distances = traj_dist_rs.pdist([traj1, traj2], metric=metric)
+    assert abs(distances[0] - result.distance) < 1e-9
+
+    with pytest.raises(ValueError, match="Invalid distance type"):
+        traj_dist_rs.edwp(traj1, traj2, dist_type="geodesic")
+
+
 def test_readme_examples():
     """Test example code from README"""
     traj1 = [[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]]

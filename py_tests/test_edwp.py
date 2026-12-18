@@ -175,3 +175,109 @@ class TestEDwPDegenerateSentinel(BaseDistanceTest):
         result = traj_dist_rs.edwp([[0.0, 0.0], [1.0, 1.0]], [[0.0, 1.0], [1.0, 0.0]])
         assert 0.0 < result.distance < F64_MAX
         assert math.isfinite(result.distance)
+
+
+class TestEDwPSpherical(BaseDistanceTest):
+    """Spherical EDwP (1.1.0): every DP kernel runs on great-circle geometry
+
+    traj-dist has no spherical EDwP and TrajCL is Euclidean-only, so the
+    branch has no external baseline; it is pinned by properties, the
+    equinoctial agreement with the Euclidean branch scaled by the shared
+    radius, and the degenerate contract being branch-independent.
+    """
+
+    # Small extent near the equator: haversine degenerates to planar
+    # distance times the shared R (6378137.0), so both branches must agree.
+    G1 = [[0.000, 0.000], [0.010, 0.005], [0.020, 0.000], [0.030, 0.004]]
+    G2 = [[0.001, 0.001], [0.011, 0.006], [0.021, 0.001], [0.032, 0.003]]
+    DEG2M = math.pi / 180.0 * 6378137.0
+
+    @property
+    def algorithm_name(self) -> str:
+        return "edwp"
+
+    def test_spherical_back_compat_default(self):
+        """edwp(t1, t2) keeps the Euclidean behaviour bit-for-bit"""
+        default = traj_dist_rs.edwp(self.G1, self.G2)
+        explicit = traj_dist_rs.edwp(self.G1, self.G2, dist_type="euclidean")
+        assert default.distance == explicit.distance
+
+    def test_spherical_identical_is_zero(self):
+        assert (
+            traj_dist_rs.edwp(self.G1, self.G1, dist_type="spherical").distance == 0.0
+        )
+
+    def test_spherical_symmetry(self):
+        fwd = traj_dist_rs.edwp(self.G1, self.G2, dist_type="spherical").distance
+        bwd = traj_dist_rs.edwp(self.G2, self.G1, dist_type="spherical").distance
+        assert abs(fwd - bwd) / fwd < 1e-9
+        assert fwd > 0.0 and math.isfinite(fwd)
+
+    def test_spherical_matches_scaled_euclidean_on_small_extent(self):
+        """Equator, sub-kilometre extent: spherical ≈ euclidean * deg2m"""
+        euc = traj_dist_rs.edwp(self.G1, self.G2).distance
+        sph = traj_dist_rs.edwp(self.G1, self.G2, dist_type="spherical").distance
+        assert abs(sph - euc * self.DEG2M) / (euc * self.DEG2M) < 1e-5
+
+    def test_spherical_full_matrix(self):
+        roll = traj_dist_rs.edwp(self.G1, self.G2, dist_type="spherical")
+        assert roll.matrix is None
+        full = traj_dist_rs.edwp(self.G1, self.G2, True, dist_type="spherical")
+        n = len(self.G1) * len(self.G2)
+        assert full.matrix is not None and len(full.matrix) == n
+        assert full.distance == roll.distance
+        assert full.matrix[n - 1] == roll.distance
+
+    def test_spherical_degenerate_contract(self):
+        """The sentinel / NaN / Infinity contract mirrors the Euclidean branch"""
+        ok = self.G1
+        one = [[0.01, 0.01]]
+        dup = [[0.01, 0.01], [0.01, 0.01]]
+        nan = [[float("nan"), 0.0], [0.01, 0.01]]
+        inf = [[float("inf"), 0.0], [0.01, 0.01]]
+
+        # Empty side: early sentinel, no matrix (same as Euclidean).
+        r = traj_dist_rs.edwp(ok, [], True, dist_type="spherical")
+        assert r.distance == F64_MAX and r.matrix is None
+
+        # One-point side against a real trajectory: DP runs (combined length
+        # > 0) but has no valid path; sentinel inside the matrix, like Euclidean.
+        r = traj_dist_rs.edwp(ok, one, True, dist_type="spherical")
+        assert r.distance == F64_MAX
+        assert r.matrix is not None and r.matrix[len(r.matrix) - 1] == F64_MAX
+
+        # Two sides without any segment: sentinel, no matrix.
+        r = traj_dist_rs.edwp(one, dup, dist_type="spherical")
+        assert r.distance == F64_MAX and r.matrix is None
+
+        # All-duplicate points against a real trajectory still measures
+        # (the other side contributes segments), like Euclidean.
+        dup_score = traj_dist_rs.edwp(ok, dup, dist_type="spherical").distance
+        assert 0.0 < dup_score < F64_MAX and math.isfinite(dup_score)
+
+        assert math.isnan(traj_dist_rs.edwp(nan, ok, dist_type="spherical").distance)
+        assert traj_dist_rs.edwp(inf, ok, dist_type="spherical").distance == float(
+            "inf"
+        )
+
+    def test_spherical_rejects_bad_dist_type(self):
+        with pytest.raises(ValueError, match="Invalid distance type"):
+            traj_dist_rs.edwp(self.G1, self.G2, dist_type="geodesic")
+
+    def test_metric_and_batch_spherical(self):
+        """Metric.edwp(type_d='spherical') agrees with the single-pair function"""
+        single = traj_dist_rs.edwp(self.G1, self.G2, dist_type="spherical").distance
+        metric = traj_dist_rs.Metric.edwp(type_d="spherical")
+        pair = traj_dist_rs.pdist([self.G1, self.G2, self.G1], metric=metric)
+        # pdist pair order: (0,1), (0,2), (1,2)
+        assert pair[0] == pytest.approx(single, rel=1e-12)
+        assert pair[1] == 0.0  # G1 vs G1
+        assert pair[2] == pytest.approx(single, rel=1e-9)  # G2 vs G1 (symmetric)
+        matrix = traj_dist_rs.cdist([self.G1], [self.G2], metric=metric)
+        assert matrix[0][0] == pytest.approx(single, rel=1e-12)
+
+    def test_metric_edwp_default_stays_euclidean(self):
+        """Metric.edwp() keeps the Euclidean default (back-compat)"""
+        euc = traj_dist_rs.edwp(self.G1, self.G2).distance
+        pair = traj_dist_rs.pdist([self.G1, self.G2], metric=traj_dist_rs.Metric.edwp())
+        assert pair[0] == pytest.approx(euc, rel=1e-12)

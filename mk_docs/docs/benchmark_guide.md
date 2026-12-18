@@ -236,14 +236,15 @@ The benchmark script tests the following distance algorithms:
 5. **EDR** (Edit Distance on Real sequence)
 6. **ERP** (Edit distance with Real Penalty)
 7. **Discret Frechet Distance**
-8. **EDwP** (Edit Distance with Projections) — Euclidean distance only, no Cython implementation
+8. **EDwP** (Edit Distance with Projections) — benchmarked on Euclidean distance only, no Cython implementation
 
 Algorithms 1–6 support two distance types:
 - **Euclidean**: Euclidean distance based on 2D coordinates
 - **Spherical**: Haversine distance based on 2D coordinates (spherical distance)
 
-Algorithm 7 (Discret Frechet) is Euclidean-only — like the Cython baseline,
-which implements only its Euclidean variant.
+Algorithm 7 (Discret Frechet) is benchmarked on Euclidean only — the Cython
+baseline implements only its Euclidean variant (this library has accepted
+`spherical` here since 1.1.0, but there is no baseline time to compare against).
 
 EDR and ERP are benchmarked on the Rust side via `edr_compat_traj_dist` /
 `erp_compat_traj_dist`, so both sides compute the same convention as the Cython
@@ -257,7 +258,7 @@ traj-dist kernel is known to be a defective approximation (e.g. it returns
 `traj-dist-rs` computes the exact value instead (exact decision predicate
 bisected to machine precision, O(n*m*log(1/tol))); see the CHANGELOG.
 
-Algorithm 8 (EDwP) only supports Euclidean distance. EDwP is benchmarked as Rust vs Python (using the reference Python implementation from [TrajCL](https://github.com/changyanchuan/TrajCL)). There is no Cython implementation available for EDwP.
+Algorithm 8 (EDwP) is benchmarked on Euclidean distance only: the Python baseline from [TrajCL](https://github.com/changyanchuan/TrajCL) is Euclidean-only, so that is the branch the speedup numbers cover (the spherical branch added in 1.1.0 has no benchmark counterpart). EDwP is benchmarked as Rust vs Python; there is no Cython implementation available for EDwP.
 
 ## 6. References
 

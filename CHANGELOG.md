@@ -49,7 +49,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   great-circle matrix; on small equatorial extents the spherical value equals the
   Euclidean value scaled by the shared radius constant (R = 6378137.0, identical in
   both codebases); identical inputs are exactly 0 and the measure is symmetric.
-  Continuous Fréchet and EDwP remain Euclidean-only.
+  Continuous Fréchet remains Euclidean-only; EDwP gained its spherical branch in
+  the section below.
+
+#### EDwP Accepts Spherical Distance
+- `edwp(t1, t2, dist_type="spherical")`, `Metric.edwp(type_d="spherical")` and batch
+  `pdist` / `cdist` with that metric run every kernel of the DP — edge lengths,
+  point-to-point scores and the point-to-segment projection — on great-circle geometry,
+  in metres. The Rust API stays non-breaking: `edwp()` keeps its three-argument
+  Euclidean form, and the new `edwp_with_distance_type(t1, t2, use_full_matrix,
+  DistanceType)` carries the distance type. Python `edwp()` gained a trailing
+  `dist_type="euclidean"` keyword, so existing two-argument calls are bit-identical.
+- The spherical projection is a new kernel, `project_point_to_segment_spherical`
+  (along/cross-track foot point on the great-circle arc). Its clamp semantics mirror
+  the Euclidean `t < 0 || t > 1` rule (foot outside the arc snaps to the nearer
+  endpoint; no snap band on either side), and its interior foot point uses the
+  standard destination-point formula advancing along the arc's own bearing.
+- traj-dist has no EDwP at all and TrajCL is Euclidean-only, so the branch has no
+  external baseline. Validation: the kernel equals the published EDwP recurrence
+  re-run as a manual reference DP over the spherical kernels (relative 1e-12); on
+  sub-kilometre equatorial inputs the spherical value equals the Euclidean value
+  scaled by the shared radius (R = 6378137.0) to a relative deviation of ~1e-8
+  across 40 randomized pairs; identical inputs are exactly 0, the measure is
+  symmetric, and the degenerate contract is branch-independent (empty side →
+  `f64::MAX` with `matrix=None`; one-point side against a real trajectory →
+  `f64::MAX` inside a matrix that is still built; all-duplicate side → real finite
+  value; NaN → NaN; infinite → Infinity). `requires_euclidean` narrows to continuous
+  Fréchet only.
 
 ### Documentation
 

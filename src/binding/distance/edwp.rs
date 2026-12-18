@@ -1,7 +1,10 @@
 use crate::binding::PyDpResult;
 use crate::binding::sequence::types::PyTrajectoryType;
+use crate::distance::distance_type::DistanceType;
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
+use std::str::FromStr;
 
 /// Compute the EDwP (Edit Distance with Projections) distance between two trajectories
 ///
@@ -9,10 +12,13 @@ use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 /// point-to-segment projections to handle different sampling densities.
 ///
 /// # Arguments
-/// * `t1` - First trajectory (list of [x, y] pairs)
-/// * `t2` - Second trajectory (list of [x, y] pairs)
+/// * `t1` - First trajectory (list of [x, y] or [longitude, latitude] pairs)
+/// * `t2` - Second trajectory (list of [x, y] or [longitude, latitude] pairs)
 /// * `use_full_matrix` - If true, compute and return the full DP matrix;
 ///                        if false (default), return None for the matrix to save space
+/// * `dist_type` - Distance type: "euclidean" (default) or "spherical".
+///                 Spherical runs every kernel — edge lengths, point-to-point
+///                 scores and the projection — on great-circle geometry
 ///
 /// # Returns
 /// * A `DpResult` object with two properties:
@@ -20,13 +26,12 @@ use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 ///   - `matrix`: flat row-major numpy array of length n0*n1 if use_full_matrix=True, else None
 ///
 /// # Notes
-/// - EDwP only supports Euclidean distance (not spherical distance)
-/// - Passing "spherical" as distance type will result in an error
 /// - Trajectories that contribute no segment (a single point, or points that all
 ///   coincide with their predecessor) return the exact f64::MAX sentinel
 ///   (1.7976931348623157e+308) with `matrix=None`: the DP scores are normalised by
 ///   the combined length of both trajectories, which is zero there. This is the
-///   same signal SSPD uses for "segment-based measure with no segments"
+///   same signal SSPD uses for "segment-based measure with no segments". The
+///   spherical branch follows the same contract, measured on great-circle edges
 ///
 /// # Examples
 /// ```python
@@ -44,16 +49,28 @@ use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 /// result = traj_dist_rs.edwp(t1, t2, True)
 /// print(result.distance)  # Distance value
 /// print(result.matrix)  # numpy array
+///
+/// # Spherical (geographic [lon, lat] input, metres)
+/// g1 = [[0.000, 0.000], [0.010, 0.005], [0.020, 0.000]]
+/// g2 = [[0.001, 0.001], [0.011, 0.006], [0.021, 0.002]]
+/// result = traj_dist_rs.edwp(g1, g2, dist_type="spherical")
 /// ```
 #[gen_stub_pyfunction]
-#[pyfunction(signature = (t1, t2, use_full_matrix=false))]
+#[pyfunction(signature = (t1, t2, use_full_matrix=false, dist_type="euclidean"))]
 pub fn edwp<'py>(
     #[gen_stub(override_type(type_repr="typing.List[typing.List[float]] | numpy.ndarray", imports=("typing", "numpy")))]
     t1: &Bound<'py, PyAny>,
     #[gen_stub(override_type(type_repr="typing.List[typing.List[float]] | numpy.ndarray", imports=("typing", "numpy")))]
     t2: &Bound<'py, PyAny>,
     use_full_matrix: bool,
+    dist_type: &str,
 ) -> PyResult<PyDpResult> {
+    let distance_type = DistanceType::from_str(dist_type).map_err(|_| {
+        PyValueError::new_err(format!(
+            "Invalid distance type '{dist_type}'. Expected 'euclidean' or 'spherical'."
+        ))
+    })?;
+
     // Convert Python objects to PyTrajectoryType
     let traj1 = PyTrajectoryType::try_from(t1)?;
     let traj2 = PyTrajectoryType::try_from(t2)?;
@@ -69,8 +86,12 @@ pub fn edwp<'py>(
         )?;
     }
 
-    // Compute EDwP (only supports Euclidean distance)
-    let result = crate::distance::edwp::edwp(&traj1, &traj2, use_full_matrix);
+    let result = crate::distance::edwp::edwp_with_distance_type(
+        &traj1,
+        &traj2,
+        use_full_matrix,
+        distance_type,
+    );
 
     Ok(PyDpResult { inner: result })
 }

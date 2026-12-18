@@ -240,10 +240,7 @@ fn warn_if_parallel_ignored(parallel: bool) {
 
 /// Algorithms whose kernels are Euclidean-only (no spherical variant).
 fn requires_euclidean(algorithm: DistanceAlgorithm) -> bool {
-    matches!(
-        algorithm,
-        DistanceAlgorithm::EDwP | DistanceAlgorithm::Frechet
-    )
+    matches!(algorithm, DistanceAlgorithm::Frechet)
 }
 
 /// SOWD grids lon/lat coordinates onto a geohash-aligned lattice, so it is
@@ -283,7 +280,7 @@ pub enum DistanceAlgorithm {
     ERPCompatTrajDist { g: [f64; 2] },
     /// Discrete Frechet Distance (no parameters; Euclidean and Spherical)
     DiscretFrechet,
-    /// Edit Distance with Projections (no parameters, Euclidean only)
+    /// Edit Distance with Projections (no parameters; Euclidean and Spherical)
     EDwP,
     /// Frechet Distance (no parameters, Euclidean only)
     Frechet,
@@ -400,8 +397,8 @@ impl Metric {
     ///
     /// # Errors
     /// - [`TrajDistError::InvalidParams`] when the algorithm/distance-type
-    ///   combination is unsupported (Discrete Frechet, EDwP and continuous
-    ///   Fréchet are Euclidean-only) or hyperparameters are invalid
+    ///   combination is unsupported (continuous Fréchet is Euclidean-only)
+    ///   or hyperparameters are invalid
     ///   (`eps` must be finite and non-negative; `g` must be finite).
     pub fn new(
         algorithm: DistanceAlgorithm,
@@ -514,8 +511,13 @@ impl Metric {
                 crate::distance::discret_frechet::discret_frechet(&calculator, false).distance
             }
             DistanceAlgorithm::EDwP => {
-                debug_assert_eq!(self.distance_type, DistanceType::Euclidean);
-                crate::distance::edwp::edwp(traj1, traj2, false).distance
+                crate::distance::edwp::edwp_with_distance_type(
+                    traj1,
+                    traj2,
+                    false,
+                    self.distance_type,
+                )
+                .distance
             }
             DistanceAlgorithm::Frechet => {
                 debug_assert_eq!(self.distance_type, DistanceType::Euclidean);

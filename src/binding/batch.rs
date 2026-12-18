@@ -138,16 +138,15 @@ impl PyMetric {
     /// Edit Distance with Projections.
     ///
     /// EDwP is designed for trajectories with inconsistent sampling rates.
-    /// Note: EDwP only supports Euclidean distance (not spherical distance).
+    /// With `type_d="spherical"` every kernel of the DP — edge lengths,
+    /// point-to-point scores and the point-to-segment projection — runs on
+    /// great-circle geometry.
     #[staticmethod]
-    #[pyo3(signature = ())]
-    fn edwp() -> PyResult<Self> {
+    #[pyo3(signature = (type_d = "euclidean"))]
+    fn edwp(type_d: &str) -> PyResult<Self> {
         let algorithm = DistanceAlgorithm::EDwP;
-        let distance_type = DistanceType::Euclidean;
-        Ok(Self {
-            inner: Metric::new(algorithm, distance_type)
-                .map_err(|e| PyValueError::new_err(e.to_string()))?,
-        })
+        let calculator = build_calculator(algorithm, type_d)?;
+        Ok(Self { inner: calculator })
     }
 
     /// Frechet Distance (continuous).

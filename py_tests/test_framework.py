@@ -308,7 +308,9 @@ class BaseDistanceTest(ABC):
                 return result.distance
             return result
 
-        # Special handling for EDwP algorithm, it only supports Euclidean and has no distance_type parameter
+        # EDwP special handling: the reference samples only cover the Euclidean
+        # branch (no external spherical baseline), so the golden-comparison path
+        # never forwards distance_type here.
         if self.algorithm_name == "edwp":
             result = func(traj1, traj2, use_full_matrix=False)
             if hasattr(result, "distance"):

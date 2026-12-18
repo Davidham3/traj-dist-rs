@@ -118,12 +118,14 @@ class Metric:
         `erp_compat_traj_dist` function.
         """
     @staticmethod
-    def edwp() -> Metric:
+    def edwp(type_d: builtins.str = "euclidean") -> Metric:
         r"""
         Edit Distance with Projections.
 
         EDwP is designed for trajectories with inconsistent sampling rates.
-        Note: EDwP only supports Euclidean distance (not spherical distance).
+        With `type_d="spherical"` every kernel of the DP — edge lengths,
+        point-to-point scores and the point-to-segment projection — runs on
+        great-circle geometry.
         """
     @staticmethod
     def frechet() -> Metric:
@@ -574,6 +576,7 @@ def edwp(
     t1: typing.List[typing.List[float]] | numpy.ndarray,
     t2: typing.List[typing.List[float]] | numpy.ndarray,
     use_full_matrix: builtins.bool = False,
+    dist_type: builtins.str = "euclidean",
 ) -> DpResult:
     r"""
     Compute the EDwP (Edit Distance with Projections) distance between two trajectories
@@ -582,10 +585,13 @@ def edwp(
     point-to-segment projections to handle different sampling densities.
 
     # Arguments
-    * `t1` - First trajectory (list of [x, y] pairs)
-    * `t2` - Second trajectory (list of [x, y] pairs)
+    * `t1` - First trajectory (list of [x, y] or [longitude, latitude] pairs)
+    * `t2` - Second trajectory (list of [x, y] or [longitude, latitude] pairs)
     * `use_full_matrix` - If true, compute and return the full DP matrix;
                            if false (default), return None for the matrix to save space
+    * `dist_type` - Distance type: "euclidean" (default) or "spherical".
+                    Spherical runs every kernel — edge lengths, point-to-point
+                    scores and the projection — on great-circle geometry
 
     # Returns
     * A `DpResult` object with two properties:
@@ -593,13 +599,12 @@ def edwp(
       - `matrix`: flat row-major numpy array of length n0*n1 if use_full_matrix=True, else None
 
     # Notes
-    - EDwP only supports Euclidean distance (not spherical distance)
-    - Passing "spherical" as distance type will result in an error
     - Trajectories that contribute no segment (a single point, or points that all
       coincide with their predecessor) return the exact f64::MAX sentinel
       (1.7976931348623157e+308) with `matrix=None`: the DP scores are normalised by
       the combined length of both trajectories, which is zero there. This is the
-      same signal SSPD uses for "segment-based measure with no segments"
+      same signal SSPD uses for "segment-based measure with no segments". The
+      spherical branch follows the same contract, measured on great-circle edges
 
     # Examples
     ```python
@@ -617,6 +622,11 @@ def edwp(
     result = traj_dist_rs.edwp(t1, t2, True)
     print(result.distance)  # Distance value
     print(result.matrix)  # numpy array
+
+    # Spherical (geographic [lon, lat] input, metres)
+    g1 = [[0.000, 0.000], [0.010, 0.005], [0.020, 0.000]]
+    g2 = [[0.001, 0.001], [0.011, 0.006], [0.021, 0.002]]
+    result = traj_dist_rs.edwp(g1, g2, dist_type="spherical")
     ```
     """
 

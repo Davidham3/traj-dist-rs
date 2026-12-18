@@ -24,7 +24,7 @@ papers are covered in [Known Limitations](known_limitations.md).
 | ERP (traj-dist compatible) | yes | yes | `g` | `Metric.erp_compat_traj_dist(g, type_d=...)` | yes |
 | Discrete Fréchet | yes | yes | none | `Metric.discret_frechet(type_d=...)` | yes |
 | Fréchet (continuous) | yes | no | none | `Metric.frechet()` | yes |
-| EDwP | yes | no | none | `Metric.edwp()` | yes |
+| EDwP | yes | yes | none | `Metric.edwp(type_d=...)` | yes |
 | SOWD | no | yes | `precision` (1..=12, default 7) | `Metric.sowd(precision=7)` | yes |
 
 There are no other algorithms in the library. The Rust batch enum
@@ -42,15 +42,14 @@ certifies and where its rounding envelope starts.
 
 ## Euclidean-only algorithms
 
-Continuous Fréchet and EDwP have no spherical variant. Each of the two rejects
-`spherical` where a distance type can be named at all:
+Continuous Fréchet is the only algorithm with no spherical variant. It rejects
+`spherical` wherever a distance type can be named at all:
 | Call | Result |
 |------|--------|
 | `frechet(t1, t2)` | Returns a `float`. No distance-type parameter: `frechet(t1, t2, "euclidean")` raises `TypeError: frechet() takes 2 positional arguments but 3 were given` |
 | `is_frechet_distance_at_most(t1, t2, eps)` | Returns a `bool`. Same Euclidean-only rule; no distance-type parameter |
-| `edwp(t1, t2)` | Returns a `DpResult`. No distance-type parameter at all |
-| `Metric.frechet()`, `Metric.edwp()` | No `type_d` parameter; `Metric.frechet(type_d="spherical")` raises `TypeError: Metric.frechet() takes no keyword arguments` |
-| Rust `Metric::new(DistanceAlgorithm::Frechet, DistanceType::Spherical)` (same for `EDwP`) | `Err(TrajDistError::InvalidParams)`, message `"<algorithm> only supports Euclidean distance"` with algorithm one of `Frechet`, `EDwP` |
+| `Metric.frechet()` | No `type_d` parameter; `Metric.frechet(type_d="spherical")` raises `TypeError: Metric.frechet() takes no keyword arguments` |
+| Rust `Metric::new(DistanceAlgorithm::Frechet, DistanceType::Spherical)` | `Err(TrajDistError::InvalidParams)`, message `"Frechet only supports Euclidean distance"` |
 
 So `frechet()` takes no distance type while `discret_frechet(t1, t2, dist_type)` requires
 one: the two Fréchet variants do not share a signature. Discrete Fréchet accepts both
@@ -58,6 +57,16 @@ distance types since 1.1.0: its DP consumes only the pairwise point-distance mat
 `dist_type="spherical"` runs the same DP over the same Haversine kernel every other
 spherical measure uses. traj-dist has no spherical `discret_frechet` (it raises
 `ValueError`), so this is a new capability, not a divergence in a shared one.
+
+EDwP gained its spherical branch in 1.1.0: `edwp(t1, t2, dist_type="spherical")` and
+`Metric.edwp(type_d="spherical")` run every kernel of the DP — edge lengths, point-to-point
+scores and the point-to-segment projection (along/cross-track foot point on the arc, clamped
+to the arc exactly like the Euclidean `t < 0 || t > 1` rule) — on great-circle geometry, in
+metres. The two-argument call `edwp(t1, t2)` keeps the Euclidean behaviour bit-for-bit.
+traj-dist has no EDwP at all, so there is no upstream counterpart to match; the branch is
+pinned by the published recurrence re-run as a manual reference DP, by agreement with the
+Euclidean branch scaled by the shared radius on sub-kilometre equatorial inputs (relative
+deviation ~1e-8), and by the degenerate contract being branch-independent.
 
 SOWD is the mirror case: it has **no Euclidean variant**, because its lattice is a
 geohash over lon/lat. The single-pair `sowd(t1, t2, precision)` takes no distance type and
@@ -68,7 +77,7 @@ the cell-path API.
 The combination is checked in three places, so it cannot be reached by any path: at
 `Metric::new` construction, again in `Metric::distance`, and again inside the batch
 entry points. Before 1.0.0-rc.6 the `Metric` factories did not check it and ran the
-continuous Fréchet and EDwP kernels on data that assumed Cartesian coordinates.
+continuous Fréchet and EDwP kernels on lon/lat data that assumed Cartesian coordinates.
 
 Note that traj-dist restricts itself the same way: `frechet` and `discret_frechet` in
 traj-dist accept only `type_d="euclidean"` and raise `ValueError` otherwise.
@@ -97,7 +106,7 @@ certification: [The continuous Frechet kernel](known_limitations.md#the-continuo
 | ERP (compatible) | `erp_compat_traj_dist(...)` | `DpResult` | same | `erp_compat_traj_dist_with_matrix` |
 | Discrete Fréchet | `discret_frechet(t1, t2, dist_type, use_full_matrix=False)` | `DpResult` | flat row-major, `(n0+1) x (n1+1)` | `discret_frechet_with_matrix` |
 | Fréchet (continuous) | `frechet(t1, t2)` | `float` | n/a | none; there is also `is_frechet_distance_at_most(t1, t2, eps) -> bool` |
-| EDwP | `edwp(t1, t2, use_full_matrix=False)` | `DpResult` | flat row-major, `n0 x n1` values | none |
+| EDwP | `edwp(t1, t2, use_full_matrix=False, dist_type="euclidean")` | `DpResult` | flat row-major, `n0 x n1` values | none |
 | SOWD | `sowd(t1, t2, precision=7)` | `float` | n/a | none |
 
 Two details worth remembering:
@@ -123,7 +132,7 @@ All `*_with_matrix` inputs are 2-D `float64` numpy arrays.
 | ERP | `erp(traj_1, traj_2, type_d, g=None)` | `erp_compat_traj_dist()` is bit-exact with traj-dist for the same `g`; `erp_standard()` is the standard form. `g` is required here |
 | Discrete Fréchet | `discret_frechet(traj_1, traj_2, type_d="euclidean")` | Same DP and same values on `euclidean`; traj-dist is Euclidean-only here, this library additionally accepts `type_d="spherical"` (Haversine point distances, no upstream counterpart) |
 | Fréchet (continuous) | `frechet(traj_1, traj_2, type_d="euclidean")` | Values are not comparable. The traj-dist kernel is an approximation that can undershoot the true distance (`8.94427190999916` for `[[0,0],[10,0]]` vs `[[0,0],[5,10],[10,0]]`, below the lower bound of `10.0`). This library computes the true value, within a few ULP. Deliberately no `frechet_compat_traj_dist()`: the old numbers were errors, not an alternative convention |
-| EDwP | none | Not in traj-dist. Implemented from the definition and validated against the [TrajCL](https://github.com/changyanchuan/TrajCL) reference implementation |
+| EDwP | none | Not in traj-dist. Implemented from the definition and validated against the [TrajCL](https://github.com/changyanchuan/TrajCL) reference implementation (Euclidean); the spherical branch added in 1.1.0 has no counterpart on either side |
 | SOWD | `sowd_grid(traj_1, traj_2, type_d="spherical", converted=False, precision)` | `sowd(t1, t2, precision)` is the equivalent pairwise call; values are bit-identical to traj-dist on every golden pair (see below) |
 
 `erp_compat_traj_dist` and `edr_compat_traj_dist` are names this project added; no
@@ -222,13 +231,15 @@ Beyond algorithm coverage, the Python API is not a drop-in replacement:
 | ERP | `distance::erp::erp_standard(&calculator, &g, use_full_matrix)`, `distance::erp::erp_compat_traj_dist(...)`; precomputed-matrix forms `erp_standard_with_distances` / `erp_compat_traj_dist_with_distances` |
 | Discrete Fréchet | `distance::discret_frechet::discret_frechet(&calculator, use_full_matrix) -> DpResult` |
 | Fréchet (continuous) | `distance::frechet::frechet(t1, t2) -> f64`, `distance::frechet::is_frechet_distance_at_most(t1, t2, eps) -> bool` |
-| EDwP | `distance::edwp::edwp(t1, t2, use_full_matrix) -> DpResult` |
+| EDwP | `distance::edwp::edwp(t1, t2, use_full_matrix) -> DpResult` (Euclidean), `distance::edwp::edwp_with_distance_type(t1, t2, use_full_matrix, DistanceType) -> DpResult` |
 | SOWD | `distance::sowd::sowd_grid(t1, t2, precision) -> f64`; converters and cell-path kernels: `distance::sowd::{trajectories_to_grid, owd_grid, sowd_grid_cells}` |
 | Batch | `distance::batch::{pdist, cdist}` with `distance::batch::{Metric, DistanceAlgorithm, DistanceType}` |
 
 All of these are also re-exported at the crate root (`traj_dist_rs::sspd`,
 `traj_dist_rs::Metric`, ...) and in `traj_dist_rs::prelude`. The algorithms without a
-distance-type parameter in Python (`frechet`, `edwp`) have none in Rust either.
+distance-type parameter in Python (`frechet`) have none in Rust either; `edwp()` keeps
+its Euclidean form and the distance type is the extra argument of
+`edwp_with_distance_type`.
 
 ## See also
 

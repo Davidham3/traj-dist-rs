@@ -181,7 +181,7 @@ These raise instead of computing something:
 | `g` with a length other than 2 | `ValueError: gap point g must have exactly 2 coordinates, got 3` |
 | `g` with a non-finite component | `ValueError: gap point g must be finite, got [...]` |
 | Unrecognised distance type string | `ValueError: Invalid distance type '...'. ...` (`spherical` became a valid `discret_frechet` argument in 1.1.0) |
-| `type_d=` passed to `Metric.frechet()` or `Metric.edwp()`, which take no arguments | `TypeError: Metric.frechet() takes no keyword arguments` |
+| `type_d=` passed to `Metric.frechet()`, which takes no arguments | `TypeError: Metric.frechet() takes no keyword arguments` (`Metric.edwp()` gained `type_d` in 1.1.0; a bad string there raises `ValueError` instead) |
 | `use_full_matrix=True` on a pair whose DP table exceeds the 4 GiB budget (`4 << 30` bytes of `f64`) | `ValueError: DP matrix of R x C f64 would need N bytes, above the 4294967296 byte limit; split the computation or compute distances in chunks` |
 | Gap-distance arrays whose lengths do not match the matrix shape (`erp_*_with_matrix`) | `ValueError` naming the expected shape |
 | Non-2-D or non-`float64` matrix input to any `*_with_matrix` function | `ValueError` |
@@ -521,7 +521,7 @@ so its runtime is not comparable. Budget for the exact kernel, not for the old n
   along-track offset (`<= 1e-5 * segment_length`) and decays as `a*a / (2p)` once the
   perpendicular offset is no longer small: centimetres on GPS-scale legs, up to 10 m on a
   1000 km leg. It reaches `sspd` and `hausdorff` in euclidean; `edwp` uses a separate
-  projection with a plain `t < 0 || t > 1` clamp and has no band. The baseline has the same
+  projection with a plain `t < 0 || t > 1` clamp and has no band (its spherical branch likewise clamps with no band). The baseline has the same
   band, so this is not a cross-library difference, except exactly at `t == 1e-5` where this
   library snaps and traj-dist does not. Changing the band would move every SSPD and Hausdorff
   number, so it is kept.
@@ -532,7 +532,11 @@ so its runtime is not comparable. Budget for the exact kernel, not for the old n
   only ever used in a `> d12` comparison, and the audit observed no branch flips across
   its samples, so the practical exposure is limited to cases whose foot lands almost
   exactly on a segment endpoint. traj-dist has the identical formula, so this does not
-  create a cross-library difference. `R = 6378137.0` m is used by both.
+  create a cross-library difference. `R = 6378137.0` m is used by both. The spherical EDwP
+  branch (1.1.0) projects through this same along-track formula, with the same limited
+  exposure; its foot-point coordinates themselves are computed with the standard
+  destination-point formula and agree with a planar projection to sub-micrometre on
+  sub-kilometre segments.
 - **Spherical directed Hausdorff direction in the baseline is reversed.** traj-dist's
   `_g_directed_hausdorff` documents "from t1 to t2" but computes `h(t2 -> t1)` (its
   euclidean namesake has the opposite direction). This library mirrors the baseline in a
