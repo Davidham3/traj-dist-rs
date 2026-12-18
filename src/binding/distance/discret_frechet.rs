@@ -15,7 +15,8 @@ use std::str::FromStr;
 /// # Arguments
 /// * `t1` - First trajectory (list of [longitude, latitude] pairs)
 /// * `t2` - Second trajectory (list of [longitude, latitude] pairs)
-/// * `dist_type` - Distance type: "euclidean" (only Euclidean is supported for Discret Frechet)
+/// * `dist_type` - Distance type: "euclidean" or "spherical" (spherical runs
+///                 the same DP over Haversine point distances)
 /// * `use_full_matrix` - If true, compute and return the full DP matrix;
 ///                        if false (default), return None for the matrix to save space
 ///
@@ -54,20 +55,12 @@ pub fn discret_frechet(
     // Parse distance type using FromStr from strum
     let distance_type = DistanceType::from_str(&dist_type).map_err(|_| {
         PyValueError::new_err(format!(
-            "Invalid distance type '{}'. Only 'euclidean' is supported for discret_frechet",
+            "Invalid distance type '{}'. Expected 'euclidean' or 'spherical'",
             dist_type
         ))
     })?;
 
-    // Discret Frechet only supports Euclidean
-    if distance_type != DistanceType::Euclidean {
-        return Err(PyValueError::new_err(format!(
-            "Invalid distance type '{:?}'. Only 'euclidean' is supported for discret_frechet",
-            distance_type
-        )));
-    }
-
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
+    let calculator = TrajectoryCalculator::new(&traj1, &traj2, distance_type);
     // Pre-flight the DP matrix allocation: huge full-matrix requests
     // would abort the process inside the allocator instead of erroring.
     crate::binding::check_dp_budget(

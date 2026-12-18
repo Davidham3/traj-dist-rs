@@ -37,6 +37,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   coordinates outside the geohash domain yield NaN instead of geohash2's silent clamp;
   and there is no `converted` parameter (upstream issue #15 has no counterpart).
 
+#### Discrete Fréchet Accepts Spherical Distance
+- `discret_frechet(t1, t2, "spherical")`, `Metric.discret_frechet(type_d="spherical")`
+  and batch `pdist` / `cdist` with that metric now run the same DP over the same
+  Haversine point-distance kernel every other spherical measure uses. The DP consumed
+  only the pairwise point-distance matrix all along; the Euclidean-only restriction was
+  an entry-point guard, removed here. Degenerate inputs (empty / one-point / NaN /
+  Inf) behave exactly like the Euclidean branch.
+- traj-dist has no spherical `discret_frechet` (it raises `ValueError`), so there is no
+  upstream golden for this branch. Validation: kernel equals a manual DP over the
+  great-circle matrix; on small equatorial extents the spherical value equals the
+  Euclidean value scaled by the shared radius constant (R = 6378137.0, identical in
+  both codebases); identical inputs are exactly 0 and the measure is symmetric.
+  Continuous Fréchet and EDwP remain Euclidean-only.
+
 ### Documentation
 
 #### The Degenerate-Input Contract States Its Carve-Outs

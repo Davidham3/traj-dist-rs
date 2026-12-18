@@ -242,7 +242,7 @@ fn warn_if_parallel_ignored(parallel: bool) {
 fn requires_euclidean(algorithm: DistanceAlgorithm) -> bool {
     matches!(
         algorithm,
-        DistanceAlgorithm::DiscretFrechet | DistanceAlgorithm::EDwP | DistanceAlgorithm::Frechet
+        DistanceAlgorithm::EDwP | DistanceAlgorithm::Frechet
     )
 }
 
@@ -281,7 +281,7 @@ pub enum DistanceAlgorithm {
     /// traj-dist compatible ERP (the original library's gap-penalty
     /// normalization; see [`crate::distance::erp::erp_compat_traj_dist`])
     ERPCompatTrajDist { g: [f64; 2] },
-    /// Discrete Frechet Distance (no parameters)
+    /// Discrete Frechet Distance (no parameters; Euclidean and Spherical)
     DiscretFrechet,
     /// Edit Distance with Projections (no parameters, Euclidean only)
     EDwP,
@@ -458,7 +458,7 @@ impl Metric {
     fn check_supported(&self) -> Result<(), TrajDistError> {
         if self.distance_type == DistanceType::Spherical && requires_euclidean(self.algorithm) {
             return Err(TrajDistError::InvalidParams(format!(
-                "{algo} only supports Euclidean distance",
+                "{algo} only supports Eucliedan distance",
                 algo = self.algorithm
             )));
         }

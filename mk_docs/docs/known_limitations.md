@@ -180,7 +180,7 @@ These raise instead of computing something:
 | `eps` negative, NaN or infinite (LCSS, EDR, EDR-compatible, both single-pair and `Metric` factories) | `ValueError: eps must be non-negative, got -1` / `eps must be finite, got NaN`. Via a `Metric` factory the same message carries the Rust error prefix, e.g. `ValueError: InvalidParams: eps must be finite, got NaN` |
 | `g` with a length other than 2 | `ValueError: gap point g must have exactly 2 coordinates, got 3` |
 | `g` with a non-finite component | `ValueError: gap point g must be finite, got [...]` |
-| Unrecognised distance type string | `ValueError: Invalid distance type '...'. ...`, including `spherical` for `discret_frechet` |
+| Unrecognised distance type string | `ValueError: Invalid distance type '...'. ...` (`spherical` became a valid `discret_frechet` argument in 1.1.0) |
 | `type_d=` passed to `Metric.frechet()` or `Metric.edwp()`, which take no arguments | `TypeError: Metric.frechet() takes no keyword arguments` |
 | `use_full_matrix=True` on a pair whose DP table exceeds the 4 GiB budget (`4 << 30` bytes of `f64`) | `ValueError: DP matrix of R x C f64 would need N bytes, above the 4294967296 byte limit; split the computation or compute distances in chunks` |
 | Gap-distance arrays whose lengths do not match the matrix shape (`erp_*_with_matrix`) | `ValueError` naming the expected shape |

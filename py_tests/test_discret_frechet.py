@@ -4,6 +4,10 @@ Discret Frechet algorithm test cases
 Tests the accuracy comparison between Rust implementation and original traj-dist implementation
 """
 
+import math
+
+import pytest
+import traj_dist_rs
 from test_framework import BaseDistanceTest, load_test_data_by_metainfo
 
 
@@ -72,3 +76,86 @@ class TestDiscretFrechetParameterValidation(BaseDistanceTest):
     def test_discret_frechet_invalid_trajectory_format(self):
         """Test that invalid trajectory format should raise exception"""
         self._check_invalid_trajectory_format()
+
+
+class TestDiscretFrechetSpherical:
+    """Spherical branch (1.1.0): same DP over Haversine point distances.
+
+    Upstream traj-dist has no spherical discret_frechet, so there is no Cython
+    golden; these are property checks plus a manual-DP cross-check.
+    """
+
+    T1 = [[0.0, 0.0], [0.01, 0.0], [0.02, 0.01]]
+    T2 = [[0.0, 0.005], [0.01, 0.006], [0.02, 0.014]]
+
+    def test_matches_manual_dp_over_great_circle_matrix(self):
+        import math
+
+        def haversine(p, q):
+            r = 6378137.0
+            d2r = math.pi / 180.0
+            dlon = (q[0] - p[0]) * d2r
+            dlat = (q[1] - p[1]) * d2r
+            a = (
+                math.sin(dlat / 2) ** 2
+                + math.cos(p[1] * d2r) * math.cos(q[1] * d2r) * math.sin(dlon / 2) ** 2
+            )
+            return 2 * r * math.asin(math.sqrt(a))
+
+        n0, n1 = len(self.T1), len(self.T2)
+        prev = [math.inf] * (n1 + 1)
+        prev[0] = 0.0
+        for i in range(1, n0 + 1):
+            curr = [math.inf] * (n1 + 1)
+            for j in range(1, n1 + 1):
+                best = min(curr[j - 1], prev[j - 1], prev[j])
+                curr[j] = max(haversine(self.T1[i - 1], self.T2[j - 1]), best)
+            prev = curr
+
+        result = traj_dist_rs.discret_frechet(self.T1, self.T2, "spherical")
+        assert result.distance == pytest.approx(prev[n1], rel=1e-9)
+
+    def test_properties(self):
+        result = traj_dist_rs.discret_frechet(self.T1, self.T1, "spherical")
+        assert result.distance == 0.0
+        fwd = traj_dist_rs.discret_frechet(self.T1, self.T2, "spherical").distance
+        bwd = traj_dist_rs.discret_frechet(self.T2, self.T1, "spherical").distance
+        assert fwd == pytest.approx(bwd, rel=1e-12)
+        assert fwd > 0.0
+
+    def test_full_matrix_cells_agree(self):
+        result = traj_dist_rs.discret_frechet(self.T1, self.T2, "spherical", True)
+        matrix = result.matrix.reshape(len(self.T1) + 1, len(self.T2) + 1)
+        assert matrix[len(self.T1), len(self.T2)] == pytest.approx(
+            result.distance, rel=1e-12
+        )
+
+    def test_degenerate_contract(self):
+        import numpy as np
+
+        f64_max = np.finfo(np.float64).max
+        assert (
+            traj_dist_rs.discret_frechet([], self.T1, "spherical").distance == f64_max
+        )
+        nan_t = [[float("nan"), 0.0], [0.01, 0.01]]
+        assert math.isnan(
+            traj_dist_rs.discret_frechet(nan_t, self.T1, "spherical").distance
+        )
+        inf_t = [[float("inf"), 0.0], [0.01, 0.01]]
+        assert (
+            traj_dist_rs.discret_frechet(inf_t, self.T1, "spherical").distance
+            == math.inf
+        )
+        one = [[0.02, 0.02]]
+        d = traj_dist_rs.discret_frechet(one, self.T1, "spherical").distance
+        assert 0.0 < d < f64_max
+
+    def test_metric_and_batch_accept_spherical(self):
+        import numpy as np
+
+        metric = traj_dist_rs.Metric.discret_frechet(type_d="spherical")
+        trajs = [np.array(self.T1), np.array(self.T2), np.array(self.T1)]
+        pair = traj_dist_rs.discret_frechet(self.T1, self.T2, "spherical").distance
+        got = traj_dist_rs.pdist(trajs, metric=metric)
+        assert got[0] == pytest.approx(pair, rel=1e-12)
+        assert got[1] == 0.0  # entry (0, 2) is the identical pair T1 vs T1

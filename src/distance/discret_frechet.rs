@@ -31,8 +31,9 @@ use crate::distance::base::DistanceCalculator;
 /// - `C[i][j] = max(dist(t0[i-1], t1[j-1]), min(C[i][j-1], C[i-1][j-1], C[i-1][j]))`
 /// - First row and column (except `C[0][0]`) are initialized to infinity
 ///
-/// Note: This algorithm only supports Euclidean distance. The distance calculator
-/// must be configured with Euclidean distance type.
+/// The algorithm consumes only the pairwise point-distance matrix, so it runs
+/// on both distance types: Euclidean, and Spherical (Haversine) with the same
+/// kernel and clamping as every other spherical measure.
 ///
 /// # Arguments
 ///
@@ -304,5 +305,128 @@ mod tests {
         );
 
         assert!(result.distance > 0.0);
+    }
+
+    #[test]
+    fn test_discret_frechet_spherical_matches_manual_dp() {
+        use crate::distance::spherical::great_circle_distance;
+
+        let t0: Vec<[f64; 2]> = vec![[0.0, 0.0], [0.01, 0.0], [0.02, 0.01]];
+        let t1: Vec<[f64; 2]> = vec![[0.0, 0.005], [0.01, 0.006], [0.02, 0.014]];
+
+        // Manual DP over the great-circle matrix, same recurrence as the kernel.
+        let d = |i: usize, j: usize| great_circle_distance(&t0[i], &t1[j]);
+        let (n0, n1) = (3usize, 3usize);
+        let mut c = vec![vec![f64::INFINITY; n1 + 1]; n0 + 1];
+        c[0][0] = 0.0;
+        for i in 1..=n0 {
+            for j in 1..=n1 {
+                let min_prev = c[i][j - 1].min(c[i - 1][j - 1]).min(c[i - 1][j]);
+                c[i][j] = d(i - 1, j - 1).max(min_prev);
+            }
+        }
+
+        let calculator = TrajectoryCalculator::new(&t0, &t1, DistanceType::Spherical);
+        let result = discret_frechet(&calculator, true);
+        assert!(
+            (result.distance - c[n0][n1]).abs() < 1e-9,
+            "kernel {} != manual DP {}",
+            result.distance,
+            c[n0][n1]
+        );
+        // Full-matrix cell (n0, n1) equals the returned distance.
+        let m = result.matrix.unwrap();
+        assert_eq!(m[n0 * (n1 + 1) + n1], result.distance);
+    }
+
+    #[test]
+    fn test_discret_frechet_spherical_properties() {
+        // Equator, small extent: haversine degenerates to planar distances, so
+        // the spherical branch must track the euclidean branch on scaled input.
+        let t0: Vec<[f64; 2]> = vec![[0.0, 0.0], [0.01, 0.005], [0.02, 0.0]];
+        let t1: Vec<[f64; 2]> = vec![[0.002, 0.001], [0.012, 0.004], [0.022, 0.002]];
+
+        let euc = discret_frechet(
+            &TrajectoryCalculator::new(&t0, &t1, DistanceType::Euclidean),
+            false,
+        )
+        .distance;
+        let sph = discret_frechet(
+            &TrajectoryCalculator::new(&t0, &t1, DistanceType::Spherical),
+            false,
+        )
+        .distance;
+        // euclidean is in degrees; convert with the radius used by both the
+        // spherical kernel and upstream traj-dist (R = 6378137.0).
+        let deg2m = std::f64::consts::PI / 180.0 * 6378137.0;
+        assert!(
+            (sph - euc * deg2m).abs() / (euc * deg2m) < 1e-6,
+            "spherical {sph} vs euclidean*deg2m {}",
+            euc * deg2m
+        );
+
+        // Identical inputs are exactly 0 in both modes; symmetry holds.
+        let sph_ident = discret_frechet(
+            &TrajectoryCalculator::new(&t0, &t0, DistanceType::Spherical),
+            false,
+        )
+        .distance;
+        assert_eq!(sph_ident, 0.0);
+        let fwd = discret_frechet(
+            &TrajectoryCalculator::new(&t0, &t1, DistanceType::Spherical),
+            false,
+        )
+        .distance;
+        let bwd = discret_frechet(
+            &TrajectoryCalculator::new(&t1, &t0, DistanceType::Spherical),
+            false,
+        )
+        .distance;
+        assert!((fwd - bwd).abs() < 1e-12);
+    }
+
+    #[test]
+    fn test_discret_frechet_spherical_degenerate_matches_euclidean_branch() {
+        let ok: Vec<[f64; 2]> = vec![[0.0, 0.0], [0.01, 0.01]];
+        let empty: Vec<[f64; 2]> = vec![];
+        let nan: Vec<[f64; 2]> = vec![[f64::NAN, 0.0], [0.01, 0.01]];
+        let inf: Vec<[f64; 2]> = vec![[f64::INFINITY, 0.0], [0.01, 0.01]];
+        let one: Vec<[f64; 2]> = vec![[0.02, 0.02]];
+
+        for (a, b, want) in [
+            (&empty, &ok, f64::MAX),
+            (&ok, &empty, f64::MAX),
+            (&empty, &empty, f64::MAX),
+        ] {
+            let d = discret_frechet(
+                &TrajectoryCalculator::new(a, b, DistanceType::Spherical),
+                false,
+            )
+            .distance;
+            assert_eq!(d, want);
+        }
+        assert!(
+            discret_frechet(
+                &TrajectoryCalculator::new(&nan, &ok, DistanceType::Spherical),
+                false
+            )
+            .distance
+            .is_nan()
+        );
+        assert_eq!(
+            discret_frechet(
+                &TrajectoryCalculator::new(&inf, &ok, DistanceType::Spherical),
+                false
+            )
+            .distance,
+            f64::INFINITY
+        );
+        // A one-point side returns the exact great-circle distance, no sentinel.
+        let d = discret_frechet(
+            &TrajectoryCalculator::new(&one, &ok, DistanceType::Spherical),
+            false,
+        )
+        .distance;
+        assert!(d.is_finite() && d > 0.0);
     }
 }

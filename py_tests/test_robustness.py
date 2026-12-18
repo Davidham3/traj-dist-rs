@@ -193,7 +193,6 @@ class TestHyperparameterValidation:
             lambda: traj_dist_rs.Metric.lcss(eps=-1.0),
             lambda: traj_dist_rs.Metric.edr(eps=float("nan")),
             lambda: traj_dist_rs.Metric.edr(eps=float("inf")),
-            lambda: traj_dist_rs.Metric.discret_frechet(type_d="spherical"),
         ],
     )
     def test_metric_factory_rejects_invalid_combinations(self, factory):

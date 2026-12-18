@@ -260,7 +260,8 @@ def discret_frechet(
     # Arguments
     * `t1` - First trajectory (list of [longitude, latitude] pairs)
     * `t2` - Second trajectory (list of [longitude, latitude] pairs)
-    * `dist_type` - Distance type: "euclidean" (only Euclidean is supported for Discret Frechet)
+    * `dist_type` - Distance type: "euclidean" or "spherical" (spherical runs
+                    the same DP over Haversine point distances)
     * `use_full_matrix` - If true, compute and return the full DP matrix;
                            if false (default), return None for the matrix to save space
 
