@@ -2,7 +2,7 @@
 
 Benchmarks are summarized using the **median runtime**.
 
-> **Provenance.** Measured with `traj-dist-rs 1.1.0-alpha.1`. Regenerate with `scripts/benchmark/run_benchmark.sh`; a release that changed hot paths without regenerating this report leaves the numbers below describing the earlier version.
+> **Provenance.** Measured with `traj-dist-rs 1.1.0`. Regenerate with `scripts/benchmark/run_benchmark.sh`; a release that changed hot paths without regenerating this report leaves the numbers below describing the earlier version.
 
 ## TL;DR
 

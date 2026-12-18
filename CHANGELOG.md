@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.1.0.a1] - TBD
+## [1.1.0] - 2026-12-18
 
 ### Added
 
@@ -112,7 +112,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### The 1.1.0 Benchmark Report Is Regenerated And Covers SOWD
 - `mk_docs/docs/performance.md` and the benchmark figures are regenerated for
-  `traj-dist-rs 1.1.0-alpha.1` with the default run (`K=50`, `WARMUP_RUNS=5`,
+  `traj-dist-rs 1.1.0` with the default run (`K=50`, `WARMUP_RUNS=5`,
   `NUM_RUNS=10`). Headline: ~251x over traj-dist (Python), ~17.5x over
   traj-dist (Cython), parallel batch up to ~64.5x. Existing algorithms kept
   their 1.0.0 hot paths; per-row movement is host noise, so compare ratios
@@ -1999,8 +1999,8 @@ print(f"DTW distance: {result.distance}")
 
 ---
 
-[Unreleased]: https://github.com/Davidham3/traj-dist-rs/compare/v1.1.0.a1...HEAD
-[1.1.0.a1]: https://github.com/Davidham3/traj-dist-rs/compare/v1.0.0...v1.1.0.a1
+[Unreleased]: https://github.com/Davidham3/traj-dist-rs/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/Davidham3/traj-dist-rs/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Davidham3/traj-dist-rs/compare/v1.0.0-rc.8...v1.0.0
 [1.0.0-rc.8]: https://github.com/Davidham3/traj-dist-rs/compare/v1.0.0-rc.7...v1.0.0-rc.8
 [1.0.0-rc.7]: https://github.com/Davidham3/traj-dist-rs/compare/v1.0.0-rc.6...v1.0.0-rc.7
