@@ -6,4 +6,5 @@ pub mod erp;
 pub mod frechet;
 pub mod hausdorff;
 pub mod lcss;
+pub mod sowd;
 pub mod sspd;

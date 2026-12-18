@@ -2,13 +2,14 @@
 traj-dist-rs: High-performance trajectory distance & similarity measures in Rust with Python bindings.
 
 This package provides efficient implementations of various trajectory distance and similarity algorithms
-including SSPD, DTW, Hausdorff, LCSS, EDR, ERP, Discret Frechet, Frechet, and EDwP.
+including SSPD, DTW, Hausdorff, LCSS, EDR, ERP, Discret Frechet, Frechet, EDwP, and SOWD.
 
 Trajectory similarity is often measured via trajectory distances such as DTW, LCSS, EDR, ERP, Hausdorff, and Fréchet.
 These algorithms are widely used for trajectory similarity search, clustering, and pattern mining.
 
 Most algorithms support both Euclidean (Cartesian) and Spherical (Haversine) distance calculations.
-Frechet and EDwP only support Euclidean distance.
+Frechet, Discret Frechet and EDwP only support Euclidean distance; SOWD is the mirror case,
+Spherical-only, comparing trajectories on a geohash cell lattice in cell-index units.
 The underlying algorithms are implemented in Rust for optimal performance, with Python bindings
 generated using PyO3.
 
@@ -22,6 +23,7 @@ Supported Algorithms:
 - Discret Frechet Distance - Euclidean only
 - Frechet Distance (Continuous) - Euclidean only
 - EDwP (Edit Distance with Projections) - Euclidean only
+- SOWD (Symmetrized One-Way Distance) - Spherical only, geohash lattice, cell-index units
 
 Batch Computation:
 - pdist: Compute pairwise distances within a trajectory collection
@@ -93,6 +95,7 @@ from ._lib import (
     lcss,
     lcss_with_matrix,
     pdist,
+    sowd,
     sspd,
 )
 
@@ -118,6 +121,7 @@ __all__ = [
     "edwp",
     "frechet",
     "is_frechet_distance_at_most",
+    "sowd",
     "pdist",
     "cdist",
     "Metric",

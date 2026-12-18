@@ -81,6 +81,7 @@ pub mod euclidean;
 pub mod frechet;
 pub mod hausdorff;
 pub mod lcss;
+pub mod sowd;
 pub mod spherical;
 pub mod sspd;
 pub mod utils;

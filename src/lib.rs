@@ -17,7 +17,7 @@
 //! - Frechet Distance (Continuous) - Euclidean only
 //! - Discrete Frechet Distance
 //! - EDwP (Edit Distance with Projections) - Euclidean only
-//! - SOWD (One-Way Distance) (planned)
+//! - SOWD (Symmetrized One-Way Distance) - Spherical only, geohash cell lattice
 //!
 //! Trajectory similarity is often measured via trajectory distances such as DTW, LCSS, EDR, ERP, EDwP, Hausdorff, (Discrete) Fréchet, and SSPD.
 //!
@@ -252,6 +252,7 @@ fn _lib(_py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
         crate::binding::distance::frechet::is_frechet_distance_at_most,
         m
     )?)?;
+    m.add_function(wrap_pyfunction!(crate::binding::distance::sowd::sowd, m)?)?;
 
     // Register helper function for pickle deserialization
     m.add_function(wrap_pyfunction!(

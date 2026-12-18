@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+#### SOWD: The Last traj-dist Measure Is Now Ported
+- `traj_dist_rs.sowd(t1, t2, precision=7)` computes the Symmetrized One-Way Distance on
+  a geohash-aligned cell lattice: trajectories are rasterized cell by cell into integer
+  index paths, and the distance is the symmetrized mean of per-cell nearest distances in
+  cell-index units. It matches traj-dist's
+  `sowd_grid(t1, t2, type_d="spherical", converted=False, precision=p)` bit-for-bit on
+  the golden corpus (`scripts/generate_sowd_golden.py`, 42 upstream pairs at precisions
+  3/5/7; Rust side `tests/sowd_golden.rs`, Python side `py_tests/test_sowd.py`).
+  Spherical only - the lattice is a geohash over lon/lat - and the new `geohash` crate
+  dependency (0.13) agrees with upstream's `geohash2` on hashes, centers and half-widths
+  for in-range coordinates.
+- `Metric.sowd(precision=...)` joins the factory set and powers `pdist` / `cdist` with a
+  **shared lattice**: the whole batch is rasterized once (cdist grids the union of both
+  collections), so matrix entries stay comparable across the batch - the batch flow
+  upstream always intended but never shipped (its `pdist(metric="sowd_grid")` raises in
+  every mode). The Rust core lives in `distance::sowd` (`sowd_grid`, `trajectories_to_grid`,
+  `owd_grid`, `sowd_grid_cells`); `DistanceAlgorithm` gained a `SOWD { precision }`
+  variant with `precision` validated to 1..=12.
+- Deliberate divergences from traj-dist, all recorded in
+  [Algorithm Coverage](mk_docs/docs/algorithm_coverage.md): the distance kernel is the
+  exact mean-of-min definition (upstream's incremental fast kernel equals it on every
+  path the rasterizer can produce but returns `inf` on hand-supplied cell paths with
+  consecutive duplicates); the unified degenerate contract replaces upstream's crashes
+  (NaN coordinate → NaN, infinite → Infinity, empty → `f64::MAX`, and a single-point
+  trajectory grids to a one-cell path instead of raising `IndexError`); finite
+  coordinates outside the geohash domain yield NaN instead of geohash2's silent clamp;
+  and there is no `converted` parameter (upstream issue #15 has no counterpart).
+
 ### Documentation
 
 #### The Degenerate-Input Contract States Its Carve-Outs

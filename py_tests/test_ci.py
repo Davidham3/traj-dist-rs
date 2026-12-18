@@ -201,6 +201,24 @@ def test_invalid_distance_type():
         traj_dist_rs.sspd(traj1, traj2, "invalid_distance_type")
 
 
+def test_sowd_basic():
+    """SOWD on a geohash lattice (spherical-only, cell-index units)"""
+    traj1 = [[0.001, 0.001], [0.02, 0.011], [0.041, 0.001]]
+    traj2 = [[0.001, 0.006], [0.02, 0.016], [0.051, 0.006]]
+
+    distance = traj_dist_rs.sowd(traj1, traj2, precision=5)
+    assert isinstance(distance, float)
+    assert distance >= 0.0
+
+    # Metric factory feeds the batch functions
+    metric = traj_dist_rs.Metric.sowd(precision=5)
+    distances = traj_dist_rs.pdist([traj1, traj2], metric=metric)
+    assert distances.shape == (1,)
+
+    with pytest.raises(ValueError, match="precision"):
+        traj_dist_rs.sowd(traj1, traj2, 0)
+
+
 def test_readme_examples():
     """Test example code from README"""
     traj1 = [[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]]

@@ -48,13 +48,14 @@ See [performance.md](mk_docs/docs/performance.md) for the full benchmark report 
 | **EDR** | Edit Distance on Real sequence | Similarity with noise and outlier tolerance |
 | **ERP** | Edit distance with Real Penalty | Robust similarity with gap handling |
 | **EDwP** | Edit Distance with Projections | Inconsistent sampling rates, projection-based matching |
+| **SOWD** | Symmetrized One-Way Distance | Grid-space comparison on a geohash lattice, batch trajectory matching |
 
-Not implemented: **SOWD** (`sowd_grid` in traj-dist). See [Algorithm coverage](mk_docs/docs/algorithm_coverage.md).
+SOWD is Spherical-only and reports distances in cell-index units. See [Algorithm coverage](mk_docs/docs/algorithm_coverage.md).
 
 ### Distance Types
 
-- **Euclidean** - 2D Euclidean distance (all algorithms)
-- **Spherical** - Haversine distance for geographic coordinates (all algorithms except Frechet, Discret Frechet, and EDwP, which are Euclidean-only and reject `spherical` with `ValueError`). Geographic input follows the traj-dist convention: `[longitude, latitude]` pairs in degrees (`x` = longitude, `y` = latitude)
+- **Euclidean** - 2D Euclidean distance (all algorithms except SOWD)
+- **Spherical** - Haversine distance for geographic coordinates (all algorithms except Frechet, Discret Frechet, and EDwP, which are Euclidean-only and reject `spherical` with `ValueError`; SOWD is the mirror case, Spherical-only, and takes no distance type). Geographic input follows the traj-dist convention: `[longitude, latitude]` pairs in degrees (`x` = longitude, `y` = latitude)
 
 ### Batch Computation
 
@@ -78,7 +79,7 @@ Not implemented: **SOWD** (`sowd_grid` in traj-dist). See [Algorithm coverage](m
 Common search terms related to this library:
 
 - **Core concepts**: trajectory similarity, trajectory distance, similarity measures, trajectory analysis
-- **Algorithms**: DTW, LCSS, EDR, ERP, Fréchet distance, Hausdorff distance, SSPD
+- **Algorithms**: DTW, LCSS, EDR, ERP, Fréchet distance, Hausdorff distance, SSPD, SOWD, EDwP
 - **Applications**: trajectory clustering, trajectory similarity search, nearest neighbor retrieval, mobility data analysis, GPS trace analysis
 - **Domains**: time series similarity, spatiotemporal data, movement pattern mining, anomaly detection
 
@@ -90,7 +91,7 @@ hyperparameter defaults, return types and degenerate-input signals all differ. T
 complete lists are in [Algorithm coverage](mk_docs/docs/algorithm_coverage.md) and
 [Known limitations](mk_docs/docs/known_limitations.md); the headline items:
 
-- **Not implemented**: SOWD. traj-dist exposes `sowd_grid()` (kernel `sowd.pyx`); traj-dist-rs has no SOWD function, no `Metric` factory and no `DistanceAlgorithm` variant, so `traj_dist_rs.sowd_grid(...)` raises `AttributeError`
+- **SOWD: ported, different surface**: `traj_dist_rs.sowd(t1, t2, precision=7)` covers traj-dist's `sowd_grid(t1, t2, type_d="spherical", converted=False, precision=p)`, and `Metric.sowd(precision=...)` powers `pdist` / `cdist` with one shared lattice per batch. No `converted` parameter, degenerate inputs follow the `NaN` / `Infinity` / `f64::MAX` contract instead of raising `IndexError`. Values match upstream bit-for-bit on the golden corpus
 - **Not everywhere**: Frechet, Discret Frechet and EDwP are Euclidean-only. traj-dist restricts Frechet and Discret Frechet to `euclidean` too, and adds no EDwP at all
 - **API differences**: single-pair functions take a required `dist_type` (the `Metric` factories take `type_d`); `eps` and `g` are required where traj-dist defaults them to `200` and `(0, 0)`; DP-based algorithms return a `DpResult` (`.distance`) rather than a float; `pdist` / `cdist` take a `Metric` object rather than a metric name
 - **Degenerate inputs signal differently**: traj-dist returns `inf`, the magic number `9e100`, or raises `ZeroDivisionError` / `IndexError`. traj-dist-rs returns `NaN`, `Infinity`, or exactly `f64::MAX` (`1.7976931348623157e308`). A `math.isinf(d)` or `d == 9e100` check silently stops detecting anything
@@ -105,7 +106,7 @@ Two reference pages describe the boundaries of what this library computes:
 
 | Page | Contents |
 |------|----------|
-| [Algorithm coverage](mk_docs/docs/algorithm_coverage.md) | Per-algorithm table of supported `type_d` values, required hyperparameters, return types and matrix shapes, `Metric` factories, Rust entry points, the traj-dist equivalent of every function, and the explicit list of what is not implemented (SOWD) |
+| [Algorithm coverage](mk_docs/docs/algorithm_coverage.md) | Per-algorithm table of supported `type_d` values, required hyperparameters, return types and matrix shapes, `Metric` factories, Rust entry points, the traj-dist equivalent of every function, and the SOWD port with its deliberate divergences |
 | [Known limitations](mk_docs/docs/known_limitations.md) | The degenerate-input contract (`NaN`, `Infinity`, the exact `f64::MAX` sentinel), the traj-dist sentinel migration warning, input-rejection rules and resource caps, and the conventions that differ from the original papers |
 
 Read the second one before porting code that inspects return values: the sentinel for

@@ -246,6 +246,13 @@ fn requires_euclidean(algorithm: DistanceAlgorithm) -> bool {
     )
 }
 
+/// SOWD grids lon/lat coordinates onto a geohash-aligned lattice, so it is
+/// defined for geographic (Spherical) inputs only. Pre-converted integer cell
+/// paths are served by [`crate::distance::sowd::sowd_grid_cells`] directly.
+fn requires_spherical(algorithm: DistanceAlgorithm) -> bool {
+    matches!(algorithm, DistanceAlgorithm::SOWD { .. })
+}
+
 /// Distance algorithm with parameters
 ///
 /// This enum combines the algorithm selection with its required parameters,
@@ -280,6 +287,9 @@ pub enum DistanceAlgorithm {
     EDwP,
     /// Frechet Distance (no parameters, Euclidean only)
     Frechet,
+    /// Symmetrized One-Way Distance on a geohash-aligned cell lattice
+    /// (Spherical only; see [`crate::distance::sowd`])
+    SOWD { precision: usize },
 }
 
 impl DistanceAlgorithm {
@@ -297,6 +307,7 @@ impl DistanceAlgorithm {
             Self::DiscretFrechet => "Discret Frechet",
             Self::EDwP => "EDwP",
             Self::Frechet => "Frechet",
+            Self::SOWD { .. } => "SOWD",
         }
     }
 
@@ -326,6 +337,15 @@ impl DistanceAlgorithm {
                     return Err(TrajDistError::InvalidParams(format!(
                         "gap point g must be finite, got [{}, {}]",
                         g[0], g[1]
+                    )));
+                }
+                Ok(())
+            }
+            Self::SOWD { precision } => {
+                if crate::distance::sowd::check_precision(precision).is_err() {
+                    return Err(TrajDistError::InvalidParams(format!(
+                        "precision must be between 1 and {}, got {precision}",
+                        crate::distance::sowd::MAX_PRECISION
                     )));
                 }
                 Ok(())
@@ -388,15 +408,12 @@ impl Metric {
         distance_type: DistanceType,
     ) -> Result<Self, TrajDistError> {
         algorithm.validate()?;
-        if distance_type == DistanceType::Spherical && requires_euclidean(algorithm) {
-            return Err(TrajDistError::InvalidParams(format!(
-                "{algorithm} only supports Euclidean distance"
-            )));
-        }
-        Ok(Self {
+        let metric = Self {
             algorithm,
             distance_type,
-        })
+        };
+        metric.check_supported()?;
+        Ok(metric)
     }
 
     /// Get the algorithm
@@ -442,6 +459,14 @@ impl Metric {
         if self.distance_type == DistanceType::Spherical && requires_euclidean(self.algorithm) {
             return Err(TrajDistError::InvalidParams(format!(
                 "{algo} only supports Euclidean distance",
+                algo = self.algorithm
+            )));
+        }
+        if self.distance_type == DistanceType::Euclidean && requires_spherical(self.algorithm) {
+            return Err(TrajDistError::InvalidParams(format!(
+                "{algo} only supports Spherical distance: it grids lon/lat coordinates onto a \
+                 geohash-aligned lattice; for pre-converted integer cell paths call \
+                 traj_dist_rs::distance::sowd::sowd_grid_cells directly",
                 algo = self.algorithm
             )));
         }
@@ -496,7 +521,47 @@ impl Metric {
                 debug_assert_eq!(self.distance_type, DistanceType::Euclidean);
                 crate::distance::frechet::frechet(traj1, traj2)
             }
+            DistanceAlgorithm::SOWD { precision } => {
+                debug_assert_eq!(self.distance_type, DistanceType::Spherical);
+                crate::distance::sowd::sowd_pair_value(traj1, traj2, precision)
+            }
         }
+    }
+}
+
+/// A single SOWD cell path (integer lattice indices), as produced by
+/// [`crate::distance::sowd::trajectories_to_grid`].
+type CellPath = Vec<[i64; 2]>;
+/// Pre-gridded cell paths split per collection, for cdist.
+type SowdCellSplit<'a> = (&'a [CellPath], &'a [CellPath]);
+
+/// SOWD batch pre-step: rasterize every trajectory once onto a lattice shared
+/// by the whole batch (the upstream `trajectory_set_grid` flow that its
+/// `pdist(metric="sowd_grid")` intends but never delivers). Returning `None`
+/// — non-finite or out-of-geohash-domain coordinates, a set with no points —
+/// degrades to the per-pair [`Metric::distance_unchecked`] path, where the
+/// unified degenerate-input policy applies.
+///
+/// Distances from the shared lattice are comparable across the whole matrix;
+/// the per-pair entry point [`crate::distance::sowd::sowd_grid`] builds a
+/// lattice from each pair alone and can score the same two trajectories
+/// differently (both modes exist upstream, see the SOWD dev notes).
+fn sowd_batch_cells<T: CoordSequence>(
+    trajs_a: &[T],
+    trajs_b: Option<&[T]>,
+    metric: &Metric,
+) -> Option<Vec<CellPath>> {
+    match metric.algorithm() {
+        DistanceAlgorithm::SOWD { precision } => {
+            let mut refs: Vec<&T> =
+                Vec::with_capacity(trajs_a.len() + trajs_b.map_or(0, <[T]>::len));
+            refs.extend(trajs_a.iter());
+            if let Some(b) = trajs_b {
+                refs.extend(b.iter());
+            }
+            crate::distance::sowd::trajectories_to_grid(&refs, precision).ok()
+        }
+        _ => None,
     }
 }
 
@@ -574,6 +639,9 @@ where
     metric.check_supported()?;
     warn_if_parallel_ignored(parallel);
 
+    // SOWD: grid the whole set once; other metrics see None.
+    let cells = sowd_batch_cells(trajectories, None, metric);
+
     #[cfg(feature = "progress")]
     let mut tracker = if show_progress {
         let total = (n * (n - 1) / 2) as u64;
@@ -591,6 +659,7 @@ where
         compute_pdist_parallel(
             trajectories,
             metric,
+            cells.as_deref(),
             #[cfg(feature = "progress")]
             &tracker,
         )
@@ -598,6 +667,7 @@ where
         compute_pdist_sequential(
             trajectories,
             metric,
+            cells.as_deref(),
             #[cfg(feature = "progress")]
             &tracker,
         )
@@ -612,6 +682,7 @@ where
     let distances = compute_pdist_sequential(
         trajectories,
         metric,
+        cells.as_deref(),
         #[cfg(feature = "progress")]
         &tracker,
     );
@@ -628,6 +699,7 @@ where
 fn compute_pdist_sequential<T: CoordSequence>(
     trajectories: &[T],
     metric: &Metric,
+    cells: Option<&[CellPath]>,
     #[cfg(feature = "progress")] tracker: &Option<ProgressTracker>,
 ) -> Vec<f64> {
     let n = trajectories.len();
@@ -635,7 +707,10 @@ fn compute_pdist_sequential<T: CoordSequence>(
 
     for i in 0..n {
         for j in (i + 1)..n {
-            let dist = metric.distance_unchecked(&trajectories[i], &trajectories[j]);
+            let dist = match cells {
+                Some(c) => crate::distance::sowd::sowd_grid_cells(&c[i], &c[j]),
+                None => metric.distance_unchecked(&trajectories[i], &trajectories[j]),
+            };
             distances.push(dist);
             #[cfg(feature = "progress")]
             if let Some(t) = tracker {
@@ -656,6 +731,7 @@ fn compute_pdist_sequential<T: CoordSequence>(
 fn compute_pdist_parallel<T: CoordSequence + Sync>(
     trajectories: &[T],
     metric: &Metric,
+    cells: Option<&[CellPath]>,
     #[cfg(feature = "progress")] tracker: &Option<ProgressTracker>,
 ) -> Vec<f64> {
     let n = trajectories.len();
@@ -676,7 +752,10 @@ fn compute_pdist_parallel<T: CoordSequence + Sync>(
         pairs
             .into_par_iter()
             .map(|(i, j)| {
-                let dist = metric.distance_unchecked(&trajectories[i], &trajectories[j]);
+                let dist = match cells {
+                    Some(c) => crate::distance::sowd::sowd_grid_cells(&c[i], &c[j]),
+                    None => metric.distance_unchecked(&trajectories[i], &trajectories[j]),
+                };
                 progress.inc(1);
                 dist
             })
@@ -687,7 +766,10 @@ fn compute_pdist_parallel<T: CoordSequence + Sync>(
     {
         pairs
             .into_par_iter()
-            .map(|(i, j)| metric.distance_unchecked(&trajectories[i], &trajectories[j]))
+            .map(|(i, j)| match cells {
+                Some(c) => crate::distance::sowd::sowd_grid_cells(&c[i], &c[j]),
+                None => metric.distance_unchecked(&trajectories[i], &trajectories[j]),
+            })
             .collect()
     }
 }
@@ -771,6 +853,11 @@ where
     metric.check_supported()?;
     warn_if_parallel_ignored(parallel);
 
+    // SOWD: grid both collections onto one lattice spanning their union;
+    // other metrics see None.
+    let all_cells = sowd_batch_cells(trajectories_a, Some(trajectories_b), metric);
+    let cells = all_cells.as_ref().map(|all| all.split_at(n_a));
+
     #[cfg(feature = "progress")]
     let mut tracker = if show_progress {
         let total = (n_a * n_b) as u64;
@@ -793,6 +880,7 @@ where
                 trajectories_b,
                 &mut distances,
                 metric,
+                cells,
                 #[cfg(feature = "progress")]
                 &tracker,
             );
@@ -802,6 +890,7 @@ where
                 trajectories_b,
                 &mut distances,
                 metric,
+                cells,
                 #[cfg(feature = "progress")]
                 &tracker,
             );
@@ -816,6 +905,7 @@ where
             trajectories_b,
             &mut distances,
             metric,
+            cells,
             #[cfg(feature = "progress")]
             &tracker,
         );
@@ -835,6 +925,7 @@ fn compute_cdist_sequential<T: CoordSequence>(
     trajectories_b: &[T],
     distances: &mut [f64],
     metric: &Metric,
+    cells: Option<SowdCellSplit<'_>>,
     #[cfg(feature = "progress")] tracker: &Option<ProgressTracker>,
 ) {
     let n_b = trajectories_b.len();
@@ -842,7 +933,10 @@ fn compute_cdist_sequential<T: CoordSequence>(
     for (i, traj_a) in trajectories_a.iter().enumerate() {
         for (j, traj_b) in trajectories_b.iter().enumerate() {
             let idx = i * n_b + j;
-            distances[idx] = metric.distance_unchecked(traj_a, traj_b);
+            distances[idx] = match cells {
+                Some((ca, cb)) => crate::distance::sowd::sowd_grid_cells(&ca[i], &cb[j]),
+                None => metric.distance_unchecked(traj_a, traj_b),
+            };
         }
         #[cfg(feature = "progress")]
         if let Some(t) = tracker {
@@ -861,6 +955,7 @@ fn compute_cdist_parallel<T: CoordSequence + Sync>(
     trajectories_b: &[T],
     distances: &mut [f64],
     metric: &Metric,
+    cells: Option<SowdCellSplit<'_>>,
     #[cfg(feature = "progress")] tracker: &Option<ProgressTracker>,
 ) {
     let n_b = trajectories_b.len();
@@ -879,7 +974,10 @@ fn compute_cdist_parallel<T: CoordSequence + Sync>(
             .enumerate()
             .for_each(|(i, row)| {
                 for (j, dist) in row.iter_mut().enumerate() {
-                    *dist = metric.distance_unchecked(&trajectories_a[i], &trajectories_b[j]);
+                    *dist = match cells {
+                        Some((ca, cb)) => crate::distance::sowd::sowd_grid_cells(&ca[i], &cb[j]),
+                        None => metric.distance_unchecked(&trajectories_a[i], &trajectories_b[j]),
+                    };
                 }
                 progress.inc(n_b as u64);
             });
@@ -892,7 +990,10 @@ fn compute_cdist_parallel<T: CoordSequence + Sync>(
             .enumerate()
             .for_each(|(i, row)| {
                 for (j, dist) in row.iter_mut().enumerate() {
-                    *dist = metric.distance_unchecked(&trajectories_a[i], &trajectories_b[j]);
+                    *dist = match cells {
+                        Some((ca, cb)) => crate::distance::sowd::sowd_grid_cells(&ca[i], &cb[j]),
+                        None => metric.distance_unchecked(&trajectories_a[i], &trajectories_b[j]),
+                    };
                 }
             });
     }

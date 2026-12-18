@@ -25,6 +25,12 @@ carve-outs, listed below the table, not covered by the NaN-dominates row.
 | LCSS / EDR / EDR-compatible with a one-point trajectory | The exact DP value: `1.0` when no point pair lies within `eps`, otherwise a value from the DP |
 | Identical trajectories | Exactly `0` for every algorithm, in either distance type and at coordinate scales from `1e-8` to `1e300`. `sspd` and `hausdorff` needed an explicit endpoint guard in 1.0.0-rc.7 to join the other eight; see [Exact zero for identical inputs](#exact-zero-for-identical-inputs) |
 
+The table covers the ten polyline measures. SOWD follows the same shape: NaN coordinate →
+`NaN`, infinite coordinate → `Infinity`, empty side → `f64::MAX`, identical inputs →
+exactly `0`, and a one-point trajectory is a legal one-cell path (upstream traj-dist
+raises `IndexError` there). Its extra row: finite coordinates outside the geohash domain
+(`|lat| > 90` or `|lon| > 180`) → `NaN`.
+
 Additional details of the same contract:
 
 - `frechet(point, curve)` returns the distance from the point to the farthest vertex of
@@ -636,6 +642,6 @@ for `sspd`, `5.6e-15` for `hausdorff`), reading out as `~1e140` at scale `1e155`
 ## See also
 
 - [Algorithm Coverage](algorithm_coverage.md): distance types, hyperparameters, return
-  shapes, and the explicit list of what is not implemented (SOWD).
+  shapes, the SOWD port and its deliberate divergences from traj-dist.
 - [Performance](performance.md).
 - The Python and Rust user guides for intended usage.

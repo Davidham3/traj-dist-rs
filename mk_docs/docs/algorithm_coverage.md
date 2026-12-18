@@ -25,12 +25,13 @@ papers are covered in [Known Limitations](known_limitations.md).
 | Discrete Fréchet | yes | no | none | `Metric.discret_frechet(type_d=...)` | yes |
 | Fréchet (continuous) | yes | no | none | `Metric.frechet()` | yes |
 | EDwP | yes | no | none | `Metric.edwp()` | yes |
-| SOWD | not implemented | not implemented | n/a | none | no |
+| SOWD | no | yes | `precision` (1..=12, default 7) | `Metric.sowd(precision=7)` | yes |
 
 There are no other algorithms in the library. The Rust batch enum
-(`traj_dist_rs::distance::batch::DistanceAlgorithm`) has exactly eleven variants:
+(`traj_dist_rs::distance::batch::DistanceAlgorithm`) has exactly twelve variants:
 `SSPD`, `DTW`, `Hausdorff`, `LCSS { eps }`, `EDR { eps }`, `EDRCompatTrajDist { eps }`,
-`ERP { g }`, `ERPCompatTrajDist { g }`, `DiscretFrechet`, `EDwP`, `Frechet`.
+`ERP { g }`, `ERPCompatTrajDist { g }`, `DiscretFrechet`, `EDwP`, `Frechet`,
+`SOWD { precision }`.
 
 Continuous Fréchet has one more public entry point besides `frechet()`:
 `is_frechet_distance_at_most(t1, t2, eps) -> bool`, the exact decision predicate the value
@@ -43,7 +44,6 @@ certifies and where its rounding envelope starts.
 
 Continuous Fréchet, Discrete Fréchet and EDwP have no spherical variant. Each of the
 three rejects `spherical` where a distance type can be named at all:
-
 | Call | Result |
 |------|--------|
 | `discret_frechet(t1, t2, "spherical")` | `ValueError: Invalid distance type 'Spherical'. Only 'euclidean' is supported for discret_frechet` |
@@ -57,6 +57,12 @@ three rejects `spherical` where a distance type can be named at all:
 
 So `frechet()` takes no distance type while `discret_frechet(t1, t2, dist_type)` requires
 one: the two Fréchet variants do not share a signature.
+
+SOWD is the mirror case: it has **no Euclidean variant**, because its lattice is a
+geohash over lon/lat. The single-pair `sowd(t1, t2, precision)` takes no distance type and
+`Metric.sowd(precision=...)` is Spherical-only; Rust `Metric::new(DistanceAlgorithm::SOWD { .. },
+DistanceType::Euclidean)` returns `Err(TrajDistError::InvalidParams)` with guidance toward
+the cell-path API.
 
 The combination is checked in three places, so it cannot be reached by any path: at
 `Metric::new` construction, again in `Metric::distance`, and again inside the batch
@@ -91,6 +97,7 @@ certification: [The continuous Frechet kernel](known_limitations.md#the-continuo
 | Discrete Fréchet | `discret_frechet(t1, t2, dist_type, use_full_matrix=False)` | `DpResult` | flat row-major, `(n0+1) x (n1+1)` | `discret_frechet_with_matrix` |
 | Fréchet (continuous) | `frechet(t1, t2)` | `float` | n/a | none; there is also `is_frechet_distance_at_most(t1, t2, eps) -> bool` |
 | EDwP | `edwp(t1, t2, use_full_matrix=False)` | `DpResult` | flat row-major, `n0 x n1` values | none |
+| SOWD | `sowd(t1, t2, precision=7)` | `float` | n/a | none |
 
 Two details worth remembering:
 
@@ -116,37 +123,60 @@ All `*_with_matrix` inputs are 2-D `float64` numpy arrays.
 | Discrete Fréchet | `discret_frechet(traj_1, traj_2, type_d="euclidean")` | Same DP; traj-dist is Euclidean-only here too |
 | Fréchet (continuous) | `frechet(traj_1, traj_2, type_d="euclidean")` | Values are not comparable. The traj-dist kernel is an approximation that can undershoot the true distance (`8.94427190999916` for `[[0,0],[10,0]]` vs `[[0,0],[5,10],[10,0]]`, below the lower bound of `10.0`). This library computes the true value, within a few ULP. Deliberately no `frechet_compat_traj_dist()`: the old numbers were errors, not an alternative convention |
 | EDwP | none | Not in traj-dist. Implemented from the definition and validated against the [TrajCL](https://github.com/changyanchuan/TrajCL) reference implementation |
-| SOWD | `sowd_grid(...)` | Not implemented in traj-dist-rs |
+| SOWD | `sowd_grid(traj_1, traj_2, type_d="spherical", converted=False, precision)` | `sowd(t1, t2, precision)` is the equivalent pairwise call; values are bit-identical to traj-dist on every golden pair (see below) |
 
 `erp_compat_traj_dist` and `edr_compat_traj_dist` are names this project added; no
 version of traj-dist has functions by those names. In traj-dist the compatible
 behaviour *is* the only behaviour, so `edr_compat_traj_dist()` /
 `erp_compat_traj_dist()` are what you call to reproduce traj-dist numbers.
 
-### Not implemented: SOWD
+### SOWD: what it measures and where it diverges
 
-traj-dist ships one measure that has no counterpart here: **SOWD** (Symmetrized
-One-Way Distance), exposed as `traj_dist.distance.sowd_grid(traj_1, traj_2, type_d,
-converted, precision)` (kernel `traj_dist/cydist/sowd.pyx`) and selectable as
-`traj_dist.distance.pdist(traj_list, metric="sowd_grid")`. It compares trajectories in a
-grid/cell representation rather than as polylines; for `type_d="spherical"` the cells are
-geohashes (`traj_dist.pydist.linecell.trajectory_set_grid`).
+**SOWD** (Symmetrized One-Way Distance) is the one measure that compares
+trajectories in a grid/cell representation instead of as polylines. Both
+trajectories are rasterized onto a geohash-aligned lattice built from their joint
+extremes at `precision`: every polyline segment is walked cell by cell, producing a
+*path* of integer cell indices (a cell visited twice contributes twice). `sowd` then
+returns the mean nearest-cell Euclidean distance in cell-index space, symmetrized over
+both directions. Units caveat: the result is in **cell-index units** — not metres,
+dependent on `precision` and latitude, and not comparable across precisions or with any
+polyline-space measure.
 
-In traj-dist-rs there is no `sowd()` or `sowd_grid()` function, no `Metric` factory and
-no `DistanceAlgorithm` variant. `traj_dist_rs.sowd_grid(...)` raises `AttributeError`.
+`sowd(t1, t2, precision)` matches traj-dist's
+`sowd_grid(t1, t2, type_d="spherical", converted=False, precision=precision)` bit-for-bit
+on the project's golden corpus (pairs drawn from the benchmark trajectories at
+precisions 3/5/7, generated by `scripts/generate_sowd_golden.py`). `pdist` / `cdist` with
+`Metric.sowd()` rasterize the whole batch onto **one shared lattice** — upstream's
+intended batch flow, which upstream itself never delivered (its
+`pdist(metric="sowd_grid")` raises in every mode). Because the pairwise function builds
+its lattice from the two trajectories alone, the same pair can score differently between
+the two modes; both lattice modes exist upstream (per-pair `converted=False` vs shared
+pre-converted cells) and the difference is inherent to the definition, not a bug.
 
-Two notes if you depend on SOWD:
+Deliberate divergences from traj-dist, all validated against the upstream kernels:
 
-- Keep traj-dist installed for that one measure. Nothing here reproduces it, and the
-  supported measures are not equivalent to it: SOWD is a one-way distance over a grid
-  discretisation, not over the raw polylines.
-- The traj-dist entry point is itself fragile: with the default `converted=None` it
-  raises `Buffer dtype mismatch, expected 'long' but got 'double'` (upstream issue
-  [bguillouet/traj-dist#15](https://github.com/bguillouet/traj-dist/issues/15),
-  reproducible on the patched fork used as this project's baseline). Passing a grid
-  converted with `dtype=np.int_` works around it. Its kernels also still carry float32
-  constants (`cdef float PI` in `segment_distance.pyx`), so treat SOWD values as a
-  coarse measure rather than a precision baseline.
+- **Exact kernel.** This library implements the mean-of-min definition directly.
+  Upstream's default incremental kernel agrees with it on every path the rasterizer can
+  produce (verified on real and synthetic data), but returns `inf` on hand-supplied cell
+  paths containing consecutive duplicate cells; the exact kernel stays finite there.
+- **Unified degenerate contract replaces upstream's crashes.** Any NaN coordinate →
+  `NaN`, any infinite coordinate → `Infinity`, empty trajectory → the `f64::MAX` sentinel
+  (upstream: `ValueError`/`IndexError`); a single-point trajectory grids to a one-cell
+  path (upstream raises `IndexError`); finite coordinates outside the geohash domain
+  (`|lat| > 90` or `|lon| > 180`) → `NaN` (geohash2 clamps silently).
+- **No `converted` parameter.** Conversion is explicit: `sowd(t1, t2, precision)` converts
+  internally, `pdist`/`cdist` convert the batch; integer cell paths are scored directly
+  through the Rust API (`distance::sowd::sowd_grid_cells`). Upstream's
+  `converted=None` fragility (issue [bguillouet/traj-dist#15](https://github.com/bguillouet/traj-dist/issues/15))
+  has no counterpart here.
+- **No float32 constants.** Upstream's SOWD kernels still carry `cdef float PI`-style
+  constants; this implementation is double-precision throughout.
+
+The geohash encoder is the `geohash` crate; its hashes, cell centers and half-widths
+agree bit-for-bit with `geohash2` for in-range coordinates. Two corners cannot agree and
+are pinned by the contract above instead: exact geohash-boundary ties (encode direction
+differs; real GPS data effectively never hits it) and out-of-range coordinates (silent
+clamp upstream, `NaN` here). `precision` is validated to `1..=12` at the Python boundary.
 
 ### Migration notes for the API itself
 
@@ -168,6 +198,9 @@ Beyond algorithm coverage, the Python API is not a drop-in replacement:
   traj-dist uses).
 - `g` (both ERP variants) is a coordinate pair in the same coordinate system as the
   trajectories, not a distance.
+- `precision` (SOWD) is the geohash precision, an integer in `1..=12`; larger values mean
+  finer cells. The distance it produces is in cell-index units (see the SOWD section
+  above), never a coordinate or metre scale.
 - Validation at the Python boundary: `eps` must be finite and non-negative, `g` must be
   exactly two finite numbers. Anything else raises `ValueError` before any work is done.
 - Output scale: LCSS (`1 - LCS / min(n, m)`) and both EDR variants (`edits / max(n, m)`)
@@ -189,6 +222,7 @@ Beyond algorithm coverage, the Python API is not a drop-in replacement:
 | Discrete Fréchet | `distance::discret_frechet::discret_frechet(&calculator, use_full_matrix) -> DpResult` |
 | Fréchet (continuous) | `distance::frechet::frechet(t1, t2) -> f64`, `distance::frechet::is_frechet_distance_at_most(t1, t2, eps) -> bool` |
 | EDwP | `distance::edwp::edwp(t1, t2, use_full_matrix) -> DpResult` |
+| SOWD | `distance::sowd::sowd_grid(t1, t2, precision) -> f64`; converters and cell-path kernels: `distance::sowd::{trajectories_to_grid, owd_grid, sowd_grid_cells}` |
 | Batch | `distance::batch::{pdist, cdist}` with `distance::batch::{Metric, DistanceAlgorithm, DistanceType}` |
 
 All of these are also re-exported at the crate root (`traj_dist_rs::sspd`,

@@ -174,6 +174,26 @@ impl PyMetric {
                 .map_err(|e| PyValueError::new_err(e.to_string()))?,
         })
     }
+
+    /// SOWD (Symmetrized One-Way Distance) on a geohash-aligned cell lattice.
+    ///
+    /// `precision` is the geohash precision (1..=12); distances are in
+    /// cell-index units, not metres. SOWD only accepts `type_d="spherical"`:
+    /// it grids lon/lat coordinates onto the lattice (pre-converted integer
+    /// cell paths are served by the Rust API, see the SOWD docs).
+    ///
+    /// With `pdist`/`cdist` the whole batch is rasterized onto one shared
+    /// lattice, so matrix entries stay comparable across the batch.
+    #[staticmethod]
+    #[pyo3(signature = (precision = 7))]
+    fn sowd(precision: usize) -> PyResult<Self> {
+        let algorithm = DistanceAlgorithm::SOWD { precision };
+        let distance_type = DistanceType::Spherical;
+        Ok(Self {
+            inner: Metric::new(algorithm, distance_type)
+                .map_err(|e| PyValueError::new_err(e.to_string()))?,
+        })
+    }
 }
 
 // Helper function to keep factory method code clean

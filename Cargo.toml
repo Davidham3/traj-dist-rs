@@ -57,6 +57,7 @@ thiserror = "2"
 strum = "0.26"
 strum_macros = "0.26"
 bincode = "2"
+geohash = "0.13"
 pyo3 = { version = "0.26", optional = true }
 pyo3-stub-gen = { version = "0.17", optional = true }
 pyo3-stub-gen-derive = { version = "0.17", optional = true }
