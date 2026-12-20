@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+#### Zero-Copy Input From Columnar (Struct-Of-Arrays) Storage
+- `traits::SoACoords` is a borrowed trajectory view over separated x/y slices -
+  the layout Arrow / GeoArrow (and therefore GeoPolars) store line vertices in.
+  `SoACoords::new(x, y)` wraps one line; `SoACoords::from_ranges(x, y, offsets)`
+  borrows a whole batch from a shared buffer pair plus an Arrow-style offset
+  array (gaps between lines are allowed). The views implement `CoordSequence`,
+  so every single-pair algorithm and `pdist` / `cdist` accept them directly,
+  including under `parallel`, with no point copied into `Vec<[f64; 2]>`.
+  This is the Rust-side entry point for feeding columnar geometry to the
+  library without an intermediate materialisation step (the GeoPolars kernel
+  integration pattern). See `examples/soa_columnar.rs`; pinned by
+  `tests/soa_view.rs` (byte-identical results against owned-AoS inputs for
+  SSPD / Hausdorff / DTW and pdist / cdist, both distance types).
+
 ## [1.1.0] - 2026-12-20
 
 ### Added
