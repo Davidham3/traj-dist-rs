@@ -68,6 +68,7 @@ SOWD is Spherical-only and reports distances in cell-index units. See [Algorithm
 ### Additional Features
 
 - Matrix return for DP-based algorithms (DTW, LCSS, EDR, ERP, Discret Frechet, EDwP)
+- Zero-copy columnar (struct-of-arrays) input via `SoACoords`: `SoACoords::new(&x, &y)` borrows one line from separate x/y buffers, and `SoACoords::from_ranges(&x, &y, &offsets)` builds one view per line from a shared buffer pair plus an Arrow-style offset array. The views implement `CoordSequence`, so every algorithm and `pdist` / `cdist` accept them directly, including with the `parallel` feature, without copying points into `Vec<[f64; 2]>`
 - Precomputed distance matrix support for efficient batch computations
 - Zero-copy NumPy array support for optimal performance
 - Pickle serialization for `DpResult` objects (compatible with joblib)
@@ -180,6 +181,27 @@ fn main() {
     ];
     let metric = Metric::new(DistanceAlgorithm::SSPD, DistanceType::Euclidean).unwrap();
     let distances = pdist(&trajectories, &metric, true, true).unwrap();
+    println!("Computed {} pairwise distances", distances.len());
+}
+```
+
+Columnar (struct-of-arrays) buffers, as stored by Arrow / GeoArrow, can be passed
+without copying any point:
+
+```rust
+use traj_dist_rs::distance::batch::{pdist, DistanceAlgorithm, Metric};
+use traj_dist_rs::distance::distance_type::DistanceType;
+use traj_dist_rs::traits::SoACoords;
+
+fn main() {
+    // One shared x/y buffer pair plus Arrow-style offsets for three lines:
+    // line 0 = 0..3, line 1 = 3..6, line 2 = 6..8
+    let x = vec![0.0, 1.0, 2.0, 0.0, 1.0, 2.0, 5.0, 6.0];
+    let y = vec![0.0, 1.0, 2.0, 1.0, 0.0, 3.0, 5.0, 6.0];
+    let views = SoACoords::from_ranges(&x, &y, &[0, 3, 6, 8]);
+
+    let metric = Metric::new(DistanceAlgorithm::SSPD, DistanceType::Euclidean).unwrap();
+    let distances = pdist(&views, &metric, true, false).unwrap();
     println!("Computed {} pairwise distances", distances.len());
 }
 ```
@@ -298,6 +320,7 @@ Compared to the original traj-dist implementation (median runtimes over the 50 t
 - **Python User Guide**: [usage_for_python.ipynb](mk_docs/docs/usage_for_python.ipynb)
 - **Rust User Guide**: [usage_for_rust.ipynb](mk_docs/docs/usage_for_rust.ipynb)
 - **Algorithm Coverage**: [algorithm_coverage.md](mk_docs/docs/algorithm_coverage.md)
+- **Architecture**: [architecture.md](mk_docs/docs/architecture.md)
 - **Known Limitations**: [known_limitations.md](mk_docs/docs/known_limitations.md)
 - **Performance Report**: [performance.md](mk_docs/docs/performance.md)
 - **Examples**: [examples/](examples/) - Python and Rust example code
@@ -341,13 +364,15 @@ This script will:
 ```
 traj-dist-rs/
 ├── src/
-│   ├── distance/       # Distance algorithm implementations
-│   ├── binding/        # Python bindings (PyO3)
+│   ├── distance/       # distance algorithms, kernels, batch computation
+│   ├── traits/         # AsCoord / CoordSequence traits and SoACoords view
+│   ├── binding/        # Python bindings (PyO3, python-binding feature)
 │   └── lib.rs          # Library entry point
+├── benches/            # Criterion-free micro-benchmarks (cargo bench)
 ├── tests/              # Rust integration tests
 ├── py_tests/           # Python integration tests
 ├── python/             # Python package source
-├── docs/               # Documentation
+├── mk_docs/            # MkDocs documentation site
 └── scripts/            # Build and utility scripts
 ```
 

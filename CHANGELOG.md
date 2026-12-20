@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.2.0] - 2026-12-20
 
 ### Added
 
@@ -22,6 +22,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   integration pattern). See `examples/soa_columnar.rs`; pinned by
   `tests/soa_view.rs` (byte-identical results against owned-AoS inputs for
   SSPD / Hausdorff / DTW and pdist / cdist, both distance types).
+- `SoACoord` stores the two `f64` values read from the buffers (no reference
+  chain); `SoACoords::{get, len}` and `SoACoord::{x, y}` are `#[inline(always)]`,
+  and the shared Euclidean kernels (`euclidean_distance`,
+  `projection_parameter`, `point_to_segment`, `point_to_trajectory`) gained
+  `#[inline]`. `benches/soa_vs_aos.rs` (`cargo bench --bench soa_vs_aos`)
+  compares borrowed SoA against owned `Vec<[f64; 2]>` with paired-median
+  timing: 0.98x-1.07x across DTW / SSPD / Hausdorff, both distance types -
+  within machine noise, where the Euclidean SSPD / Hausdorff kernels were
+  10-18% slower before the inline hints.
+
+#### Documentation
+- New architecture page `mk_docs/docs/architecture.md`; the README gains a
+  `SoACoords` Rust example and feature bullet.
+
+### Changed
+
+#### Internal Organization (No Public API Change)
+- `src/distance/batch.rs` split into `src/distance/batch/` (`metric.rs` for
+  `DistanceAlgorithm` / `Metric`, `cells.rs` for SOWD batch pre-gridding,
+  `progress.rs`, `pdist.rs`, `cdist.rs`, re-exported from `mod.rs`);
+  `src/traits.rs` split into `src/traits/` (`coord.rs`, `soa.rs`, re-exported
+  from `mod.rs`). Every public path is unchanged.
+- Python bindings: the repeated distance-type parsing folded into
+  `binding::parse_distance_type`; redundant per-item `python-binding` cfg
+  attributes removed. Error text and behavior unchanged.
+- `DpResult`'s `Display` simplified (both arms wrote the same thing); crate
+  docs fixed (EDwP was still described as Euclidean-only; the SoA input is now
+  listed under Features).
 
 ## [1.1.0] - 2026-12-20
 

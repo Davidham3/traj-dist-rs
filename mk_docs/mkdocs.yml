@@ -6,6 +6,7 @@ nav:
   - Installation: installation.md
   - Python User Guide: usage_for_python.ipynb
   - Rust User Guide: usage_for_rust.ipynb
+  - Architecture: architecture.md
   - Algorithm Coverage: algorithm_coverage.md
   - Known Limitations: known_limitations.md
   - FAQ & Recipes: faq.md
