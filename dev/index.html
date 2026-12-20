@@ -497,6 +497,46 @@
   
   
     <li class="md-nav__item">
+      <a href="faq/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    FAQ & Recipes
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="migrating_from_traj_dist/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Migrating from traj-dist
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="performance/" class="md-nav__link">
         
   
@@ -703,8 +743,8 @@
 <p><strong>traj-dist-rs</strong> is a high-performance trajectory distance calculation library written in Rust, providing both native Rust APIs and Python bindings via PyO3. It is based on the original <a href="https://github.com/bguillouet/traj-dist">traj-dist</a> library with additional algorithms (e.g., EDwP), focusing on performance optimization and modern language features.</p>
 <h3 id="why-traj-dist-rs">Why traj-dist-rs?</h3>
 <ul>
-<li><strong>Performance</strong>: <strong>~239x faster</strong> than Python implementation and <strong>~6.0x faster</strong> than Cython implementation on average</li>
-<li><strong>Batch Computation</strong>: Native <code>pdist</code> and <code>cdist</code> functions with parallel support up to <strong>44.7x</strong> faster than <code>traj-dist</code></li>
+<li><strong>Performance</strong>: <strong>~251x faster</strong> than Python implementation and <strong>~17.5x faster</strong> than Cython implementation on average</li>
+<li><strong>Batch Computation</strong>: Native <code>pdist</code> and <code>cdist</code> functions with parallel support up to <strong>64.5x</strong> faster than <code>traj-dist</code></li>
 <li><strong>Zero Dependencies</strong>: Only requires <strong>numpy &gt;= 1.21</strong> - no heavy dependencies like polars, pyarrow, pandas, or shapely</li>
 <li><strong>Safety</strong>: Rust's memory safety guarantees eliminate common runtime errors</li>
 <li><strong>Cross-platform</strong>: Supports Linux, macOS, and Windows with native binaries</li>
@@ -767,13 +807,18 @@
 <td>Edit Distance with Projections</td>
 <td>Inconsistent sampling rates, projection-based matching</td>
 </tr>
+<tr>
+<td><strong>SOWD</strong></td>
+<td>Symmetrized One-Way Distance</td>
+<td>Grid-space comparison on a geohash lattice, batch trajectory matching</td>
+</tr>
 </tbody>
 </table>
-<p>Not implemented: <strong>SOWD</strong> (<code>sowd_grid</code> in traj-dist). Per-algorithm details - distance types, required hyperparameters, return shapes, and the traj-dist equivalent of every function - are in <a href="algorithm_coverage/">Algorithm Coverage</a>.</p>
+<p>SOWD is Spherical-only and reports distances in cell-index units. Per-algorithm details - distance types, required hyperparameters, return shapes, and the traj-dist equivalent of every function - are in <a href="algorithm_coverage/">Algorithm Coverage</a>.</p>
 <h3 id="distance-types">Distance Types</h3>
 <ul>
 <li><strong>Euclidean</strong> - 2D Euclidean distance (all algorithms)</li>
-<li><strong>Spherical</strong> - Haversine distance for geographic coordinates (all algorithms except Frechet, Discret Frechet, and EDwP, which are Euclidean-only and reject <code>spherical</code> with <code>ValueError</code>)</li>
+<li><strong>Spherical</strong> - Haversine distance for geographic coordinates (all algorithms except continuous Frechet, which is Euclidean-only and rejects <code>spherical</code> with <code>ValueError</code>; Discrete Fréchet and EDwP gained the spherical branch in 1.1.0)</li>
 </ul>
 <p>Geographic input follows the traj-dist convention: <code>[longitude, latitude]</code> pairs in degrees (<code>x</code> = longitude, <code>y</code> = latitude).</p>
 <h3 id="degenerate-and-non-finite-inputs">Degenerate and Non-Finite Inputs</h3>
@@ -852,14 +897,14 @@
 <h3 id="migration-from-traj-dist">Migration from traj-dist</h3>
 <p>If you used the original <code>traj-dist</code> library, most of its surface carries over at a fraction of the runtime. It is not a drop-in replacement: algorithm coverage, hyperparameter defaults, return types and degenerate-input signals all differ. The complete lists are in <a href="algorithm_coverage/">Algorithm Coverage</a> and <a href="known_limitations/">Known Limitations</a>; the headline items:</p>
 <ul>
-<li><strong>Not implemented</strong>: SOWD. traj-dist exposes <code>sowd_grid()</code> (kernel <code>sowd.pyx</code>); traj-dist-rs has no SOWD function, no <code>Metric</code> factory and no <code>DistanceAlgorithm</code> variant, so <code>traj_dist_rs.sowd_grid(...)</code> raises <code>AttributeError</code></li>
-<li><strong>Not everywhere</strong>: Frechet, Discret Frechet and EDwP are Euclidean-only. traj-dist restricts Frechet and Discret Frechet to <code>euclidean</code> too, and adds no EDwP at all</li>
+<li><strong>SOWD: ported, different surface</strong>: <code>traj_dist_rs.sowd(t1, t2, precision=7)</code> covers traj-dist's <code>sowd_grid(t1, t2, type_d="spherical", converted=False, precision=p)</code> and <code>Metric.sowd(precision=...)</code> powers <code>pdist</code> / <code>cdist</code> (one shared lattice per batch - upstream's intended batch flow, which upstream's <code>pdist(metric="sowd_grid")</code> never actually delivered). There is no <code>converted</code> parameter, degenerate inputs follow this library's <code>NaN</code> / <code>Infinity</code> / <code>f64::MAX</code> contract instead of raising <code>IndexError</code>, and cell paths with consecutive duplicates no longer return <code>inf</code>. Values match upstream bit-for-bit on the golden corpus. Details: <a href="algorithm_coverage/#sowd-what-it-measures-and-where-it-diverges">Algorithm Coverage</a></li>
+<li><strong>Not everywhere</strong>: continuous Fréchet is Euclidean-only (traj-dist restricts it to <code>euclidean</code> too). Discrete Fréchet and EDwP accept both distance types here since 1.1.0, where traj-dist is Euclidean-only for the former and has no EDwP at all</li>
 <li><strong>API differences</strong>: single-pair functions take a required <code>dist_type</code> (the <code>Metric</code> factories take <code>type_d</code>); <code>eps</code> and <code>g</code> are required where traj-dist defaults them to <code>200</code> and <code>(0, 0)</code>; DP-based algorithms return a <code>DpResult</code> (<code>.distance</code>) rather than a float; <code>pdist</code> / <code>cdist</code> take a <code>Metric</code> object rather than a metric name</li>
 <li><strong>Degenerate inputs signal differently</strong>: traj-dist returns <code>inf</code>, the magic number <code>9e100</code>, or raises <code>ZeroDivisionError</code> / <code>IndexError</code>. traj-dist-rs returns <code>NaN</code>, <code>Infinity</code>, or exactly <code>f64::MAX</code> (<code>1.7976931348623157e308</code>). A <code>math.isinf(d)</code> or <code>d == 9e100</code> check silently stops detecting anything</li>
 <li><strong>Known intentional divergence</strong>: spherical SSPD returns the mean of the two directional distances (per the SSPD definition); the unpatched traj-dist returns twice that value (upstream bug, see CHANGELOG 1.0.0-rc.6)</li>
 <li><strong>Known intentional divergence</strong>: <code>edr()</code> follows the paper definition (Chen et al., SIGMOD 2005, Definition 2): the DP base case is <code>pi[i][0] = i</code>, <code>pi[0][j] = j</code> and points match when the distance is <code>&lt;= eps</code>, so dropping leading points is no longer free and values can be larger than traj-dist returns (e.g. <code>[[0,0],[10,0],[11,0],[12,0]]</code> vs <code>[[10,0],[11,0],[12,0]]</code> with <code>eps=0.5</code>: 0.25 here vs 0.0 there). Use <code>edr_compat_traj_dist()</code> / <code>Metric.edr_compat_traj_dist()</code> to reproduce the original traj-dist behavior (zero-initialized boundary, strict <code>&lt;</code>) bit-for-bit</li>
 <li><strong>Behavior change (no compat entry, on purpose)</strong>: <code>frechet()</code> now computes the continuous Fréchet distance exactly, via an exact Eiter–Mannila decision predicate (directional free-space propagation) bisected to machine precision. The previous implementation, inherited from traj-dist, was a defective approximation: e.g. <code>[[0,0],[10,0]]</code> vs <code>[[0,0],[5,10],[10,0]]</code> returned 8.94427190999916, below the provable lower bound 10.0, and results could violate <code>d_cont &lt;= d_discrete</code>. Values will change systematically, usually upward. Unlike <code>edr</code>, no <code>frechet_compat_traj_dist()</code> is offered: the old numbers were errors, not an alternative convention.</li>
-<li><strong>Performance</strong>: ~6.0x faster than Cython implementation on average (~8.0x for Euclidean distances; ~239x vs. the pure-Python traj-dist implementation). See <code>mk_docs/docs/performance.md</code> for the full 1.0.0 benchmark.</li>
+<li><strong>Performance</strong>: ~17.5x faster than Cython implementation on average (~7.5x for Euclidean distances; ~27.5x for spherical; ~251x vs. the pure-Python traj-dist implementation). See <a href="performance/">Performance</a> for the full 1.1.0 benchmark.</li>
 </ul>
 
 

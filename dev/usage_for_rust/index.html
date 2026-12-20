@@ -385,6 +385,21 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Using Spherical Distance">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#sowd-grid-based-coverage-similarity" class="md-nav__link">
+    <span class="md-ellipsis">
+      SOWD: Grid-Based Coverage Similarity
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -643,6 +658,46 @@
   
   
     <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    FAQ & Recipes
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../migrating_from_traj_dist/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Migrating from traj-dist
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../performance/" class="md-nav__link">
         
   
@@ -764,6 +819,21 @@
       Using Spherical Distance
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Using Spherical Distance">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#sowd-grid-based-coverage-similarity" class="md-nav__link">
+    <span class="md-ellipsis">
+      SOWD: Grid-Based Coverage Similarity
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -2016,7 +2086,10 @@ Licensed under the Apache License, Version 2.0.
 <li><a href="#import-and-setup">Import and Setup</a></li>
 <li><a href="#basic-concepts">Basic Concepts</a></li>
 <li><a href="#basic-usage">Basic Usage</a></li>
-<li><a href="#using-spherical-distance">Using Spherical Distance</a></li>
+<li><a href="#using-spherical-distance">Using Spherical Distance</a><ul>
+<li><a href="#sowd-grid-based-coverage-similarity">SOWD: Grid-Based Coverage Similarity</a></li>
+</ul>
+</li>
 <li><a href="#algorithms-with-parameters">Algorithms with Parameters</a></li>
 <li><a href="#comparing-all-algorithms">Comparing All Algorithms</a></li>
 <li><a href="#using-dpresult">Using DpResult</a></li>
@@ -2198,8 +2271,15 @@ use traj_dist_rs::distance::spherical::{SphericalTrajectoryCache, great_circle_d
 <li><strong>EDR</strong>: Edit Distance on Real sequence</li>
 <li><strong>ERP</strong>: Edit distance with Real Penalty</li>
 <li><strong>Discret Frechet</strong>: Discrete Fréchet Distance</li>
+<li><strong>Frechet</strong>: continuous Fréchet Distance (exact)</li>
+<li><strong>EDwP</strong>: Edit Distance with Projections</li>
+<li><strong>SOWD</strong>: Symmetrized One-Way Distance (grid/cell based)</li>
 </ul>
-<p>Each algorithm supports both Euclidean (Cartesian) and Spherical (Haversine) distance calculations.</p>
+<p>All measures except the continuous Frechet distance support both Euclidean
+(Cartesian) and Spherical (Haversine, output in metres) distance calculations;
+discrete Frechet and EDwP gained their spherical branch in 1.1.0. SOWD is the
+mirror case: it compares trajectories on a geohash cell lattice, is Spherical-only
+and takes no distance type.</p>
 </div>
 </div>
 </div>
@@ -2530,18 +2610,23 @@ println!("SSPD spherical distance: {:.2} meters", sspd_dist);
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=params-title">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=4fb27f4e">
 <div class="jp-Cell-inputWrapper">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h2 id="algorithms-with-parameters">Algorithms with Parameters<a class="anchor-link" href="#algorithms-with-parameters">¶</a></h2><p>Some algorithms require additional parameters:</p>
+<h3 id="sowd-grid-based-coverage-similarity">SOWD: Grid-Based Coverage Similarity<a class="anchor-link" href="#sowd-grid-based-coverage-similarity">¶</a></h3><p>SOWD (Symmetrized One-Way Distance) compares trajectories as sets of visited
+geohash cells instead of polylines - a coverage similarity. It is Spherical-only
+(the lattice is built from lon/lat), takes a <code>precision</code> (geohash length, 1..=12)
+instead of a distance type, and returns a distance in cell-index units: 0.0 means
+both trajectories rasterize to the same cell path. It matches traj-dist's
+<code>sowd_grid(..., type_d="spherical", converted=False)</code> bit-for-bit.</p>
 </div>
 </div>
 </div>
 </div><div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=params-data">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=25872113">
 <div class="jp-Cell-inputWrapper">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -2559,6 +2644,117 @@ println!("SSPD spherical distance: {:.2} meters", sspd_dist);
 </div>
 </clipboard-copy>
 </div>
+<div class="highlight-ipynb hl-rust"><pre><span></span><span class="k">use</span><span class="w"> </span><span class="n">traj_dist_rs</span><span class="p">::</span><span class="n">distance</span><span class="p">::</span><span class="n">sowd</span><span class="p">::</span><span class="n">sowd_grid</span><span class="p">;</span>
+
+<span class="c1">// SOWD on the NYC trajectories defined above (geo_traj1, geo_traj2)</span>
+<span class="k">for</span><span class="w"> </span><span class="n">precision</span><span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="p">[</span><span class="mi">5</span><span class="p">,</span><span class="w"> </span><span class="mi">7</span><span class="p">]</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">let</span><span class="w"> </span><span class="n">d</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">sowd_grid</span><span class="p">(</span><span class="o">&amp;</span><span class="n">geo_traj1</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">geo_traj2</span><span class="p">,</span><span class="w"> </span><span class="n">precision</span><span class="p">);</span>
+<span class="w">    </span><span class="fm">println!</span><span class="p">(</span><span class="s">"SOWD (precision={}): {:.4} (cell-index units)"</span><span class="p">,</span><span class="w"> </span><span class="n">precision</span><span class="p">,</span><span class="w"> </span><span class="n">d</span><span class="p">);</span>
+<span class="p">}</span>
+
+<span class="c1">// Self-similarity is exactly 0</span>
+<span class="fm">println!</span><span class="p">(</span><span class="s">"SOWD vs itself: {}"</span><span class="p">,</span><span class="w"> </span><span class="n">sowd_grid</span><span class="p">(</span><span class="o">&amp;</span><span class="n">geo_traj1</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">geo_traj1</span><span class="p">,</span><span class="w"> </span><span class="mi">7</span><span class="p">));</span>
+
+<span class="c1">// Batch: Metric with the SOWD variant rasterizes the whole batch onto ONE</span>
+<span class="c1">// shared lattice (pdist/cdist in distance::batch)</span>
+<span class="kd">let</span><span class="w"> </span><span class="n">metric</span><span class="p">:</span><span class="w"> </span><span class="nc">Metric</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Metric</span><span class="p">::</span><span class="n">new</span><span class="p">(</span>
+<span class="w">    </span><span class="n">DistanceAlgorithm</span><span class="p">::</span><span class="n">SOWD</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">precision</span><span class="p">:</span><span class="w"> </span><span class="mi">6</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="n">DistanceType</span><span class="p">::</span><span class="n">Spherical</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="p">.</span><span class="n">unwrap</span><span class="p">();</span>
+<span class="kd">let</span><span class="w"> </span><span class="n">dists</span><span class="p">:</span><span class="w"> </span><span class="nb">Vec</span><span class="o">&lt;</span><span class="kt">f64</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">pdist</span><span class="p">(</span><span class="o">&amp;</span><span class="p">[</span><span class="n">geo_traj1</span><span class="p">.</span><span class="n">clone</span><span class="p">(),</span><span class="w"> </span><span class="n">geo_traj2</span><span class="p">.</span><span class="n">clone</span><span class="p">()],</span><span class="w"> </span><span class="o">&amp;</span><span class="n">metric</span><span class="p">,</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="kc">false</span><span class="p">).</span><span class="n">unwrap</span><span class="p">();</span>
+<span class="fm">println!</span><span class="p">(</span><span class="s">"pdist SOWD: {:?}"</span><span class="p">,</span><span class="w"> </span><span class="n">dists</span><span class="p">);</span>
+</pre></div>
+<div class="clipboard-copy-txt" id="cell-8">use traj_dist_rs::distance::sowd::sowd_grid;
+
+// SOWD on the NYC trajectories defined above (geo_traj1, geo_traj2)
+for precision in [5, 7] {
+    let d = sowd_grid(&amp;geo_traj1, &amp;geo_traj2, precision);
+    println!("SOWD (precision={}): {:.4} (cell-index units)", precision, d);
+}
+
+// Self-similarity is exactly 0
+println!("SOWD vs itself: {}", sowd_grid(&amp;geo_traj1, &amp;geo_traj1, 7));
+
+// Batch: Metric with the SOWD variant rasterizes the whole batch onto ONE
+// shared lattice (pdist/cdist in distance::batch)
+let metric: Metric = Metric::new(
+    DistanceAlgorithm::SOWD { precision: 6 },
+    DistanceType::Spherical,
+)
+.unwrap();
+let dists: Vec<f64> = pdist(&amp;[geo_traj1.clone(), geo_traj2.clone()], &amp;metric, false, false).unwrap();
+println!("pdist SOWD: {:?}", dists);
+</f64></div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell-outputWrapper">
+<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
+</div>
+<div class="jp-OutputArea jp-Cell-outputArea">
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
+<pre>SOWD (precision=5): 0.2500 (cell-index units)
+</pre>
+</div>
+</div>
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
+<pre>SOWD (precision=7): 9.3405 (cell-index units)
+</pre>
+</div>
+</div>
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
+<pre>SOWD vs itself: 0
+</pre>
+</div>
+</div>
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
+<pre>pdist SOWD: [1.2541406121070549]
+</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=params-title">
+<div class="jp-Cell-inputWrapper">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h2 id="algorithms-with-parameters">Algorithms with Parameters<a class="anchor-link" href="#algorithms-with-parameters">¶</a></h2><p>Some algorithms require additional parameters:</p>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=params-data">
+<div class="jp-Cell-inputWrapper">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [10]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="CodeMirror cm-s-jupyter">
+<div class="zeroclipboard-container">
+<clipboard-copy for="cell-9">
+<div>
+<span class="notice" hidden="">Copied!</span>
+<svg aria-hidden="true" class="clipboard-copy-icon" data-view-component="true" height="20" version="1.1" viewbox="0 0 16 16" width="20">
+<path d="M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 010 1.5h-1.5a.25.25 0 00-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 00.25-.25v-1.5a.75.75 0 011.5 0v1.5A1.75 1.75 0 019.25 16h-7.5A1.75 1.75 0 010 14.25v-7.5z" fill="currentColor" fill-rule="evenodd"></path>
+<path d="M5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0114.25 11h-7.5A1.75 1.75 0 015 9.25v-7.5zm1.75-.25a.25.25 0 00-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 00.25-.25v-7.5a.25.25 0 00-.25-.25h-7.5z" fill="currentColor" fill-rule="evenodd"></path>
+</svg>
+</div>
+</clipboard-copy>
+</div>
 <div class="highlight-ipynb hl-rust"><pre><span></span><span class="kd">let</span><span class="w"> </span><span class="n">traj1</span><span class="p">:</span><span class="w"> </span><span class="nb">Vec</span><span class="o">&lt;</span><span class="p">[</span><span class="kt">f64</span><span class="p">;</span><span class="w"> </span><span class="mi">2</span><span class="p">]</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="fm">vec!</span><span class="p">[[</span><span class="mf">0.0</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0</span><span class="p">],</span><span class="w"> </span><span class="p">[</span><span class="mf">1.0</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">],</span><span class="w"> </span><span class="p">[</span><span class="mf">2.0</span><span class="p">,</span><span class="w"> </span><span class="mf">2.0</span><span class="p">],</span><span class="w"> </span><span class="p">[</span><span class="mf">3.0</span><span class="p">,</span><span class="w"> </span><span class="mf">3.0</span><span class="p">]];</span>
 <span class="kd">let</span><span class="w"> </span><span class="n">traj2</span><span class="p">:</span><span class="w"> </span><span class="nb">Vec</span><span class="o">&lt;</span><span class="p">[</span><span class="kt">f64</span><span class="p">;</span><span class="w"> </span><span class="mi">2</span><span class="p">]</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="fm">vec!</span><span class="p">[[</span><span class="mf">0.5</span><span class="p">,</span><span class="w"> </span><span class="mf">0.5</span><span class="p">],</span><span class="w"> </span><span class="p">[</span><span class="mf">1.5</span><span class="p">,</span><span class="w"> </span><span class="mf">1.5</span><span class="p">],</span><span class="w"> </span><span class="p">[</span><span class="mf">2.5</span><span class="p">,</span><span class="w"> </span><span class="mf">2.5</span><span class="p">],</span><span class="w"> </span><span class="p">[</span><span class="mf">3.5</span><span class="p">,</span><span class="w"> </span><span class="mf">3.5</span><span class="p">]];</span>
 
@@ -2566,7 +2762,7 @@ println!("SSPD spherical distance: {:.2} meters", sspd_dist);
 <span class="fm">println!</span><span class="p">(</span><span class="s">"Trajectory 1: {:?}"</span><span class="p">,</span><span class="w"> </span><span class="n">traj1</span><span class="p">);</span>
 <span class="fm">println!</span><span class="p">(</span><span class="s">"Trajectory 2: {:?}"</span><span class="p">,</span><span class="w"> </span><span class="n">traj2</span><span class="p">);</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-8">let traj1: Vec&lt;[f64; 2]&gt; = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0], [3.0, 3.0]];
+<div class="clipboard-copy-txt" id="cell-9">let traj1: Vec&lt;[f64; 2]&gt; = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0], [3.0, 3.0]];
 let traj2: Vec&lt;[f64; 2]&gt; = vec![[0.5, 0.5], [1.5, 1.5], [2.5, 2.5], [3.5, 3.5]];
 
 println!("Using trajectories with parameters:");
@@ -2610,10 +2806,10 @@ println!("Trajectory 2: {:?}", traj2);</div>
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [10]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [11]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="CodeMirror cm-s-jupyter">
 <div class="zeroclipboard-container">
-<clipboard-copy for="cell-9">
+<clipboard-copy for="cell-10">
 <div>
 <span class="notice" hidden="">Copied!</span>
 <svg aria-hidden="true" class="clipboard-copy-icon" data-view-component="true" height="20" version="1.1" viewbox="0 0 16 16" width="20">
@@ -2645,7 +2841,7 @@ println!("Trajectory 2: {:?}", traj2);</div>
 <span class="w">    </span><span class="fm">println!</span><span class="p">(</span><span class="s">"ERP distance (g=[0,0]): {:.6}"</span><span class="p">,</span><span class="w"> </span><span class="n">erp_dist</span><span class="p">);</span>
 <span class="p">}</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-9">// LCSS with epsilon parameter - threshold for point matching
+<div class="clipboard-copy-txt" id="cell-10">// LCSS with epsilon parameter - threshold for point matching
 {
     let calculator_lcss = TrajectoryCalculator::new(&amp;traj1, &amp;traj2, DistanceType::Euclidean);
     let lcss_dist = lcss(&amp;calculator_lcss, 1.0, false);
@@ -2696,7 +2892,7 @@ println!("Trajectory 2: {:?}", traj2);</div>
 </div>
 </div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
-<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[10]:</div>
+<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[11]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain">
 <pre>()</pre>
 </div>
@@ -2721,10 +2917,10 @@ println!("Trajectory 2: {:?}", traj2);</div>
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [11]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [12]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="CodeMirror cm-s-jupyter">
 <div class="zeroclipboard-container">
-<clipboard-copy for="cell-10">
+<clipboard-copy for="cell-11">
 <div>
 <span class="notice" hidden="">Copied!</span>
 <svg aria-hidden="true" class="clipboard-copy-icon" data-view-component="true" height="20" version="1.1" viewbox="0 0 16 16" width="20">
@@ -2742,7 +2938,7 @@ println!("Trajectory 2: {:?}", traj2);</div>
 <span class="fm">println!</span><span class="p">(</span><span class="s">"Trajectory 1: {:?}"</span><span class="p">,</span><span class="w"> </span><span class="n">traj1</span><span class="p">);</span>
 <span class="fm">println!</span><span class="p">(</span><span class="s">"Trajectory 2: {:?}"</span><span class="p">,</span><span class="w"> </span><span class="n">traj2</span><span class="p">);</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-10">// Create sample trajectories
+<div class="clipboard-copy-txt" id="cell-11">// Create sample trajectories
 let traj1: Vec&lt;[f64; 2]&gt; = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]];
 let traj2: Vec&lt;[f64; 2]&gt; = vec![[0.0, 1.0], [1.0, 0.0], [2.0, 1.0]];
 
@@ -2787,10 +2983,10 @@ println!("Trajectory 2: {:?}", traj2);</div>
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [12]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [13]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="CodeMirror cm-s-jupyter">
 <div class="zeroclipboard-container">
-<clipboard-copy for="cell-11">
+<clipboard-copy for="cell-12">
 <div>
 <span class="notice" hidden="">Copied!</span>
 <svg aria-hidden="true" class="clipboard-copy-icon" data-view-component="true" height="20" version="1.1" viewbox="0 0 16 16" width="20">
@@ -2848,7 +3044,7 @@ println!("Trajectory 2: {:?}", traj2);</div>
 <span class="w">    </span><span class="fm">println!</span><span class="p">(</span><span class="s">"ERP (standard): {:.6}"</span><span class="p">,</span><span class="w"> </span><span class="n">erp_standard_dist</span><span class="p">);</span>
 <span class="p">}</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-11">// Calculate all available distances
+<div class="clipboard-copy-txt" id="cell-12">// Calculate all available distances
 
 // Standard algorithms without parameters
 let sspd_dist: f64 = sspd(&amp;traj1, &amp;traj2, DistanceType::Euclidean);
@@ -2960,7 +3156,7 @@ let gap_point: [f64; 2] = [0.0, 0.0];
 </div>
 </div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
-<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[12]:</div>
+<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[13]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain">
 <pre>()</pre>
 </div>
@@ -2985,10 +3181,10 @@ let gap_point: [f64; 2] = [0.0, 0.0];
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [13]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [14]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="CodeMirror cm-s-jupyter">
 <div class="zeroclipboard-container">
-<clipboard-copy for="cell-12">
+<clipboard-copy for="cell-13">
 <div>
 <span class="notice" hidden="">Copied!</span>
 <svg aria-hidden="true" class="clipboard-copy-icon" data-view-component="true" height="20" version="1.1" viewbox="0 0 16 16" width="20">
@@ -3019,7 +3215,7 @@ let gap_point: [f64; 2] = [0.0, 0.0];
 <span class="w">    </span><span class="fm">println!</span><span class="p">(</span><span class="s">"Has matrix: {}"</span><span class="p">,</span><span class="w"> </span><span class="n">result_no_matrix</span><span class="p">.</span><span class="n">matrix</span><span class="p">.</span><span class="n">is_some</span><span class="p">());</span>
 <span class="p">}</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-12">let traj1: Vec&lt;[f64; 2]&gt; = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]];
+<div class="clipboard-copy-txt" id="cell-13">let traj1: Vec&lt;[f64; 2]&gt; = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]];
 let traj2: Vec&lt;[f64; 2]&gt; = vec![[0.1, 0.1], [1.1, 1.1], [2.1, 2.1]];
 
 
@@ -3076,7 +3272,7 @@ let traj2: Vec&lt;[f64; 2]&gt; = vec![[0.1, 0.1], [1.1, 1.1], [2.1, 2.1]];
 </div>
 </div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
-<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[13]:</div>
+<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[14]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain">
 <pre>()</pre>
 </div>
@@ -3104,10 +3300,10 @@ below is built with <code>.unwrap()</code>:</p>
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [14]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [15]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="CodeMirror cm-s-jupyter">
 <div class="zeroclipboard-container">
-<clipboard-copy for="cell-13">
+<clipboard-copy for="cell-14">
 <div>
 <span class="notice" hidden="">Copied!</span>
 <svg aria-hidden="true" class="clipboard-copy-icon" data-view-component="true" height="20" version="1.1" viewbox="0 0 16 16" width="20">
@@ -3140,7 +3336,7 @@ below is built with <code>.unwrap()</code>:</p>
 <span class="fm">println!</span><span class="p">(</span><span class="s">"Number of pairwise distances: {}"</span><span class="p">,</span><span class="w"> </span><span class="n">distances</span><span class="p">.</span><span class="n">len</span><span class="p">());</span>
 <span class="fm">println!</span><span class="p">(</span><span class="s">"Distances: {:?}"</span><span class="p">,</span><span class="w"> </span><span class="n">distances</span><span class="p">);</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-13">// List of trajectories
+<div class="clipboard-copy-txt" id="cell-14">// List of trajectories
 let trajectories: Vec<vec<[f64; 2]="">&gt; = vec![
     vec![[0.0, 0.0], [1.0, 1.0]],
     vec![[0.1, 0.1], [1.1, 1.1]],
@@ -3211,10 +3407,10 @@ println!("Distances: {:?}", distances);</f64></vec<[f64;></div>
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [15]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [16]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="CodeMirror cm-s-jupyter">
 <div class="zeroclipboard-container">
-<clipboard-copy for="cell-14">
+<clipboard-copy for="cell-15">
 <div>
 <span class="notice" hidden="">Copied!</span>
 <svg aria-hidden="true" class="clipboard-copy-icon" data-view-component="true" height="20" version="1.1" viewbox="0 0 16 16" width="20">
@@ -3258,7 +3454,7 @@ println!("Distances: {:?}", distances);</f64></vec<[f64;></div>
 <span class="w">    </span><span class="fm">println!</span><span class="p">(</span><span class="s">"  {:?}"</span><span class="p">,</span><span class="w"> </span><span class="n">dis</span><span class="p">);</span>
 <span class="p">}</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-14">// Two collections of trajectories
+<div class="clipboard-copy-txt" id="cell-15">// Two collections of trajectories
 let trajectories_a: Vec<vec<[f64; 2]="">&gt; = vec![
     vec![[0.0, 0.0], [1.0, 1.0]],
     vec![[0.1, 0.1], [1.1, 1.1]],
@@ -3363,7 +3559,7 @@ for dis in distance_matrix.iter() {
 </div>
 </div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
-<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[15]:</div>
+<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[16]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain">
 <pre>()</pre>
 </div>
@@ -3388,10 +3584,10 @@ for dis in distance_matrix.iter() {
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [16]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [17]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="CodeMirror cm-s-jupyter">
 <div class="zeroclipboard-container">
-<clipboard-copy for="cell-15">
+<clipboard-copy for="cell-16">
 <div>
 <span class="notice" hidden="">Copied!</span>
 <svg aria-hidden="true" class="clipboard-copy-icon" data-view-component="true" height="20" version="1.1" viewbox="0 0 16 16" width="20">
@@ -3435,7 +3631,7 @@ for dis in distance_matrix.iter() {
 <span class="fm">println!</span><span class="p">(</span><span class="s">"Speedup: {:.2}x"</span><span class="p">,</span><span class="w"> </span><span class="n">seq_time</span><span class="p">.</span><span class="n">as_secs_f64</span><span class="p">()</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">par_time</span><span class="p">.</span><span class="n">as_secs_f64</span><span class="p">());</span>
 <span class="fm">println!</span><span class="p">(</span><span class="s">"Results match: {}"</span><span class="p">,</span><span class="w"> </span><span class="n">distances_seq</span><span class="p">.</span><span class="n">len</span><span class="p">()</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">distances_par</span><span class="p">.</span><span class="n">len</span><span class="p">());</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-15">use std::time::Instant;
+<div class="clipboard-copy-txt" id="cell-16">use std::time::Instant;
 
 // Create a larger dataset
 let trajectories: Vec<vec<[f64; 2]="">&gt; = (0..10)
@@ -3486,21 +3682,21 @@ println!("Results match: {}", distances_seq.len() == distances_par.len());</f64>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>Sequential time: 1.187s
+<pre>Sequential time: 1.834s
 </pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>Parallel time: 0.424s
+<pre>Parallel time: 0.632s
 </pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>Speedup: 2.80x
+<pre>Speedup: 2.90x
 </pre>
 </div>
 </div>
@@ -3531,10 +3727,10 @@ println!("Results match: {}", distances_seq.len() == distances_par.len());</f64>
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [17]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [18]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="CodeMirror cm-s-jupyter">
 <div class="zeroclipboard-container">
-<clipboard-copy for="cell-16">
+<clipboard-copy for="cell-17">
 <div>
 <span class="notice" hidden="">Copied!</span>
 <svg aria-hidden="true" class="clipboard-copy-icon" data-view-component="true" height="20" version="1.1" viewbox="0 0 16 16" width="20">
@@ -3568,7 +3764,7 @@ println!("Results match: {}", distances_seq.len() == distances_par.len());</f64>
 <span class="fm">println!</span><span class="p">(</span><span class="s">"DTW distance: {:.4}"</span><span class="p">,</span><span class="w"> </span><span class="n">distances_dtw</span><span class="p">[</span><span class="mi">0</span><span class="p">]);</span>
 <span class="fm">println!</span><span class="p">(</span><span class="s">"LCSS distance: {:.4}"</span><span class="p">,</span><span class="w"> </span><span class="n">distances_lcss</span><span class="p">[</span><span class="mi">0</span><span class="p">]);</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-16">let traj1: Vec&lt;[f64; 2]&gt; = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]];
+<div class="clipboard-copy-txt" id="cell-17">let traj1: Vec&lt;[f64; 2]&gt; = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]];
 let traj2: Vec&lt;[f64; 2]&gt; = vec![[0.1, 0.1], [1.1, 1.1], [2.1, 2.1]];
 
 // Create metrics for different algorithms
@@ -3640,10 +3836,10 @@ println!("LCSS distance: {:.4}", distances_lcss[0]);</f64></f64></f64></vec<[f64
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [18]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [19]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="CodeMirror cm-s-jupyter">
 <div class="zeroclipboard-container">
-<clipboard-copy for="cell-17">
+<clipboard-copy for="cell-18">
 <div>
 <span class="notice" hidden="">Copied!</span>
 <svg aria-hidden="true" class="clipboard-copy-icon" data-view-component="true" height="20" version="1.1" viewbox="0 0 16 16" width="20">
@@ -3697,7 +3893,7 @@ println!("LCSS distance: {:.4}", distances_lcss[0]);</f64></f64></f64></vec<[f64
 <span class="w">    </span><span class="fm">println!</span><span class="p">(</span><span class="s">"Discret Frechet: {:.6}s, distance: {:.6}"</span><span class="p">,</span><span class="w"> </span><span class="n">frechet_time</span><span class="p">.</span><span class="n">as_secs_f64</span><span class="p">(),</span><span class="w"> </span><span class="n">result_frechet</span><span class="p">);</span>
 <span class="p">}</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-17">use std::time::Instant;
+<div class="clipboard-copy-txt" id="cell-18">use std::time::Instant;
 
 // Create random trajectory
 fn create_random_trajectory(length: usize) -&gt; Vec&lt;[f64; 2]&gt; {
@@ -3758,7 +3954,7 @@ println!("Hausdorff: {:.6}s, distance: {:.6}", hausdorff_time.as_secs_f64(), res
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>SSPD: 0.000005s, distance: 0.000000
+<pre>SSPD: 0.000004s, distance: 0.000000
 </pre>
 </div>
 </div>
@@ -3784,7 +3980,7 @@ println!("Hausdorff: {:.6}s, distance: {:.6}", hausdorff_time.as_secs_f64(), res
 </div>
 </div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
-<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[18]:</div>
+<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[19]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain">
 <pre>()</pre>
 </div>
@@ -3809,10 +4005,10 @@ println!("Hausdorff: {:.6}s, distance: {:.6}", hausdorff_time.as_secs_f64(), res
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [19]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [20]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="CodeMirror cm-s-jupyter">
 <div class="zeroclipboard-container">
-<clipboard-copy for="cell-18">
+<clipboard-copy for="cell-19">
 <div>
 <span class="notice" hidden="">Copied!</span>
 <svg aria-hidden="true" class="clipboard-copy-icon" data-view-component="true" height="20" version="1.1" viewbox="0 0 16 16" width="20">
@@ -3840,7 +4036,7 @@ println!("Hausdorff: {:.6}s, distance: {:.6}", hausdorff_time.as_secs_f64(), res
 <span class="fm">println!</span><span class="p">(</span><span class="s">"GPS Trajectory 1 (first 3 points): {:?}"</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">gps_traj1</span><span class="p">[</span><span class="o">..</span><span class="mi">3</span><span class="p">]);</span>
 <span class="fm">println!</span><span class="p">(</span><span class="s">"GPS Trajectory 2 (first 3 points): {:?}"</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">gps_traj2</span><span class="p">[</span><span class="o">..</span><span class="mi">3</span><span class="p">]);</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-18">// Example with GPS-like data
+<div class="clipboard-copy-txt" id="cell-19">// Example with GPS-like data
 fn create_gps_trajectory(start_lat: f64, start_lon: f64, num_points: usize) -&gt; Vec&lt;[f64; 2]&gt; {
     (0..num_points)
         .map(|i| {
@@ -3868,14 +4064,14 @@ println!("GPS Trajectory 2 (first 3 points): {:?}", &amp;gps_traj2[..3]);</f64><
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>GPS Trajectory 1 (first 3 points): [[-74.0015868539965, 40.70444387286798], [-73.99541094590965, 40.70810979038035], [-73.99544178968252, 40.71741680375725]]
+<pre>GPS Trajectory 1 (first 3 points): [[-74.00335835474475, 40.70897555096674], [-74.01482137066607, 40.70681960086728], [-74.01164419839654, 40.71114329081066]]
 </pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>GPS Trajectory 2 (first 3 points): [[-74.00021999715712, 40.72037089233133], [-74.01292089381822, 40.72369335443807], [-74.00655266503564, 40.71496622443891]]
+<pre>GPS Trajectory 2 (first 3 points): [[-74.00292977202288, 40.71940779883068], [-74.0107067610686, 40.706684059792565], [-74.0041649969927, 40.711575165143344]]
 </pre>
 </div>
 </div>
@@ -3888,10 +4084,10 @@ println!("GPS Trajectory 2 (first 3 points): {:?}", &amp;gps_traj2[..3]);</f64><
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [20]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [21]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="CodeMirror cm-s-jupyter">
 <div class="zeroclipboard-container">
-<clipboard-copy for="cell-19">
+<clipboard-copy for="cell-20">
 <div>
 <span class="notice" hidden="">Copied!</span>
 <svg aria-hidden="true" class="clipboard-copy-icon" data-view-component="true" height="20" version="1.1" viewbox="0 0 16 16" width="20">
@@ -3914,7 +4110,7 @@ println!("GPS Trajectory 2 (first 3 points): {:?}", &amp;gps_traj2[..3]);</f64><
 <span class="kd">let</span><span class="w"> </span><span class="n">hausdorff_dist</span><span class="p">:</span><span class="w"> </span><span class="kt">f64</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">hausdorff</span><span class="p">(</span><span class="o">&amp;</span><span class="n">gps_traj1</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">gps_traj2</span><span class="p">,</span><span class="w"> </span><span class="n">DistanceType</span><span class="p">::</span><span class="n">Spherical</span><span class="p">);</span>
 <span class="fm">println!</span><span class="p">(</span><span class="s">"Hausdorff spherical distance: {:.2} meters"</span><span class="p">,</span><span class="w"> </span><span class="n">hausdorff_dist</span><span class="p">);</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-19">// Calculate distances using spherical distance for GPS coordinates
+<div class="clipboard-copy-txt" id="cell-20">// Calculate distances using spherical distance for GPS coordinates
 let sspd_dist: f64 = sspd(&amp;gps_traj1, &amp;gps_traj2, DistanceType::Spherical);
 println!("SSPD spherical distance: {:.2} meters", sspd_dist);
 
@@ -3937,21 +4133,21 @@ println!("Hausdorff spherical distance: {:.2} meters", hausdorff_dist);</div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>SSPD spherical distance: 254.27 meters
+<pre>SSPD spherical distance: 174.87 meters
 </pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>DTW spherical distance: 20049.255070652973 meters
+<pre>DTW spherical distance: 15908.168485743008 meters
 </pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>Hausdorff spherical distance: 953.92 meters
+<pre>Hausdorff spherical distance: 594.13 meters
 </pre>
 </div>
 </div>
@@ -3992,10 +4188,10 @@ println!("Hausdorff spherical distance: {:.2} meters", hausdorff_dist);</div>
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [21]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [22]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="CodeMirror cm-s-jupyter">
 <div class="zeroclipboard-container">
-<clipboard-copy for="cell-20">
+<clipboard-copy for="cell-21">
 <div>
 <span class="notice" hidden="">Copied!</span>
 <svg aria-hidden="true" class="clipboard-copy-icon" data-view-component="true" height="20" version="1.1" viewbox="0 0 16 16" width="20">
@@ -4016,7 +4212,7 @@ println!("Hausdorff spherical distance: {:.2} meters", hausdorff_dist);</div>
 
 <span class="n">print_coordinate</span><span class="p">(</span><span class="o">&amp;</span><span class="n">point</span><span class="p">);</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-20">// AsCoord is already imported above.
+<div class="clipboard-copy-txt" id="cell-21">// AsCoord is already imported above.
 
 let point: [f64; 2] = [3.0, 4.0];
 println!("Point coordinates: x={}, y={}", point.x(), point.y());
@@ -4072,10 +4268,10 @@ print_coordinate(&amp;point);</c:></div>
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [22]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [23]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="CodeMirror cm-s-jupyter">
 <div class="zeroclipboard-container">
-<clipboard-copy for="cell-21">
+<clipboard-copy for="cell-22">
 <div>
 <span class="notice" hidden="">Copied!</span>
 <svg aria-hidden="true" class="clipboard-copy-icon" data-view-component="true" height="20" version="1.1" viewbox="0 0 16 16" width="20">
@@ -4101,7 +4297,7 @@ print_coordinate(&amp;point);</c:></div>
 <span class="w">    </span><span class="fm">println!</span><span class="p">(</span><span class="s">"  Point {}: ({}, {})"</span><span class="p">,</span><span class="w"> </span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">p</span><span class="p">.</span><span class="n">x</span><span class="p">(),</span><span class="w"> </span><span class="n">p</span><span class="p">.</span><span class="n">y</span><span class="p">());</span>
 <span class="p">}</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-21">// CoordSequence and AsCoord are already imported above.
+<div class="clipboard-copy-txt" id="cell-22">// CoordSequence and AsCoord are already imported above.
 
 let trajectory: Vec&lt;[f64; 2]&gt; = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0], [3.0, 3.0]];
 
@@ -4188,7 +4384,7 @@ for i in 0..trajectory.len() {
 </div>
 </div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
-<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[22]:</div>
+<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[23]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain">
 <pre>()</pre>
 </div>
@@ -4219,10 +4415,10 @@ for i in 0..trajectory.len() {
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [23]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [24]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="CodeMirror cm-s-jupyter">
 <div class="zeroclipboard-container">
-<clipboard-copy for="cell-22">
+<clipboard-copy for="cell-23">
 <div>
 <span class="notice" hidden="">Copied!</span>
 <svg aria-hidden="true" class="clipboard-copy-icon" data-view-component="true" height="20" version="1.1" viewbox="0 0 16 16" width="20">
@@ -4249,7 +4445,7 @@ for i in 0..trajectory.len() {
 <span class="c1">// The same algorithm also accepts PrecomputedDistanceCalculator</span>
 <span class="c1">// (both implement DistanceCalculator - shown in the next cell)</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-22">// TrajectoryCalculator and DistanceType are already imported above.
+<div class="clipboard-copy-txt" id="cell-23">// TrajectoryCalculator and DistanceType are already imported above.
 // DistanceCalculator trait is used internally by algorithms (dtw, lcss, edr, erp, discret_frechet).
 // You interact with it by passing a calculator to an algorithm function.
 
@@ -4281,7 +4477,7 @@ let traj2: Vec&lt;[f64; 2]&gt; = vec![[0.0, 1.0], [1.0, 0.0], [2.0, 1.0]];
 </div>
 </div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
-<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[23]:</div>
+<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[24]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain">
 <pre>()</pre>
 </div>
@@ -4312,10 +4508,10 @@ let traj2: Vec&lt;[f64; 2]&gt; = vec![[0.0, 1.0], [1.0, 0.0], [2.0, 1.0]];
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [24]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [25]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="CodeMirror cm-s-jupyter">
 <div class="zeroclipboard-container">
-<clipboard-copy for="cell-23">
+<clipboard-copy for="cell-24">
 <div>
 <span class="notice" hidden="">Copied!</span>
 <svg aria-hidden="true" class="clipboard-copy-icon" data-view-component="true" height="20" version="1.1" viewbox="0 0 16 16" width="20">
@@ -4340,7 +4536,7 @@ let traj2: Vec&lt;[f64; 2]&gt; = vec![[0.0, 1.0], [1.0, 0.0], [2.0, 1.0]];
 <span class="w">    </span><span class="fm">println!</span><span class="p">(</span><span class="s">"DTW (Spherical): {:.4}"</span><span class="p">,</span><span class="w"> </span><span class="n">dtw</span><span class="p">(</span><span class="o">&amp;</span><span class="n">calc</span><span class="p">,</span><span class="w"> </span><span class="kc">false</span><span class="p">).</span><span class="n">distance</span><span class="p">);</span>
 <span class="p">}</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-23">// TrajectoryCalculator, DistanceType, dtw are already imported above.
+<div class="clipboard-copy-txt" id="cell-24">// TrajectoryCalculator, DistanceType, dtw are already imported above.
 
 let traj1: Vec&lt;[f64; 2]&gt; = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]];
 let traj2: Vec&lt;[f64; 2]&gt; = vec![[0.1, 0.1], [1.1, 1.1], [2.1, 2.1]];
@@ -4377,7 +4573,7 @@ let traj2: Vec&lt;[f64; 2]&gt; = vec![[0.1, 0.1], [1.1, 1.1], [2.1, 2.1]];
 </div>
 </div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
-<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[24]:</div>
+<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[25]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain">
 <pre>()</pre>
 </div>
@@ -4409,10 +4605,10 @@ let traj2: Vec&lt;[f64; 2]&gt; = vec![[0.1, 0.1], [1.1, 1.1], [2.1, 2.1]];
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [25]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [26]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="CodeMirror cm-s-jupyter">
 <div class="zeroclipboard-container">
-<clipboard-copy for="cell-24">
+<clipboard-copy for="cell-25">
 <div>
 <span class="notice" hidden="">Copied!</span>
 <svg aria-hidden="true" class="clipboard-copy-icon" data-view-component="true" height="20" version="1.1" viewbox="0 0 16 16" width="20">
@@ -4446,7 +4642,7 @@ let traj2: Vec&lt;[f64; 2]&gt; = vec![[0.1, 0.1], [1.1, 1.1], [2.1, 2.1]];
 <span class="w">    </span><span class="fm">println!</span><span class="p">(</span><span class="s">"DTW (trajectory):  {:.4}"</span><span class="p">,</span><span class="w"> </span><span class="n">dtw</span><span class="p">(</span><span class="o">&amp;</span><span class="n">calc</span><span class="p">,</span><span class="w"> </span><span class="kc">false</span><span class="p">).</span><span class="n">distance</span><span class="p">);</span>
 <span class="p">}</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-24">// TrajectoryCalculator, PrecomputedDistanceCalculator, DistanceType, dtw
+<div class="clipboard-copy-txt" id="cell-25">// TrajectoryCalculator, PrecomputedDistanceCalculator, DistanceType, dtw
 // are all already imported above.
 
 // Precomputed distance matrix in row-major order (index = row * ncols + col)
@@ -4492,7 +4688,7 @@ let traj2: Vec&lt;[f64; 2]&gt; = vec![[0.0, 0.0], [1.0, 0.0], [2.0, 0.0]];
 </div>
 </div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
-<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[25]:</div>
+<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[26]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain">
 <pre>()</pre>
 </div>
@@ -4585,10 +4781,10 @@ let traj2: Vec&lt;[f64; 2]&gt; = vec![[0.0, 0.0], [1.0, 0.0], [2.0, 0.0]];
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [26]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [27]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="CodeMirror cm-s-jupyter">
 <div class="zeroclipboard-container">
-<clipboard-copy for="cell-25">
+<clipboard-copy for="cell-26">
 <div>
 <span class="notice" hidden="">Copied!</span>
 <svg aria-hidden="true" class="clipboard-copy-icon" data-view-component="true" height="20" version="1.1" viewbox="0 0 16 16" width="20">
@@ -4618,7 +4814,7 @@ let traj2: Vec&lt;[f64; 2]&gt; = vec![[0.0, 0.0], [1.0, 0.0], [2.0, 0.0]];
 <span class="w">    </span><span class="fm">println!</span><span class="p">(</span><span class="s">"DTW spherical (auto-cached): {:.2} m"</span><span class="p">,</span><span class="w"> </span><span class="n">result</span><span class="p">.</span><span class="n">distance</span><span class="p">);</span>
 <span class="p">}</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-25">// TrajectoryCalculator automatically builds SphericalTrajectoryCache
+<div class="clipboard-copy-txt" id="cell-26">// TrajectoryCalculator automatically builds SphericalTrajectoryCache
 // when DistanceType::Spherical is selected — nothing extra needed.
 let geo_traj1: Vec&lt;[f64; 2]&gt; = vec![
     [-73.9857, 40.7484],
@@ -4653,7 +4849,7 @@ let geo_traj2: Vec&lt;[f64; 2]&gt; = vec![
 </div>
 </div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
-<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[26]:</div>
+<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[27]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain">
 <pre>()</pre>
 </div>
@@ -4678,10 +4874,10 @@ let geo_traj2: Vec&lt;[f64; 2]&gt; = vec![
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [27]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [28]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="CodeMirror cm-s-jupyter">
 <div class="zeroclipboard-container">
-<clipboard-copy for="cell-26">
+<clipboard-copy for="cell-27">
 <div>
 <span class="notice" hidden="">Copied!</span>
 <svg aria-hidden="true" class="clipboard-copy-icon" data-view-component="true" height="20" version="1.1" viewbox="0 0 16 16" width="20">
@@ -4718,7 +4914,7 @@ let geo_traj2: Vec&lt;[f64; 2]&gt; = vec![
 <span class="w">    </span><span class="p">}</span>
 <span class="p">}</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-26">// SphericalTrajectoryCache and great_circle_distance_cached are already imported above.
+<div class="clipboard-copy-txt" id="cell-27">// SphericalTrajectoryCache and great_circle_distance_cached are already imported above.
 
 let traj_a: Vec&lt;[f64; 2]&gt; = vec![
     [-73.9857, 40.7484],
@@ -4816,7 +5012,7 @@ for i in 0..n_a {
 </div>
 </div>
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
-<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[27]:</div>
+<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[28]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain">
 <pre>()</pre>
 </div>

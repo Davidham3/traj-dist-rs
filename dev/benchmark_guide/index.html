@@ -357,6 +357,46 @@
   
   
     <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    FAQ & Recipes
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../migrating_from_traj_dist/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Migrating from traj-dist
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../performance/" class="md-nav__link">
         
   
@@ -1066,13 +1106,15 @@
 <li><strong>EDR</strong> (Edit Distance on Real sequence)</li>
 <li><strong>ERP</strong> (Edit distance with Real Penalty)</li>
 <li><strong>Discret Frechet Distance</strong></li>
-<li><strong>EDwP</strong> (Edit Distance with Projections) — Euclidean distance only, no Cython implementation</li>
+<li><strong>EDwP</strong> (Edit Distance with Projections) — benchmarked on Euclidean distance only, no Cython implementation</li>
+<li><strong>SOWD</strong> (Symmetrized One-Way Distance) — spherical only, benchmarked at <code>precision=7</code></li>
 </ol>
 <p>Algorithms 1–6 support two distance types:
 - <strong>Euclidean</strong>: Euclidean distance based on 2D coordinates
 - <strong>Spherical</strong>: Haversine distance based on 2D coordinates (spherical distance)</p>
-<p>Algorithm 7 (Discret Frechet) is Euclidean-only — like the Cython baseline,
-which implements only its Euclidean variant.</p>
+<p>Algorithm 7 (Discret Frechet) is benchmarked on Euclidean only — the Cython
+baseline implements only its Euclidean variant (this library has accepted
+<code>spherical</code> here since 1.1.0, but there is no baseline time to compare against).</p>
 <p>EDR and ERP are benchmarked on the Rust side via <code>edr_compat_traj_dist</code> /
 <code>erp_compat_traj_dist</code>, so both sides compute the same convention as the Cython
 baseline (the paper-convention <code>edr</code> / <code>erp_standard</code> run the identical DP with
@@ -1083,7 +1125,8 @@ traj-dist kernel is known to be a defective approximation (e.g. it returns
 <code>[[0,0],[5,10],[10,0]]</code>), so its runtime does not measure the same computation.
 <code>traj-dist-rs</code> computes the exact value instead (exact decision predicate
 bisected to machine precision, O(n<em>m</em>log(1/tol))); see the CHANGELOG.</p>
-<p>Algorithm 8 (EDwP) only supports Euclidean distance. EDwP is benchmarked as Rust vs Python (using the reference Python implementation from <a href="https://github.com/changyanchuan/TrajCL">TrajCL</a>). There is no Cython implementation available for EDwP.</p>
+<p>Algorithm 8 (EDwP) is benchmarked on Euclidean distance only: the Python baseline from <a href="https://github.com/changyanchuan/TrajCL">TrajCL</a> is Euclidean-only, so that is the branch the speedup numbers cover (the spherical branch added in 1.1.0 has no benchmark counterpart). EDwP is benchmarked as Rust vs Python; there is no Cython implementation available for EDwP.</p>
+<p>Algorithm 9 (SOWD) is spherical-only and benchmarked at <code>precision=7</code>. On the traj-dist side the Cython entry is <code>sowd_grid(..., converted=False)</code>, which rasterizes with the Python <code>linecell</code> grid builder and then runs the Cython kernel; the Python baseline uses the same grid builder plus the pure-Python <code>pydist.sowd</code> kernel. There is no batch comparison for SOWD: upstream <code>pdist(metric="sowd_grid")</code> raises in every mode.</p>
 <h2 id="6-references">6. References</h2>
 <ul>
 <li><strong>traj-dist</strong>: Original Python/Cython implementation, with improved spherical distance precision</li>
@@ -1096,7 +1139,7 @@ bisected to machine precision, O(n<em>m</em>log(1/tol))); see the CHANGELOG.</p>
 - Submit an Issue to the traj-dist-rs repository
 - Submit a Pull Request to improve documentation or scripts</p>
 <hr />
-<p><strong>Last Updated</strong>: 2026-03-03</p>
+<p><strong>Last Updated</strong>: 2026-12-18</p>
 
 
 

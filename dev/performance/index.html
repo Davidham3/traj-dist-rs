@@ -11,7 +11,7 @@
         <link rel="canonical" href="https://davidham3.github.io/traj-dist-rs/dev/performance/">
       
       
-        <link rel="prev" href="../known_limitations/">
+        <link rel="prev" href="../migrating_from_traj_dist/">
       
       
         <link rel="next" href="../benchmark_guide/">
@@ -354,6 +354,46 @@
       
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    FAQ & Recipes
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../migrating_from_traj_dist/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Migrating from traj-dist
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
     
   
   
@@ -668,13 +708,13 @@
 <h1 id="performance-benchmark-report">Performance Benchmark Report</h1>
 <p>Benchmarks are summarized using the <strong>median runtime</strong>.</p>
 <blockquote>
-<p><strong>Provenance.</strong> Measured with <code>traj-dist-rs 1.0.0</code>. Regenerate with <code>scripts/benchmark/run_benchmark.sh</code>; a release that changed hot paths without regenerating this report leaves the numbers below describing the earlier version.</p>
+<p><strong>Provenance.</strong> Measured with <code>traj-dist-rs 1.1.0</code>. Regenerate with <code>scripts/benchmark/run_benchmark.sh</code>; a release that changed hot paths without regenerating this report leaves the numbers below describing the earlier version.</p>
 </blockquote>
 <h2 id="tldr">TL;DR</h2>
 <ul>
-<li><code>traj-dist-rs</code> is on average <strong>~239x faster</strong> than <code>traj-dist (Python)</code></li>
-<li><code>traj-dist-rs</code> is on average <strong>~6.0x faster</strong> than <code>traj-dist (Cython)</code></li>
-<li>Parallel batch execution reaches up to <strong>~44.7x speedup</strong> over <code>traj-dist (Cython)</code> on large inputs</li>
+<li><code>traj-dist-rs</code> is on average <strong>~251x faster</strong> than <code>traj-dist (Python)</code></li>
+<li><code>traj-dist-rs</code> is on average <strong>~17.5x faster</strong> than <code>traj-dist (Cython)</code></li>
+<li>Parallel batch execution reaches up to <strong>~64.5x speedup</strong> over <code>traj-dist (Cython)</code> on large inputs</li>
 </ul>
 <h2 id="benchmark-scope">Benchmark Scope</h2>
 <p>This report compares <code>traj-dist-rs</code>, <code>traj-dist (Cython)</code>, and <code>traj-dist (Python)</code>.</p>
@@ -683,12 +723,15 @@
 <li>DISCRET_FRECHET</li>
 <li>DTW</li>
 <li>EDR (measured via <code>edr_compat_traj_dist</code>, the convention implemented by the Cython baseline; the paper-convention <code>edr</code> runs the identical DP with identical runtime)</li>
-<li>EDWP (Euclidean only, no Cython implementation; Python baseline from <a href="https://github.com/changyanchuan/TrajCL">TrajCL</a>)</li>
+<li>EDWP (Euclidean; no Cython implementation, Python baseline from <a href="https://github.com/changyanchuan/TrajCL">TrajCL</a>)</li>
 <li>ERP</li>
 <li>HAUSDORFF</li>
 <li>LCSS</li>
 <li>SSPD</li>
+<li>SOWD (spherical only; <code>sowd_grid(..., converted=False, precision=7)</code> on the traj-dist side, i.e. Python geohash rasterizer plus Cython kernel, against the pure-Python kernel for the Python baseline)</li>
 </ul>
+<p>Not compared: the spherical branches of discrete FRECHET and EDWP, added in 1.1.0 -
+traj-dist has neither, so there is no counterpart to race against.</p>
 <p>Excluded: <strong>continuous FRECHET</strong>. Since 1.0.0-rc.6 the upstream traj-dist
 kernel is known to be a defective approximation (e.g. it returns
 8.94427190999916 instead of the exact 10.0 for <code>[[0,0],[10,0]]</code> vs
@@ -725,152 +768,162 @@ Batch benchmarks compare Rust and Cython implementations.</p>
 <tr>
 <td style="text-align: left;">DISCRET_FRECHET</td>
 <td style="text-align: left;">euclidean</td>
-<td style="text-align: left;">eps=None; g=None</td>
-<td style="text-align: left;">0.0012 ms</td>
-<td style="text-align: left;">0.0072 ms</td>
-<td style="text-align: left;">0.5961 ms</td>
-<td style="text-align: left;">6.00x</td>
-<td style="text-align: left;">496.75x</td>
+<td style="text-align: left;">eps=None; g=None; precision=None</td>
+<td style="text-align: left;">0.0013 ms</td>
+<td style="text-align: left;">0.0052 ms</td>
+<td style="text-align: left;">0.5235 ms</td>
+<td style="text-align: left;">4.00x</td>
+<td style="text-align: left;">402.65x</td>
 </tr>
 <tr>
 <td style="text-align: left;">DTW</td>
 <td style="text-align: left;">euclidean</td>
-<td style="text-align: left;">eps=None; g=None</td>
-<td style="text-align: left;">0.0010 ms</td>
-<td style="text-align: left;">0.0072 ms</td>
-<td style="text-align: left;">0.4956 ms</td>
-<td style="text-align: left;">7.20x</td>
-<td style="text-align: left;">495.60x</td>
+<td style="text-align: left;">eps=None; g=None; precision=None</td>
+<td style="text-align: left;">0.0009 ms</td>
+<td style="text-align: left;">0.0077 ms</td>
+<td style="text-align: left;">0.4372 ms</td>
+<td style="text-align: left;">8.50x</td>
+<td style="text-align: left;">485.78x</td>
 </tr>
 <tr>
 <td style="text-align: left;">DTW</td>
 <td style="text-align: left;">spherical</td>
-<td style="text-align: left;">eps=None; g=None</td>
-<td style="text-align: left;">0.0033 ms</td>
-<td style="text-align: left;">0.0103 ms</td>
-<td style="text-align: left;">0.4421 ms</td>
-<td style="text-align: left;">3.12x</td>
-<td style="text-align: left;">133.98x</td>
+<td style="text-align: left;">eps=None; g=None; precision=None</td>
+<td style="text-align: left;">0.0027 ms</td>
+<td style="text-align: left;">0.0082 ms</td>
+<td style="text-align: left;">0.3774 ms</td>
+<td style="text-align: left;">3.04x</td>
+<td style="text-align: left;">139.76x</td>
 </tr>
 <tr>
 <td style="text-align: left;">EDR</td>
 <td style="text-align: left;">euclidean</td>
-<td style="text-align: left;">eps=0.01; g=None</td>
-<td style="text-align: left;">0.0014 ms</td>
-<td style="text-align: left;">0.0073 ms</td>
-<td style="text-align: left;">0.4134 ms</td>
-<td style="text-align: left;">5.21x</td>
-<td style="text-align: left;">295.25x</td>
+<td style="text-align: left;">eps=0.01; g=None; precision=None</td>
+<td style="text-align: left;">0.0013 ms</td>
+<td style="text-align: left;">0.0054 ms</td>
+<td style="text-align: left;">0.3917 ms</td>
+<td style="text-align: left;">4.15x</td>
+<td style="text-align: left;">301.35x</td>
 </tr>
 <tr>
 <td style="text-align: left;">EDR</td>
 <td style="text-align: left;">spherical</td>
-<td style="text-align: left;">eps=0.01; g=None</td>
-<td style="text-align: left;">0.0036 ms</td>
-<td style="text-align: left;">0.0106 ms</td>
-<td style="text-align: left;">0.2536 ms</td>
-<td style="text-align: left;">2.93x</td>
-<td style="text-align: left;">70.44x</td>
+<td style="text-align: left;">eps=0.01; g=None; precision=None</td>
+<td style="text-align: left;">0.0034 ms</td>
+<td style="text-align: left;">0.0081 ms</td>
+<td style="text-align: left;">0.2563 ms</td>
+<td style="text-align: left;">2.38x</td>
+<td style="text-align: left;">75.40x</td>
 </tr>
 <tr>
 <td style="text-align: left;">EDWP</td>
 <td style="text-align: left;">euclidean</td>
-<td style="text-align: left;">eps=None; g=None</td>
-<td style="text-align: left;">0.0036 ms</td>
+<td style="text-align: left;">eps=None; g=None; precision=None</td>
+<td style="text-align: left;">0.0030 ms</td>
 <td style="text-align: left;">N/A</td>
-<td style="text-align: left;">1.4761 ms</td>
+<td style="text-align: left;">1.4844 ms</td>
 <td style="text-align: left;">N/A</td>
-<td style="text-align: left;">410.03x</td>
+<td style="text-align: left;">494.82x</td>
 </tr>
 <tr>
 <td style="text-align: left;">ERP</td>
 <td style="text-align: left;">euclidean</td>
-<td style="text-align: left;">eps=None; g=[-122.41443, 37.77646]</td>
-<td style="text-align: left;">0.0021 ms</td>
-<td style="text-align: left;">0.0225 ms</td>
-<td style="text-align: left;">0.3548 ms</td>
-<td style="text-align: left;">10.74x</td>
-<td style="text-align: left;">168.98x</td>
+<td style="text-align: left;">eps=None; g=[-122.41443, 37.77646]; precision=None</td>
+<td style="text-align: left;">0.0018 ms</td>
+<td style="text-align: left;">0.0188 ms</td>
+<td style="text-align: left;">0.3586 ms</td>
+<td style="text-align: left;">10.47x</td>
+<td style="text-align: left;">199.22x</td>
 </tr>
 <tr>
 <td style="text-align: left;">ERP</td>
 <td style="text-align: left;">spherical</td>
-<td style="text-align: left;">eps=None; g=[-122.41443, 37.77646]</td>
-<td style="text-align: left;">0.0046 ms</td>
-<td style="text-align: left;">0.0307 ms</td>
-<td style="text-align: left;">1.0102 ms</td>
-<td style="text-align: left;">6.74x</td>
-<td style="text-align: left;">222.02x</td>
+<td style="text-align: left;">eps=None; g=[-122.41443, 37.77646]; precision=None</td>
+<td style="text-align: left;">0.0045 ms</td>
+<td style="text-align: left;">0.0244 ms</td>
+<td style="text-align: left;">0.9949 ms</td>
+<td style="text-align: left;">5.42x</td>
+<td style="text-align: left;">221.10x</td>
 </tr>
 <tr>
 <td style="text-align: left;">HAUSDORFF</td>
 <td style="text-align: left;">euclidean</td>
-<td style="text-align: left;">eps=None; g=None</td>
-<td style="text-align: left;">0.0019 ms</td>
-<td style="text-align: left;">0.0225 ms</td>
-<td style="text-align: left;">0.4922 ms</td>
-<td style="text-align: left;">11.87x</td>
-<td style="text-align: left;">259.03x</td>
+<td style="text-align: left;">eps=None; g=None; precision=None</td>
+<td style="text-align: left;">0.0016 ms</td>
+<td style="text-align: left;">0.0154 ms</td>
+<td style="text-align: left;">0.4466 ms</td>
+<td style="text-align: left;">9.62x</td>
+<td style="text-align: left;">279.12x</td>
 </tr>
 <tr>
 <td style="text-align: left;">HAUSDORFF</td>
 <td style="text-align: left;">spherical</td>
-<td style="text-align: left;">eps=None; g=None</td>
-<td style="text-align: left;">0.0288 ms</td>
-<td style="text-align: left;">0.0892 ms</td>
-<td style="text-align: left;">1.5102 ms</td>
-<td style="text-align: left;">3.10x</td>
-<td style="text-align: left;">52.44x</td>
+<td style="text-align: left;">eps=None; g=None; precision=None</td>
+<td style="text-align: left;">0.0271 ms</td>
+<td style="text-align: left;">0.0682 ms</td>
+<td style="text-align: left;">1.5314 ms</td>
+<td style="text-align: left;">2.52x</td>
+<td style="text-align: left;">56.51x</td>
 </tr>
 <tr>
 <td style="text-align: left;">LCSS</td>
 <td style="text-align: left;">euclidean</td>
-<td style="text-align: left;">eps=0.01; g=None</td>
-<td style="text-align: left;">0.0011 ms</td>
-<td style="text-align: left;">0.0066 ms</td>
-<td style="text-align: left;">0.3929 ms</td>
-<td style="text-align: left;">6.00x</td>
-<td style="text-align: left;">357.18x</td>
+<td style="text-align: left;">eps=0.01; g=None; precision=None</td>
+<td style="text-align: left;">0.0012 ms</td>
+<td style="text-align: left;">0.0054 ms</td>
+<td style="text-align: left;">0.3833 ms</td>
+<td style="text-align: left;">4.50x</td>
+<td style="text-align: left;">319.42x</td>
 </tr>
 <tr>
 <td style="text-align: left;">LCSS</td>
 <td style="text-align: left;">spherical</td>
-<td style="text-align: left;">eps=0.01; g=None</td>
+<td style="text-align: left;">eps=0.01; g=None; precision=None</td>
 <td style="text-align: left;">0.0032 ms</td>
-<td style="text-align: left;">0.0102 ms</td>
-<td style="text-align: left;">0.2146 ms</td>
-<td style="text-align: left;">3.17x</td>
-<td style="text-align: left;">67.08x</td>
+<td style="text-align: left;">0.0080 ms</td>
+<td style="text-align: left;">0.2156 ms</td>
+<td style="text-align: left;">2.50x</td>
+<td style="text-align: left;">67.39x</td>
 </tr>
 <tr>
 <td style="text-align: left;">SSPD</td>
 <td style="text-align: left;">euclidean</td>
-<td style="text-align: left;">eps=None; g=None</td>
-<td style="text-align: left;">0.0021 ms</td>
-<td style="text-align: left;">0.0189 ms</td>
-<td style="text-align: left;">0.5020 ms</td>
-<td style="text-align: left;">9.00x</td>
-<td style="text-align: left;">239.07x</td>
+<td style="text-align: left;">eps=None; g=None; precision=None</td>
+<td style="text-align: left;">0.0018 ms</td>
+<td style="text-align: left;">0.0200 ms</td>
+<td style="text-align: left;">0.4940 ms</td>
+<td style="text-align: left;">11.11x</td>
+<td style="text-align: left;">274.44x</td>
 </tr>
 <tr>
 <td style="text-align: left;">SSPD</td>
 <td style="text-align: left;">spherical</td>
-<td style="text-align: left;">eps=None; g=None</td>
-<td style="text-align: left;">0.0300 ms</td>
-<td style="text-align: left;">0.0831 ms</td>
-<td style="text-align: left;">2.1409 ms</td>
-<td style="text-align: left;">2.77x</td>
-<td style="text-align: left;">71.36x</td>
+<td style="text-align: left;">eps=None; g=None; precision=None</td>
+<td style="text-align: left;">0.0315 ms</td>
+<td style="text-align: left;">0.0712 ms</td>
+<td style="text-align: left;">1.8267 ms</td>
+<td style="text-align: left;">2.26x</td>
+<td style="text-align: left;">57.90x</td>
+</tr>
+<tr>
+<td style="text-align: left;">SOWD</td>
+<td style="text-align: left;">spherical</td>
+<td style="text-align: left;">eps=None; g=None; precision=7</td>
+<td style="text-align: left;">0.0111 ms</td>
+<td style="text-align: left;">1.9351 ms</td>
+<td style="text-align: left;">4.2867 ms</td>
+<td style="text-align: left;">174.33x</td>
+<td style="text-align: left;">386.19x</td>
 </tr>
 </tbody>
 </table>
 <h2 id="key-findings">Key Findings</h2>
 <ul>
-<li>Against <code>traj-dist (Cython)</code>, the largest single-case speedup is <strong>11.87x</strong> on <strong>HAUSDORFF (euclidean)</strong>.</li>
-<li>Against <code>traj-dist (Python)</code>, the largest single-case speedup is <strong>496.75x</strong> on <strong>DISCRET_FRECHET (euclidean)</strong>.</li>
-<li>On <strong>euclidean</strong> benchmarks, <code>traj-dist-rs</code> is on average <strong>8.00x</strong> faster than <code>traj-dist (Cython)</code> and <strong>340.24x</strong> faster than <code>traj-dist (Python)</code>.</li>
-<li>On <strong>spherical</strong> benchmarks, <code>traj-dist-rs</code> is on average <strong>3.64x</strong> faster than <code>traj-dist (Cython)</code> and <strong>102.89x</strong> faster than <code>traj-dist (Python)</code>.</li>
-<li>In batch mode, parallel Rust reaches up to <strong>44.74x</strong> speedup on <code>pdist</code> and <strong>32.92x</strong> on <code>cdist</code>.</li>
+<li>Against <code>traj-dist (Cython)</code>, the largest single-case speedup is <strong>174.33x</strong> on <strong>SOWD (spherical)</strong>.</li>
+<li>Against <code>traj-dist (Python)</code>, the largest single-case speedup is <strong>494.82x</strong> on <strong>EDWP (euclidean)</strong>.</li>
+<li>On <strong>euclidean</strong> benchmarks, <code>traj-dist-rs</code> is on average <strong>7.48x</strong> faster than <code>traj-dist (Cython)</code> and <strong>344.60x</strong> faster than <code>traj-dist (Python)</code>.</li>
+<li>On <strong>spherical</strong> benchmarks, <code>traj-dist-rs</code> is on average <strong>27.49x</strong> faster than <code>traj-dist (Cython)</code> and <strong>143.46x</strong> faster than <code>traj-dist (Python)</code>.</li>
+<li>In batch mode, parallel Rust reaches up to <strong>64.47x</strong> speedup on <code>pdist</code> and <strong>41.51x</strong> on <code>cdist</code>.</li>
 </ul>
 <h2 id="batch-computation">Batch Computation</h2>
 <h3 id="configuration">Configuration</h3>
@@ -902,132 +955,132 @@ Batch benchmarks compare Rust and Cython implementations.</p>
 <td style="text-align: left;">euclidean</td>
 <td style="text-align: right;">10</td>
 <td style="text-align: right;">25</td>
-<td style="text-align: left;">0.2254 ms</td>
-<td style="text-align: left;">0.0372 ms</td>
-<td style="text-align: left;">0.5435 ms</td>
-<td style="text-align: left;">6.06x</td>
-<td style="text-align: left;">0.41x</td>
+<td style="text-align: left;">0.2638 ms</td>
+<td style="text-align: left;">0.0381 ms</td>
+<td style="text-align: left;">0.5170 ms</td>
+<td style="text-align: left;">6.92x</td>
+<td style="text-align: left;">0.51x</td>
 </tr>
 <tr>
 <td style="text-align: left;">cdist</td>
 <td style="text-align: left;">euclidean</td>
 <td style="text-align: right;">100</td>
 <td style="text-align: right;">25</td>
-<td style="text-align: left;">17.8077 ms</td>
-<td style="text-align: left;">2.0592 ms</td>
-<td style="text-align: left;">1.1128 ms</td>
-<td style="text-align: left;">8.65x</td>
-<td style="text-align: left;">16.00x</td>
+<td style="text-align: left;">13.1054 ms</td>
+<td style="text-align: left;">1.3850 ms</td>
+<td style="text-align: left;">0.6068 ms</td>
+<td style="text-align: left;">9.46x</td>
+<td style="text-align: left;">21.60x</td>
 </tr>
 <tr>
 <td style="text-align: left;">cdist</td>
 <td style="text-align: left;">euclidean</td>
 <td style="text-align: right;">1000</td>
 <td style="text-align: right;">25</td>
-<td style="text-align: left;">1622.8869 ms</td>
-<td style="text-align: left;">258.7583 ms</td>
-<td style="text-align: left;">49.3000 ms</td>
-<td style="text-align: left;">6.27x</td>
-<td style="text-align: left;">32.92x</td>
+<td style="text-align: left;">1465.8636 ms</td>
+<td style="text-align: left;">133.3170 ms</td>
+<td style="text-align: left;">35.3124 ms</td>
+<td style="text-align: left;">11.00x</td>
+<td style="text-align: left;">41.51x</td>
 </tr>
 <tr>
 <td style="text-align: left;">cdist</td>
 <td style="text-align: left;">spherical</td>
 <td style="text-align: right;">10</td>
 <td style="text-align: right;">25</td>
-<td style="text-align: left;">0.3001 ms</td>
-<td style="text-align: left;">0.1382 ms</td>
-<td style="text-align: left;">0.7567 ms</td>
-<td style="text-align: left;">2.17x</td>
-<td style="text-align: left;">0.40x</td>
+<td style="text-align: left;">0.3156 ms</td>
+<td style="text-align: left;">0.1244 ms</td>
+<td style="text-align: left;">0.5994 ms</td>
+<td style="text-align: left;">2.54x</td>
+<td style="text-align: left;">0.53x</td>
 </tr>
 <tr>
 <td style="text-align: left;">cdist</td>
 <td style="text-align: left;">spherical</td>
 <td style="text-align: right;">100</td>
 <td style="text-align: right;">25</td>
-<td style="text-align: left;">26.2639 ms</td>
-<td style="text-align: left;">11.8110 ms</td>
-<td style="text-align: left;">2.6494 ms</td>
-<td style="text-align: left;">2.22x</td>
-<td style="text-align: left;">9.91x</td>
+<td style="text-align: left;">25.7251 ms</td>
+<td style="text-align: left;">11.3180 ms</td>
+<td style="text-align: left;">2.6958 ms</td>
+<td style="text-align: left;">2.27x</td>
+<td style="text-align: left;">9.54x</td>
 </tr>
 <tr>
 <td style="text-align: left;">cdist</td>
 <td style="text-align: left;">spherical</td>
 <td style="text-align: right;">1000</td>
 <td style="text-align: right;">25</td>
-<td style="text-align: left;">3115.2167 ms</td>
-<td style="text-align: left;">982.3061 ms</td>
-<td style="text-align: left;">289.9921 ms</td>
-<td style="text-align: left;">3.17x</td>
-<td style="text-align: left;">10.74x</td>
+<td style="text-align: left;">2598.5466 ms</td>
+<td style="text-align: left;">979.3531 ms</td>
+<td style="text-align: left;">256.0176 ms</td>
+<td style="text-align: left;">2.65x</td>
+<td style="text-align: left;">10.15x</td>
 </tr>
 <tr>
 <td style="text-align: left;">pdist</td>
 <td style="text-align: left;">euclidean</td>
 <td style="text-align: right;">10</td>
 <td style="text-align: right;">10</td>
-<td style="text-align: left;">0.0885 ms</td>
-<td style="text-align: left;">0.0133 ms</td>
-<td style="text-align: left;">0.8972 ms</td>
-<td style="text-align: left;">6.65x</td>
-<td style="text-align: left;">0.10x</td>
+<td style="text-align: left;">0.0965 ms</td>
+<td style="text-align: left;">0.0101 ms</td>
+<td style="text-align: left;">0.5119 ms</td>
+<td style="text-align: left;">9.55x</td>
+<td style="text-align: left;">0.19x</td>
 </tr>
 <tr>
 <td style="text-align: left;">pdist</td>
 <td style="text-align: left;">euclidean</td>
 <td style="text-align: right;">100</td>
 <td style="text-align: right;">10</td>
-<td style="text-align: left;">6.6710 ms</td>
-<td style="text-align: left;">0.7073 ms</td>
-<td style="text-align: left;">1.1367 ms</td>
-<td style="text-align: left;">9.43x</td>
-<td style="text-align: left;">5.87x</td>
+<td style="text-align: left;">6.6031 ms</td>
+<td style="text-align: left;">0.5653 ms</td>
+<td style="text-align: left;">0.5402 ms</td>
+<td style="text-align: left;">11.68x</td>
+<td style="text-align: left;">12.22x</td>
 </tr>
 <tr>
 <td style="text-align: left;">pdist</td>
 <td style="text-align: left;">euclidean</td>
 <td style="text-align: right;">1000</td>
 <td style="text-align: right;">10</td>
-<td style="text-align: left;">642.9983 ms</td>
-<td style="text-align: left;">100.2977 ms</td>
-<td style="text-align: left;">14.3731 ms</td>
-<td style="text-align: left;">6.41x</td>
-<td style="text-align: left;">44.74x</td>
+<td style="text-align: left;">596.9252 ms</td>
+<td style="text-align: left;">51.6549 ms</td>
+<td style="text-align: left;">9.2590 ms</td>
+<td style="text-align: left;">11.56x</td>
+<td style="text-align: left;">64.47x</td>
 </tr>
 <tr>
 <td style="text-align: left;">pdist</td>
 <td style="text-align: left;">spherical</td>
 <td style="text-align: right;">10</td>
 <td style="text-align: right;">10</td>
-<td style="text-align: left;">0.1858 ms</td>
-<td style="text-align: left;">0.0646 ms</td>
-<td style="text-align: left;">0.7384 ms</td>
-<td style="text-align: left;">2.88x</td>
-<td style="text-align: left;">0.25x</td>
+<td style="text-align: left;">0.1202 ms</td>
+<td style="text-align: left;">0.0459 ms</td>
+<td style="text-align: left;">0.6434 ms</td>
+<td style="text-align: left;">2.62x</td>
+<td style="text-align: left;">0.19x</td>
 </tr>
 <tr>
 <td style="text-align: left;">pdist</td>
 <td style="text-align: left;">spherical</td>
 <td style="text-align: right;">100</td>
 <td style="text-align: right;">10</td>
-<td style="text-align: left;">12.2648 ms</td>
-<td style="text-align: left;">6.1861 ms</td>
-<td style="text-align: left;">1.9360 ms</td>
-<td style="text-align: left;">1.98x</td>
-<td style="text-align: left;">6.34x</td>
+<td style="text-align: left;">12.6452 ms</td>
+<td style="text-align: left;">4.7353 ms</td>
+<td style="text-align: left;">1.3935 ms</td>
+<td style="text-align: left;">2.67x</td>
+<td style="text-align: left;">9.07x</td>
 </tr>
 <tr>
 <td style="text-align: left;">pdist</td>
 <td style="text-align: left;">spherical</td>
 <td style="text-align: right;">1000</td>
 <td style="text-align: right;">10</td>
-<td style="text-align: left;">1152.4054 ms</td>
-<td style="text-align: left;">428.3565 ms</td>
-<td style="text-align: left;">76.2174 ms</td>
-<td style="text-align: left;">2.69x</td>
-<td style="text-align: left;">15.12x</td>
+<td style="text-align: left;">1074.4691 ms</td>
+<td style="text-align: left;">417.5303 ms</td>
+<td style="text-align: left;">62.3494 ms</td>
+<td style="text-align: left;">2.57x</td>
+<td style="text-align: left;">17.23x</td>
 </tr>
 </tbody>
 </table>

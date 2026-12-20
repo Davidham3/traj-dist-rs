@@ -14,7 +14,7 @@
         <link rel="prev" href="../algorithm_coverage/">
       
       
-        <link rel="next" href="../performance/">
+        <link rel="next" href="../faq/">
       
       
       <link rel="icon" href="../assets/images/favicon.png">
@@ -431,6 +431,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#coordinates-are-two-dimensional" class="md-nav__link">
+    <span class="md-ellipsis">
+      Coordinates are two-dimensional
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#input-rejection-and-resource-limits" class="md-nav__link">
     <span class="md-ellipsis">
       Input rejection and resource limits
@@ -616,6 +625,46 @@
   
   
     <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    FAQ & Recipes
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../migrating_from_traj_dist/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Migrating from traj-dist
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../performance/" class="md-nav__link">
         
   
@@ -740,6 +789,15 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#coordinates-are-two-dimensional" class="md-nav__link">
+    <span class="md-ellipsis">
+      Coordinates are two-dimensional
+    </span>
+  </a>
   
 </li>
       
@@ -937,8 +995,10 @@ tested behaviours, most of them decisions.</p>
 <p>For per-algorithm capabilities (distance types, hyperparameters, return shapes, what is
 not implemented at all) see <a href="../algorithm_coverage/">Algorithm Coverage</a>.</p>
 <h2 id="the-degenerate-input-contract">The degenerate-input contract</h2>
-<p>Every algorithm follows one policy, uniform since 1.0.0-rc.6. Before that release each
-algorithm had its own mix of sentinels.</p>
+<p>Every trajectory-pair algorithm follows the same coordinate-level policy, uniform
+since 1.0.0-rc.6. Before that release each algorithm had its own mix of sentinels.
+The shape rules (empty / one-point inputs) and the caller-supplied-matrix surfaces are
+carve-outs, listed below the table, not covered by the NaN-dominates row.</p>
 <table>
 <thead>
 <tr>
@@ -949,7 +1009,7 @@ algorithm had its own mix of sentinels.</p>
 <tbody>
 <tr>
 <td>Any coordinate is <code>NaN</code></td>
-<td><code>NaN</code>. NaN dominates: a NaN coordinate anywhere in either trajectory wins over infinite coordinates and over every sentinel</td>
+<td><code>NaN</code>. NaN dominates: a NaN coordinate anywhere in either trajectory wins over infinite coordinates and over every sentinel — except the empty-curve rule of <code>frechet</code> (see the carve-outs below)</td>
 </tr>
 <tr>
 <td>Any coordinate is ±<code>Inf</code>, no <code>NaN</code></td>
@@ -977,6 +1037,11 @@ algorithm had its own mix of sentinels.</p>
 </tr>
 </tbody>
 </table>
+<p>The table covers the ten polyline measures. SOWD follows the same shape: NaN coordinate →
+<code>NaN</code>, infinite coordinate → <code>Infinity</code>, empty side → <code>f64::MAX</code>, identical inputs →
+exactly <code>0</code>, and a one-point trajectory is a legal one-cell path (upstream traj-dist
+raises <code>IndexError</code> there). Its extra row: finite coordinates outside the geohash domain
+(<code>|lat| &gt; 90</code> or <code>|lon| &gt; 180</code>) → <code>NaN</code>.</p>
 <p>Additional details of the same contract:</p>
 <ul>
 <li><code>frechet(point, curve)</code> returns the distance from the point to the farthest vertex of
@@ -984,14 +1049,33 @@ algorithm had its own mix of sentinels.</p>
   <code>is_frechet_distance_at_most</code> accepts one-point curves and raises <code>ValueError</code>
   (<code>"is_frechet_distance_at_most requires trajectories with at least 1 point"</code>) on empty
   ones; <code>frechet</code> with an empty curve returns the <code>f64::MAX</code> sentinel.</li>
+<li>The empty-curve rule of <code>frechet</code> takes precedence over the coordinate rules: if one
+  curve is empty, <code>frechet</code> returns the <code>f64::MAX</code> sentinel without examining the other
+  curve's coordinates, so <code>frechet(empty, traj_with_NaN)</code> returns <code>f64::MAX</code>, not <code>NaN</code>.
+  Every other algorithm screens for NaN first and answers <code>NaN</code> for that combination.</li>
+<li>Longitude and latitude ranges are not validated. Out-of-range latitudes (finite values
+  outside <code>[-90, 90]</code>) are treated as plain arguments to the trigonometric functions and
+  yield silently wrong finite distances. One consequence of the 1.0.0-rc.7 Haversine
+  clamp (see the near-antipodal entry under <a href="#migrating-from-traj-dist">Migrating from
+  traj-dist</a>): for some out-of-range finite latitudes the
+  Haversine argument <code>a</code> becomes negative, and clamping it to <code>0</code> turns what used to be
+  <code>NaN</code> (<code>sqrt</code> of a negative) into a finite distance — including exactly <code>0</code> for some
+  <em>distinct</em> coordinate pairs that mix an out-of-range latitude, e.g. <code>(lon=0, lat=80)</code>
+  against <code>(lon=180, lat=100)</code>, where <code>a ≈ -6.9e-18</code>. Identical points always had
+  <code>a = 0</code> and were never affected by this. The failure of this input moved from loud to
+  quiet; it was never defined behavior in either library.</li>
 <li>Coordinates around ±<code>1e155</code> and above are handled with scaled kernels (hypot-style
   point distance, scaled projection parameters, power-of-two scaled quadratics in the
   Fréchet predicate), so results stay finite whenever the true distance fits in <code>f64</code>.
   Finite coordinates up to ~<code>1e150</code> and <code>eps</code> up to ~<code>1e154</code> are resolved correctly by
   the continuous Fréchet decision predicate.</li>
-<li>The <code>*_with_matrix</code> entry points consume a caller-supplied distance matrix verbatim.
-  Coordinate-level screening does not apply there: the matrix values <em>are</em> the input, so
-  a <code>NaN</code> or <code>f64::MAX</code> you put in propagates out.</li>
+<li>Caller-supplied distance matrices are screened in Python and consumed verbatim in
+  Rust. The Python <code>*_with_matrix</code> entry points reject a cell that is NaN, infinite, or
+  negative, with a <code>ValueError</code> naming the flat index (finite cells of any magnitude —
+  including <code>f64::MAX</code> — pass). The Rust <code>PrecomputedDistanceCalculator::new</code> performs
+  no validation: the matrix values <em>are</em> the input there, and a <code>NaN</code> you put in is
+  absorbed by the DP <code>min</code>/<code>max</code> reductions like any other cell. Coordinate-level
+  screening does not apply on either side of this surface.</li>
 <li><code>pdist</code> / <code>cdist</code> do not screen the collection. A list containing an empty or
   one-point trajectory is not rejected; that pair silently gets the sentinel or the exact
   degenerate value described above. If your collection may contain such trajectories,
@@ -1175,6 +1259,19 @@ this is a deliberate divergence from the baseline.</p>
   so a comparison against traj-dist defaults needs <code>eps=200</code> / <code>g=[0.0, 0.0]</code> spelled out.
   Passing <code>g=None</code> explicitly to <code>erp_compat_traj_dist</code> also gives <code>(0, 0)</code> as of rc.7;
   <code>erp_standard</code> resolves <code>g=None</code> to the centroid instead, deliberately.</p>
+<h2 id="coordinates-are-two-dimensional">Coordinates are two-dimensional</h2>
+<p>Every trajectory point is an <code>[x, y]</code> pair: the <code>AsCoord</code> trait exposes <code>x()</code> and <code>y()</code>
+only, the Python bindings require shape <code>(n, 2)</code>, and <code>spherical</code> interprets the pair
+as <code>[longitude, latitude]</code>. There is no z coordinate, timestamp or extra feature
+channel; time is encoded by point order. The upstream project has the same restriction
+(its unmerged high-dimensional PR #27 touches the pure-Python kernels only), so this
+is a shared scope limit, not a regression.</p>
+<p>For high-dimensional trajectories the calculator-based DP measures (DTW, LCSS, EDR,
+ERP, discrete Fréchet) can still be used through precomputed distance matrices: build
+the <code>n0 x n1</code> point-distance matrix in any embedding and pass it to the corresponding
+<code>*_with_matrix</code> function (or <code>PrecomputedDistanceCalculator</code> in Rust; ERP additionally
+needs the two gap-distance vectors). The geometry-based measures (SSPD, Hausdorff,
+EDwP, continuous Fréchet) and SOWD have no matrix form and require 2-D coordinates.</p>
 <h2 id="input-rejection-and-resource-limits">Input rejection and resource limits</h2>
 <p>These raise instead of computing something:</p>
 <table>
@@ -1199,11 +1296,11 @@ this is a deliberate divergence from the baseline.</p>
 </tr>
 <tr>
 <td>Unrecognised distance type string</td>
-<td><code>ValueError: Invalid distance type '...'. ...</code>, including <code>spherical</code> for <code>discret_frechet</code></td>
+<td><code>ValueError: Invalid distance type '...'. ...</code> (<code>spherical</code> became a valid <code>discret_frechet</code> argument in 1.1.0)</td>
 </tr>
 <tr>
-<td><code>type_d=</code> passed to <code>Metric.frechet()</code> or <code>Metric.edwp()</code>, which take no arguments</td>
-<td><code>TypeError: Metric.frechet() takes no keyword arguments</code></td>
+<td><code>type_d=</code> passed to <code>Metric.frechet()</code>, which takes no arguments</td>
+<td><code>TypeError: Metric.frechet() takes no keyword arguments</code> (<code>Metric.edwp()</code> gained <code>type_d</code> in 1.1.0; a bad string there raises <code>ValueError</code> instead)</td>
 </tr>
 <tr>
 <td><code>use_full_matrix=True</code> on a pair whose DP table exceeds the 4 GiB budget (<code>4 &lt;&lt; 30</code> bytes of <code>f64</code>)</td>
@@ -1441,6 +1538,14 @@ Euclidean point distance (or the Haversine distance for <code>type_d="spherical"
 textbook formulation. It is not divided by path length and not normalised by trajectory
 length, so it grows with the number of points. Differences against libraries that
 normalise are a preprocessing convention, not an implementation gap.</p>
+<p>There is also a definitional difference behind the frequent "traj-dist DTW is ~10x
+larger than tslearn" reports (upstream issue #7). <code>tslearn.metrics.dtw</code> computes
+<code>sqrt(sum of squared point distances)</code> along the warping path, while traj-dist and this
+library accumulate the Euclidean point distances themselves (<code>sum of point distances</code>).
+For path steps <code>d_k</code> the two are <code>sqrt(sum d_k^2)</code> versus <code>sum d_k</code>, equal only when one
+step is non-zero. To reproduce the tslearn number from a precomputed matrix, feed
+squared point distances into <code>dtw_with_matrix</code> and take the square root of the result
+(square root is monotone, so minimising the sum of squares is equivalent).</p>
 <h3 id="normalisation-of-lcss-and-edr">Normalisation of LCSS and EDR</h3>
 <p>LCSS is <code>1 - LCS / min(n, m)</code> and both EDR conventions are <code>edits / max(n, m)</code>, so both
 land in <code>[0, 1]</code>. Everything else is an unnormalised cost.</p>
@@ -1610,7 +1715,7 @@ so its runtime is not comparable. Budget for the exact kernel, not for the old n
   along-track offset (<code>&lt;= 1e-5 * segment_length</code>) and decays as <code>a*a / (2p)</code> once the
   perpendicular offset is no longer small: centimetres on GPS-scale legs, up to 10 m on a
   1000 km leg. It reaches <code>sspd</code> and <code>hausdorff</code> in euclidean; <code>edwp</code> uses a separate
-  projection with a plain <code>t &lt; 0 || t &gt; 1</code> clamp and has no band. The baseline has the same
+  projection with a plain <code>t &lt; 0 || t &gt; 1</code> clamp and has no band (its spherical branch likewise clamps with no band). The baseline has the same
   band, so this is not a cross-library difference, except exactly at <code>t == 1e-5</code> where this
   library snaps and traj-dist does not. Changing the band would move every SSPD and Hausdorff
   number, so it is kept.
@@ -1621,7 +1726,11 @@ so its runtime is not comparable. Budget for the exact kernel, not for the old n
   only ever used in a <code>&gt; d12</code> comparison, and the audit observed no branch flips across
   its samples, so the practical exposure is limited to cases whose foot lands almost
   exactly on a segment endpoint. traj-dist has the identical formula, so this does not
-  create a cross-library difference. <code>R = 6378137.0</code> m is used by both.
+  create a cross-library difference. <code>R = 6378137.0</code> m is used by both. The spherical EDwP
+  branch (1.1.0) projects through this same along-track formula, with the same limited
+  exposure; its foot-point coordinates themselves are computed with the standard
+  destination-point formula and agree with a planar projection to sub-micrometre on
+  sub-kilometre segments.
 - <strong>Spherical directed Hausdorff direction in the baseline is reversed.</strong> traj-dist's
   <code>_g_directed_hausdorff</code> documents "from t1 to t2" but computes <code>h(t2 -&gt; t1)</code> (its
   euclidean namesake has the opposite direction). This library mirrors the baseline in a
@@ -1723,7 +1832,7 @@ for <code>sspd</code>, <code>5.6e-15</code> for <code>hausdorff</code>), reading
 <h2 id="see-also">See also</h2>
 <ul>
 <li><a href="../algorithm_coverage/">Algorithm Coverage</a>: distance types, hyperparameters, return
-  shapes, and the explicit list of what is not implemented (SOWD).</li>
+  shapes, the SOWD port and its deliberate divergences from traj-dist.</li>
 <li><a href="../performance/">Performance</a>.</li>
 <li>The Python and Rust user guides for intended usage.</li>
 </ul>
