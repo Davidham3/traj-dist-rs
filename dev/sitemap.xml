@@ -16,6 +16,11 @@
          <changefreq>daily</changefreq>
     </url>
     <url>
+         <loc>https://davidham3.github.io/traj-dist-rs/dev/architecture/</loc>
+         <lastmod>2026-12-20</lastmod>
+         <changefreq>daily</changefreq>
+    </url>
+    <url>
          <loc>https://davidham3.github.io/traj-dist-rs/dev/benchmark_guide/</loc>
          <lastmod>2026-12-20</lastmod>
          <changefreq>daily</changefreq>
