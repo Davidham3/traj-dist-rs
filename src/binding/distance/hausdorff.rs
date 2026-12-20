@@ -1,9 +1,6 @@
 use crate::binding::sequence::types::PyTrajectoryType;
-use crate::distance::distance_type::DistanceType;
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
-use std::str::FromStr;
 
 /// Compute the Hausdorff distance between two trajectories
 ///
@@ -43,12 +40,7 @@ pub fn hausdorff(
     let traj2 = PyTrajectoryType::try_from(t2)?;
 
     // Parse distance type using FromStr from strum
-    let distance_type = DistanceType::from_str(&dist_type).map_err(|_| {
-        PyValueError::new_err(format!(
-            "Invalid distance type '{}'. Expected 'euclidean' or 'spherical'",
-            dist_type
-        ))
-    })?;
+    let distance_type = crate::binding::parse_distance_type(&dist_type)?;
 
     // Pre-flight the n x m pairwise matrix materialised by the kernel.
     crate::binding::check_matrix_allocation(

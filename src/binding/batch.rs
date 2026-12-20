@@ -10,7 +10,6 @@ use pyo3_stub_gen::{
     define_stub_info_gatherer, derive::gen_stub_pyclass, derive::gen_stub_pyfunction,
 };
 use pyo3_stub_gen_derive::gen_stub_pymethods;
-use std::str::FromStr;
 
 // ===================================================================================
 // 1. Define a PyClass that holds the complete configuration, but hide its internal construction
@@ -189,12 +188,7 @@ impl PyMetric {
 
 // Helper function to keep factory method code clean
 fn build_calculator(algorithm: DistanceAlgorithm, type_d: &str) -> PyResult<Metric> {
-    let distance_type = DistanceType::from_str(type_d).map_err(|_| {
-        PyValueError::new_err(format!(
-            "Invalid distance type '{}'. Expected 'euclidean' or 'spherical'.",
-            type_d
-        ))
-    })?;
+    let distance_type = crate::binding::parse_distance_type(type_d)?;
     Metric::new(algorithm, distance_type).map_err(|e| PyValueError::new_err(e.to_string()))
 }
 

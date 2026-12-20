@@ -1,6 +1,6 @@
 [package]
 name = "traj-dist-rs"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2024"
 rust-version = "1.85"
 authors = ["Chao Song"]
@@ -51,6 +51,12 @@ default = []
 python-binding = ["pyo3", "pyo3-stub-gen", "pyo3-stub-gen-derive", "numpy", "progress"]
 parallel = ["rayon", "num_cpus"]
 progress = ["indicatif"]
+
+# The SoA-vs-AoS micro-benchmark is a plain program, not libtest/criterion:
+# `harness = false` makes `cargo bench --bench soa_vs_aos` run it on stable.
+[[bench]]
+name = "soa_vs_aos"
+harness = false
 
 [dependencies]
 thiserror = "2"

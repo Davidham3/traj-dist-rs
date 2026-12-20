@@ -15,6 +15,7 @@
 //! - `edr`: Edit Distance on Real sequence calculation
 //! - `erp`: Edit distance with Real Penalty calculation
 //! - `sspd`: Symmetric Segment-Path Distance calculation
+//! - `sowd`: Symmetrized One-Way Distance calculation
 //!
 //! ## Distance Types
 //!
@@ -44,10 +45,7 @@ pub struct DpResult {
 
 impl std::fmt::Display for DpResult {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match &self.matrix {
-            Some(_) => write!(f, "{}", self.distance),
-            None => write!(f, "{}", self.distance),
-        }
+        write!(f, "{}", self.distance)
     }
 }
 

@@ -1,10 +1,7 @@
 use crate::binding::PyDpResult;
 use crate::binding::sequence::types::PyTrajectoryType;
-use crate::distance::distance_type::DistanceType;
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
-use std::str::FromStr;
 
 /// Compute the EDwP (Edit Distance with Projections) distance between two trajectories
 ///
@@ -65,11 +62,7 @@ pub fn edwp<'py>(
     use_full_matrix: bool,
     dist_type: &str,
 ) -> PyResult<PyDpResult> {
-    let distance_type = DistanceType::from_str(dist_type).map_err(|_| {
-        PyValueError::new_err(format!(
-            "Invalid distance type '{dist_type}'. Expected 'euclidean' or 'spherical'."
-        ))
-    })?;
+    let distance_type = crate::binding::parse_distance_type(dist_type)?;
 
     // Convert Python objects to PyTrajectoryType
     let traj1 = PyTrajectoryType::try_from(t1)?;

@@ -1,11 +1,8 @@
 use crate::binding::PyDpResult;
 use crate::binding::sequence::types::PyTrajectoryType;
 use crate::distance::base::TrajectoryCalculator;
-use crate::distance::distance_type::DistanceType;
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
-use std::str::FromStr;
 
 /// Compute the Discret Frechet distance between two trajectories
 ///
@@ -53,12 +50,7 @@ pub fn discret_frechet(
     let traj2 = PyTrajectoryType::try_from(t2)?;
 
     // Parse distance type using FromStr from strum
-    let distance_type = DistanceType::from_str(&dist_type).map_err(|_| {
-        PyValueError::new_err(format!(
-            "Invalid distance type '{}'. Expected 'euclidean' or 'spherical'",
-            dist_type
-        ))
-    })?;
+    let distance_type = crate::binding::parse_distance_type(&dist_type)?;
 
     let calculator = TrajectoryCalculator::new(&traj1, &traj2, distance_type);
     // Pre-flight the DP matrix allocation: huge full-matrix requests

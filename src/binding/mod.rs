@@ -1,29 +1,34 @@
-#[cfg(feature = "python-binding")]
 pub mod batch;
 
-#[cfg(feature = "python-binding")]
 pub mod distance;
 
-#[cfg(feature = "python-binding")]
 pub mod sequence;
 
-#[cfg(feature = "python-binding")]
 pub mod err;
 
-#[cfg(feature = "python-binding")]
 use numpy::PyArray1;
 
-#[cfg(feature = "python-binding")]
 use pyo3::prelude::*;
 
-#[cfg(feature = "python-binding")]
 use pyo3_stub_gen_derive::{gen_stub_pyclass, gen_stub_pyfunction, gen_stub_pymethods};
+
+/// Parse a Python-facing distance type string.
+pub(crate) fn parse_distance_type(
+    s: &str,
+) -> PyResult<crate::distance::distance_type::DistanceType> {
+    use std::str::FromStr;
+
+    crate::distance::distance_type::DistanceType::from_str(s).map_err(|_| {
+        pyo3::exceptions::PyValueError::new_err(format!(
+            "Invalid distance type '{s}'. Expected 'euclidean' or 'spherical'"
+        ))
+    })
+}
 
 /// Validate the `eps` matching threshold of the LCSS / EDR family.
 ///
 /// NaN silently disables every match (distance degenerates), a negative or
 /// infinite threshold is meaningless; reject with ValueError at the boundary.
-#[cfg(feature = "python-binding")]
 pub(crate) fn check_eps(eps: f64) -> PyResult<()> {
     if !eps.is_finite() {
         return Err(pyo3::exceptions::PyValueError::new_err(format!(
@@ -50,12 +55,10 @@ pub(crate) fn check_eps(eps: f64) -> PyResult<()> {
 /// The bound is deliberately a budget rather than exact accounting: it is
 /// meant to keep a single call from aborting the process, not to reserve
 /// every transient copy a kernel may build on its way out.
-#[cfg(feature = "python-binding")]
 pub(crate) const MAX_DP_MATRIX_BYTES: usize = 4 << 30;
 
 /// Reject a call whose peak `f64` DP tables (`rows x cols`, counting every
 /// table alive at the peak) would exceed [`MAX_DP_MATRIX_BYTES`].
-#[cfg(feature = "python-binding")]
 pub(crate) fn check_matrix_allocation(rows: usize, cols: usize) -> PyResult<()> {
     // Saturating arithmetic keeps the check total: an `usize` overflow in the cell
     // count saturates far above the cap, so the comparison still rejects.
@@ -75,7 +78,6 @@ pub(crate) fn check_matrix_allocation(rows: usize, cols: usize) -> PyResult<()> 
 /// Pre-flight for a DP kernel that keeps a single `(len0+1) x (len1+1)` table
 /// alive when `use_full_matrix` is set. Kernels that hold more (see `lcss`)
 /// call [`check_matrix_allocation`] with their own peak.
-#[cfg(feature = "python-binding")]
 pub(crate) fn check_dp_budget(len0: usize, len1: usize, use_full_matrix: bool) -> PyResult<()> {
     if use_full_matrix {
         check_matrix_allocation(len0.saturating_add(1), len1.saturating_add(1))?;
@@ -85,7 +87,6 @@ pub(crate) fn check_dp_budget(len0: usize, len1: usize, use_full_matrix: bool) -
 
 /// Validate an ERP gap point: exactly two finite coordinates. Negative
 /// coordinates are legal (they are plain coordinates, e.g. longitudes).
-#[cfg(feature = "python-binding")]
 pub(crate) fn check_gap_point(g: &[f64]) -> PyResult<()> {
     if g.len() != 2 {
         return Err(pyo3::exceptions::PyValueError::new_err(format!(
@@ -117,7 +118,6 @@ pub(crate) fn check_gap_point(g: &[f64]) -> PyResult<()> {
 ///
 /// The scan is `O(cells)`, against a DP that is `O(cells)` at minimum and
 /// allocates `8 * cells` bytes up front, so it is not the cost that matters.
-#[cfg(feature = "python-binding")]
 pub(crate) fn check_distance_matrix(name: &str, cells: &[f64]) -> PyResult<()> {
     for (idx, &value) in cells.iter().enumerate() {
         if value.is_nan() || value.is_infinite() || value < 0.0 {
@@ -141,7 +141,6 @@ pub(crate) fn check_distance_matrix(name: &str, cells: &[f64]) -> PyResult<()> {
 /// aborts, so the failure mode was an uncatchable kill of the user's whole
 /// Python session mid-pipeline — exactly what [`check_matrix_allocation`] was
 /// written to avoid.
-#[cfg(feature = "python-binding")]
 pub(crate) fn check_batch_output(what: &str, cells: usize) -> PyResult<()> {
     let bytes = cells.saturating_mul(std::mem::size_of::<f64>());
     if bytes > MAX_DP_MATRIX_BYTES {
@@ -179,7 +178,6 @@ pub(crate) fn check_batch_output(what: &str, cells: usize) -> PyResult<()> {
 /// `py_tests/test_c_order_contract.py` is the pin for that difference.
 ///
 /// `#[inline]` keeps codegen equivalent to the straight-line code it replaced.
-#[cfg(feature = "python-binding")]
 #[inline]
 pub(crate) fn with_flat_cells<R>(
     label: &str,
@@ -217,7 +215,6 @@ pub(crate) fn with_flat_cells<R>(
 ///
 /// This class wraps the Rust DpResult and provides Python-friendly access
 /// to the distance and optional matrix.
-#[cfg(feature = "python-binding")]
 #[gen_stub_pyclass]
 #[pyclass(name = "DpResult")]
 pub struct PyDpResult {
@@ -225,7 +222,6 @@ pub struct PyDpResult {
     pub inner: crate::distance::DpResult,
 }
 
-#[cfg(feature = "python-binding")]
 #[gen_stub_pymethods]
 #[pymethods]
 impl PyDpResult {
@@ -297,7 +293,6 @@ impl PyDpResult {
 /// hostile payload that declares an astronomically large matrix is rejected
 /// with `RuntimeError` instead of aborting the process in `with_capacity`;
 /// trailing bytes after the value are rejected as well.
-#[cfg(feature = "python-binding")]
 #[gen_stub_pyfunction]
 #[pyfunction]
 pub fn __dp_result_from_pickle(

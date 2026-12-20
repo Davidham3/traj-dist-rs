@@ -1,12 +1,10 @@
 use crate::binding::PyDpResult;
 use crate::binding::sequence::types::{PointRef, PyTrajectoryType};
 use crate::distance::base::TrajectoryCalculator;
-use crate::distance::distance_type::DistanceType;
 use crate::traits::{AsCoord, CoordSequence};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
-use std::str::FromStr;
 
 /// Compute the ERP (Edit distance with Real Penalty) distance between two trajectories
 ///
@@ -80,12 +78,7 @@ pub fn erp_compat_traj_dist(
     };
 
     // Parse distance type using FromStr from strum
-    let distance_type = DistanceType::from_str(&dist_type).map_err(|_| {
-        PyValueError::new_err(format!(
-            "Invalid distance type '{}'. Expected 'euclidean' or 'spherical'",
-            dist_type
-        ))
-    })?;
+    let distance_type = crate::binding::parse_distance_type(&dist_type)?;
 
     let gap_point = PointRef::new(&gap_point, 0);
     let calculator = TrajectoryCalculator::new(&traj1, &traj2, distance_type);
@@ -200,12 +193,7 @@ pub fn erp_standard(
     };
 
     // Parse distance type using FromStr from strum
-    let distance_type = DistanceType::from_str(&dist_type).map_err(|_| {
-        PyValueError::new_err(format!(
-            "Invalid distance type '{}'. Expected 'euclidean' or 'spherical'",
-            dist_type
-        ))
-    })?;
+    let distance_type = crate::binding::parse_distance_type(&dist_type)?;
 
     let gap_point = PointRef::new(&gap_point, 0);
     let calculator = TrajectoryCalculator::new(&traj1, &traj2, distance_type);

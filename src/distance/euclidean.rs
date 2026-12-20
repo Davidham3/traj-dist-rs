@@ -31,6 +31,7 @@ use crate::traits::{AsCoord, CoordSequence};
 /// Euclidean distance between two points
 ///
 /// Uses the standard Euclidean distance formula: √[(x₂-x₁)² + (y₂-y₁)²]
+#[inline]
 pub fn euclidean_distance<C: AsCoord, D: AsCoord>(p1: &C, p2: &D) -> f64 {
     let dx = p1.x() - p2.x();
     let dy = p1.y() - p2.y();
@@ -53,6 +54,7 @@ pub fn euclidean_distance<C: AsCoord, D: AsCoord>(p1: &C, p2: &D) -> f64 {
 /// path only, the ratio is recomputed against the unit direction, which is
 /// representable for any finite segment. Ordinary inputs keep the original
 /// bit-exact result.
+#[inline]
 fn projection_parameter<C: AsCoord, D: AsCoord>(
     point: &C,
     seg_start: &D,
@@ -89,6 +91,7 @@ fn projection_parameter<C: AsCoord, D: AsCoord>(
 /// coincide exactly the guard cannot change the returned value, and 600 such pairs
 /// (2.2M segment evaluations) came out bit-identical with and without it. NaN
 /// coordinates never compare equal, so the "NaN dominates" policy is untouched.
+#[inline]
 pub(crate) fn point_to_segment<C: AsCoord>(
     point: &C,
     seg_start: &C,
@@ -192,6 +195,7 @@ pub fn project_point_to_segment<C: AsCoord, D: AsCoord, E: AsCoord>(
 }
 
 /// Point to trajectory distance (minimum distance from point to any segment of trajectory)
+#[inline]
 pub(crate) fn point_to_trajectory<T: CoordSequence>(
     point: &T::Coord,
     trajectory: &T,

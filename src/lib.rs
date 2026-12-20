@@ -16,7 +16,7 @@
 //! - ERP (Edit distance with Real Penalty)
 //! - Frechet Distance (Continuous) - Euclidean only
 //! - Discrete Frechet Distance
-//! - EDwP (Edit Distance with Projections) - Euclidean only
+//! - EDwP (Edit Distance with Projections) - Euclidean and Spherical
 //! - SOWD (Symmetrized One-Way Distance) - Spherical only, geohash cell lattice
 //!
 //! Trajectory similarity is often measured via trajectory distances such as DTW, LCSS, EDR, ERP, EDwP, Hausdorff, (Discrete) Fréchet, and SSPD.
@@ -30,6 +30,7 @@
 //! - Support for various trajectory distance algorithms
 //! - Batch computation functions (pdist, cdist) with parallel processing
 //! - Zero-copy NumPy array support for Python bindings
+//! - Zero-copy struct-of-arrays trajectory input via `SoACoords` (borrowed x/y slices)
 //!
 //! ## Similarity vs Distance
 //!
