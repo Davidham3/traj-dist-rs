@@ -19,15 +19,15 @@ Algorithms covered:
 - DISCRET_FRECHET
 - DTW
 - EDR (measured via `edr_compat_traj_dist`, the convention implemented by the Cython baseline; the paper-convention `edr` runs the identical DP with identical runtime)
-- EDWP (Euclidean only, no Cython implementation; Python baseline from [TrajCL](https://github.com/changyanchuan/TrajCL))
+- EDWP (Euclidean; no Cython implementation, Python baseline from [TrajCL](https://github.com/changyanchuan/TrajCL))
 - ERP
 - HAUSDORFF
 - LCSS
 - SSPD
 - SOWD (spherical only; `sowd_grid(..., converted=False, precision=7)` on the traj-dist side, i.e. Python geohash rasterizer plus Cython kernel, against the pure-Python kernel for the Python baseline)
 
-Not compared: spherical discrete FRECHET and spherical EDWP (1.1.0)
-have no traj-dist counterpart to race against.
+Not compared: the spherical branches of discrete FRECHET and EDWP, added in 1.1.0 -
+traj-dist has neither, so there is no counterpart to race against.
 
 Excluded: **continuous FRECHET**. Since 1.0.0-rc.6 the upstream traj-dist
 kernel is known to be a defective approximation (e.g. it returns
