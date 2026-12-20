@@ -51,6 +51,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   docs fixed (EDwP was still described as Euclidean-only; the SoA input is now
   listed under Features).
 
+---
+
 ## [1.1.0] - 2026-12-20
 
 ### Added
