@@ -18,7 +18,8 @@
 //! - Time complexity: O(n*m) where n and m are the lengths of the two trajectories
 //! - Space complexity:
 //!   - O(n*m) when using full matrix (use_full_matrix=true)
-//!   - O(min(n,m)) when using optimized 2-row matrix (use_full_matrix=false, default)
+//!   - O(m) auxiliary DP storage with `use_full_matrix = false`: two rows of
+//!     `m + 1` cells, where `m` is the length of the second sequence.
 
 use crate::distance::base::DistanceCalculator;
 

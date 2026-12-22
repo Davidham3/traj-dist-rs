@@ -54,8 +54,13 @@ SOWD is Spherical-only and reports distances in cell-index units. See [Algorithm
 
 ### Distance Types
 
-- **Euclidean** - 2D Euclidean distance (all algorithms except SOWD)
-- **Spherical** - Haversine distance for geographic coordinates (all algorithms except continuous Frechet, which is Euclidean-only and rejects `spherical` with `ValueError`; EDwP gained a spherical branch in 1.1.0; SOWD is the mirror case, Spherical-only, and takes no distance type). Geographic input follows the traj-dist convention: `[longitude, latitude]` pairs in degrees (`x` = longitude, `y` = latitude)
+`traj-dist-rs` takes x/y coordinates as supplied. It does not read CRS metadata,
+check that two trajectories share a CRS, or reproject coordinates.
+
+- **Euclidean** — planar distance in the input coordinate units. Raw longitude and latitude would be measured in degree space, not in metres.
+- **Spherical** — Haversine distance in metres for `[longitude, latitude]` in degrees, using a fixed radius of 6,378,137 m. This is a spherical model, not an ellipsoidal geodesic.
+
+See [Distance models and coordinate assumptions](mk_docs/docs/algorithm_coverage.md#distance-models-and-coordinate-assumptions) for algorithm support and output units.
 
 ### Batch Computation
 

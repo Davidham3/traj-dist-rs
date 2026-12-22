@@ -5,8 +5,10 @@ use crate::{
 
 /// Enum representing the type of distance to use for trajectory calculations
 ///
-/// This enum specifies whether to use Euclidean (Cartesian) or Spherical
-/// (Great circle/Haversine) distance calculations in trajectory algorithms.
+/// Selects how trajectory algorithms measure distance between points.
+/// This does not identify a coordinate reference system (CRS): callers
+/// provide coordinates in the expected order and units and reproject them
+/// before calling if needed.
 ///
 /// ## Examples
 ///
@@ -27,12 +29,13 @@ pub enum DistanceType {
     /// Euclidean distance (2D Cartesian space)
     ///
     /// Uses standard Euclidean distance formula: √[(x₂-x₁)² + (y₂-y₁)²]
-    /// Suitable for coordinates in a Cartesian plane.
+    /// Uses planar coordinates and returns point distances in the input units.
     Euclidean,
     /// Spherical distance (Great circle distance on Earth)
     ///
-    /// Uses Haversine formula to calculate distance on a sphere.
-    /// Suitable for geographic coordinates (latitude/longitude).
+    /// Takes `[longitude, latitude]` in degrees and returns point distances
+    /// in metres using Haversine and a fixed radius of 6,378,137 m. This is
+    /// a spherical model, not an ellipsoidal geodesic.
     Spherical,
 }
 

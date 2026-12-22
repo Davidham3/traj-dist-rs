@@ -77,8 +77,11 @@ impl<'a> SoACoords<'a> {
     ///
     /// `offsets` has `num_lines + 1` entries; line `i` spans
     /// `offsets[i]..offsets[i + 1]`, mirroring the Arrow offsets layout.
-    /// Offsets must be non-decreasing and `offsets[num_lines]` must not
-    /// exceed the buffer length. Gaps between lines are allowed.
+    /// Offsets must be non-decreasing and the last offset must not exceed
+    /// the buffer length. Equal adjacent offsets produce an empty view.
+    /// An unused prefix or suffix is allowed, but adjacent rows share an
+    /// offset and cannot skip points between them. The returned `Vec` stores
+    /// the views; the coordinate buffers are borrowed, not copied.
     ///
     /// # Panics
     ///

@@ -200,12 +200,30 @@ Beyond algorithm coverage, the Python API is not a drop-in replacement:
 | Distance returned as a plain `float` | DP algorithms return a `DpResult`; read `.distance` |
 | `pdist(traj_list, metric="dtw", type_d=..., n_jobs=...)` | `pdist(trajectories, metric=Metric.dtw(type_d=...), parallel=..., show_progress=...)` |
 
+## Distance models and coordinate assumptions
+
+`traj-dist-rs` takes two-dimensional coordinates as supplied. It does not read
+CRS metadata, check that both inputs share a CRS, or reproject coordinates.
+
+| Model | Point coordinates | Point-distance unit |
+|---|---|---|
+| `euclidean` | Planar `[x, y]` in a common coordinate system | Input coordinate units |
+| `spherical` | `[longitude, latitude]` in degrees (`x` = longitude, `y` = latitude) | Metres |
+
+Euclidean distance on raw longitude and latitude is a planar distance in degree
+space, not a ground distance. The spherical model uses Haversine great-circle
+distance with a fixed radius of `6_378_137 m` (the WGS84 equatorial radius),
+not an ellipsoidal geodesic. See the [capability matrix](#capability-matrix) for
+which algorithms accept each model.
+
+LCSS and both EDR variants return normalized values in `[0, 1]`. SOWD uses
+longitude/latitude but returns cell-index units. The other measures return
+unnormalized distances or costs in the point-distance unit above.
+
 ## Hyperparameters: units and ranges
 
-- `eps` (LCSS, EDR, EDR-compatible) is in the same unit as the resulting distance:
-  coordinate units for `type_d="euclidean"`, **metres** for `type_d="spherical"` (the
-  Haversine uses `R = 6378137.0` m, the WGS84 equatorial radius, the same value
-  traj-dist uses).
+- `eps` (LCSS, EDR, EDR-compatible) is a point-matching threshold in the
+  point-distance unit above, even though the final result is normalized.
 - `g` (both ERP variants) is a coordinate pair in the same coordinate system as the
   trajectories, not a distance.
 - `precision` (SOWD) is the geohash precision, an integer in `1..=12`; larger values mean
@@ -213,11 +231,8 @@ Beyond algorithm coverage, the Python API is not a drop-in replacement:
   above), never a coordinate or metre scale.
 - Validation at the Python boundary: `eps` must be finite and non-negative, `g` must be
   exactly two finite numbers. Anything else raises `ValueError` before any work is done.
-- Output scale: LCSS (`1 - LCS / min(n, m)`) and both EDR variants (`edits / max(n, m)`)
-  are normalised to `[0, 1]`. SSPD, DTW, Hausdorff, both ERP variants, both Fréchet
-  variants and EDwP are unnormalised costs in the distance unit above.
-- Geographic input follows the traj-dist convention: `[longitude, latitude]` pairs in
-  degrees (`x` = longitude, `y` = latitude).
+- LCSS reports `1 - LCS / min(n, m)` and both EDR variants report
+  `edits / max(n, m)` for nonempty input.
 
 ## Rust entry points
 

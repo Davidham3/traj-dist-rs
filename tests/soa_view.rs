@@ -69,9 +69,21 @@ fn soa_view_out_of_bounds_range() {
 }
 
 #[test]
-fn soa_view_non_contiguous_ranges() {
-    // Offsets need not tile the buffer contiguously: gaps are allowed
-    // (last line truncated to its first vertex only).
+fn soa_view_from_ranges_preserves_empty_rows_and_ignores_unused_ends() {
+    let x = [99.0, 1.0, 2.0, 3.0, 88.0];
+    let views = SoACoords::from_ranges(&x, &x, &[1, 3, 3, 4]);
+    assert_eq!(views.len(), 3);
+    assert_eq!(
+        views.iter().map(CoordSequence::len).collect::<Vec<_>>(),
+        [2, 0, 1]
+    );
+    assert_eq!(views[0].get(0).x(), 1.0);
+    assert_eq!(views[2].get(0).x(), 3.0);
+}
+
+#[test]
+fn soa_view_unused_suffix() {
+    // The last offset can leave the final vertex outside all views.
     let (x, y) = sample_buffers();
     let views = SoACoords::from_ranges(&x, &y, &[0, 3, 6, 8]);
     let sparse = SoACoords::from_ranges(&x, &y, &[0, 3, 6, 7]);

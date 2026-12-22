@@ -53,11 +53,12 @@ and `&T` where `T: CoordSequence`.
 (Arrow / GeoArrow, and therefore GeoPolars), which keeps line vertices in one
 flat `x` and one flat `y` buffer. `SoACoords::new(x, y)` borrows a single line
 from two equal-length slices; `SoACoords::from_ranges(x, y, offsets)` returns
-one view per line, where line `i` spans `offsets[i]..offsets[i + 1]`
-(Arrow-style offsets; gaps are allowed). The view implements `CoordSequence`
-with `SoACoord` as its coordinate type, so every algorithm and `pdist` / `cdist`
-accept it directly, including under `parallel`; no point is copied into
-`Vec<[f64; 2]>`.
+a `Vec` of views, where line `i` spans `offsets[i]..offsets[i + 1]`.
+Repeated offsets produce empty views. The buffers can have an unused prefix
+or suffix, but consecutive ranges cannot skip points between rows. The `Vec`
+allocates space for the views, not the coordinates. Each view implements
+`CoordSequence` with `SoACoord` as its coordinate type, so every algorithm
+and `pdist` / `cdist` accept it directly, including under `parallel`.
 
 ## Distance core (`distance/`)
 
