@@ -133,6 +133,31 @@ fn test_discret_frechet_euclidean() {
 
 /// Test Discret Frechet symmetry property
 #[test]
+fn test_discret_frechet_integer_grid_regression() {
+    let a = [[2.0, 0.0], [0.0, 1.0], [1.0, 4.0], [4.0, 4.0], [3.0, 3.0]];
+    let b = [[1.0, 3.0], [2.0, 0.0], [0.0, 2.0], [2.0, 1.0]];
+
+    // The standard min-max recurrence gives sqrt(10). Shapely 2.2.0 with
+    // GEOS 3.14.1 returned sqrt(13) for this pair without densification.
+    let expected = 10.0_f64.sqrt();
+    let ab = TrajectoryCalculator::new(&a, &b, DistanceType::Euclidean);
+    let ba = TrajectoryCalculator::new(&b, &a, DistanceType::Euclidean);
+    for use_full_matrix in [false, true] {
+        for (order, result) in [
+            ("a → b", discret_frechet(&ab, use_full_matrix)),
+            ("b → a", discret_frechet(&ba, use_full_matrix)),
+        ] {
+            assert!(
+                (result.distance - expected).abs() <= 1e-12,
+                "{order}, use_full_matrix={use_full_matrix}: expected {expected}, got {}",
+                result.distance
+            );
+            assert_eq!(result.matrix.is_some(), use_full_matrix);
+        }
+    }
+}
+
+#[test]
 fn test_discret_frechet_symmetry() {
     let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0]];
