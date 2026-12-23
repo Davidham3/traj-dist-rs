@@ -3720,21 +3720,21 @@ println!("Results match: {}", distances_seq.len() == distances_par.len());</f64>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>Sequential time: 1.702s
+<pre>Sequential time: 1.241s
 </pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>Parallel time: 0.638s
+<pre>Parallel time: 0.411s
 </pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>Speedup: 2.67x
+<pre>Speedup: 3.02x
 </pre>
 </div>
 </div>
@@ -3992,7 +3992,7 @@ println!("Hausdorff: {:.6}s, distance: {:.6}", hausdorff_time.as_secs_f64(), res
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>SSPD: 0.000006s, distance: 0.000000
+<pre>SSPD: 0.000003s, distance: 0.000000
 </pre>
 </div>
 </div>
@@ -4006,14 +4006,14 @@ println!("Hausdorff: {:.6}s, distance: {:.6}", hausdorff_time.as_secs_f64(), res
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>Hausdorff: 0.000006s, distance: 0.000000
+<pre>Hausdorff: 0.000003s, distance: 0.000000
 </pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>Discret Frechet: 0.000002s, distance: 0
+<pre>Discret Frechet: 0.000001s, distance: 0
 </pre>
 </div>
 </div>
@@ -4102,14 +4102,14 @@ println!("GPS Trajectory 2 (first 3 points): {:?}", &amp;gps_traj2[..3]);</f64><
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>GPS Trajectory 1 (first 3 points): [[-74.01100299950573, 40.72091048150184], [-74.00082842134088, 40.7083871489332], [-74.00550066614902, 40.710272831388174]]
+<pre>GPS Trajectory 1 (first 3 points): [[-74.00079602696331, 40.71393697451298], [-74.00779287250633, 40.72200801889639], [-73.99932351479384, 40.7057451657544]]
 </pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>GPS Trajectory 2 (first 3 points): [[-73.99984449689046, 40.710608189660675], [-74.00103153000084, 40.713024282457354], [-73.99682583372582, 40.70945710725374]]
+<pre>GPS Trajectory 2 (first 3 points): [[-74.00526846902831, 40.719177875268194], [-74.00088247192438, 40.72187955023103], [-74.00816100118496, 40.71508874302934]]
 </pre>
 </div>
 </div>
@@ -4171,21 +4171,21 @@ println!("Hausdorff spherical distance: {:.2} meters", hausdorff_dist);</div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>SSPD spherical distance: 220.54 meters
+<pre>SSPD spherical distance: 204.37 meters
 </pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>DTW spherical distance: 17950.525867440992 meters
+<pre>DTW spherical distance: 13507.026074597434 meters
 </pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>Hausdorff spherical distance: 848.18 meters
+<pre>Hausdorff spherical distance: 639.95 meters
 </pre>
 </div>
 </div>
@@ -4431,7 +4431,7 @@ for i in 0..trajectory.len() {
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=e96d13a7">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=69b487a9">
 <div class="jp-Cell-inputWrapper">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4442,7 +4442,7 @@ for i in 0..trajectory.len() {
 </div>
 </div>
 </div><div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=90a6f72e">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=13640495">
 <div class="jp-Cell-inputWrapper">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>

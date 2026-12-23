@@ -704,11 +704,12 @@ and <code>&amp;T</code> where <code>T: CoordSequence</code>.</p>
 (Arrow / GeoArrow, and therefore GeoPolars), which keeps line vertices in one
 flat <code>x</code> and one flat <code>y</code> buffer. <code>SoACoords::new(x, y)</code> borrows a single line
 from two equal-length slices; <code>SoACoords::from_ranges(x, y, offsets)</code> returns
-one view per line, where line <code>i</code> spans <code>offsets[i]..offsets[i + 1]</code>
-(Arrow-style offsets; gaps are allowed). The view implements <code>CoordSequence</code>
-with <code>SoACoord</code> as its coordinate type, so every algorithm and <code>pdist</code> / <code>cdist</code>
-accept it directly, including under <code>parallel</code>; no point is copied into
-<code>Vec&lt;[f64; 2]&gt;</code>.</p>
+a <code>Vec</code> of views, where line <code>i</code> spans <code>offsets[i]..offsets[i + 1]</code>.
+Repeated offsets produce empty views. The buffers can have an unused prefix
+or suffix, but consecutive ranges cannot skip points between rows. The <code>Vec</code>
+allocates space for the views, not the coordinates. Each view implements
+<code>CoordSequence</code> with <code>SoACoord</code> as its coordinate type, so every algorithm
+and <code>pdist</code> / <code>cdist</code> accept it directly, including under <code>parallel</code>.</p>
 <h2 id="distance-core-distance">Distance core (<code>distance/</code>)</h2>
 <p>The module has no Python dependency and compiles in a default Rust build. Each
 algorithm lives in its own file. <code>euclidean.rs</code> and <code>spherical.rs</code> hold the

@@ -458,6 +458,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#distance-models-and-coordinate-assumptions" class="md-nav__link">
+    <span class="md-ellipsis">
+      Distance models and coordinate assumptions
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#hyperparameters-units-and-ranges" class="md-nav__link">
     <span class="md-ellipsis">
       Hyperparameters: units and ranges
@@ -710,6 +719,15 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#distance-models-and-coordinate-assumptions" class="md-nav__link">
+    <span class="md-ellipsis">
+      Distance models and coordinate assumptions
+    </span>
+  </a>
   
 </li>
       
@@ -1179,12 +1197,42 @@ clamp upstream, <code>NaN</code> here). <code>precision</code> is validated to <
 </tr>
 </tbody>
 </table>
+<h2 id="distance-models-and-coordinate-assumptions">Distance models and coordinate assumptions</h2>
+<p><code>traj-dist-rs</code> takes two-dimensional coordinates as supplied. It does not read
+CRS metadata, check that both inputs share a CRS, or reproject coordinates.</p>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Point coordinates</th>
+<th>Point-distance unit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>euclidean</code></td>
+<td>Planar <code>[x, y]</code> in a common coordinate system</td>
+<td>Input coordinate units</td>
+</tr>
+<tr>
+<td><code>spherical</code></td>
+<td><code>[longitude, latitude]</code> in degrees (<code>x</code> = longitude, <code>y</code> = latitude)</td>
+<td>Metres</td>
+</tr>
+</tbody>
+</table>
+<p>Euclidean distance on raw longitude and latitude is a planar distance in degree
+space, not a ground distance. The spherical model uses Haversine great-circle
+distance with a fixed radius of <code>6_378_137 m</code> (the WGS84 equatorial radius),
+not an ellipsoidal geodesic. See the <a href="#capability-matrix">capability matrix</a> for
+which algorithms accept each model.</p>
+<p>LCSS and both EDR variants return normalized values in <code>[0, 1]</code>. SOWD uses
+longitude/latitude but returns cell-index units. The other measures return
+unnormalized distances or costs in the point-distance unit above.</p>
 <h2 id="hyperparameters-units-and-ranges">Hyperparameters: units and ranges</h2>
 <ul>
-<li><code>eps</code> (LCSS, EDR, EDR-compatible) is in the same unit as the resulting distance:
-  coordinate units for <code>type_d="euclidean"</code>, <strong>metres</strong> for <code>type_d="spherical"</code> (the
-  Haversine uses <code>R = 6378137.0</code> m, the WGS84 equatorial radius, the same value
-  traj-dist uses).</li>
+<li><code>eps</code> (LCSS, EDR, EDR-compatible) is a point-matching threshold in the
+  point-distance unit above, even though the final result is normalized.</li>
 <li><code>g</code> (both ERP variants) is a coordinate pair in the same coordinate system as the
   trajectories, not a distance.</li>
 <li><code>precision</code> (SOWD) is the geohash precision, an integer in <code>1..=12</code>; larger values mean
@@ -1192,11 +1240,8 @@ clamp upstream, <code>NaN</code> here). <code>precision</code> is validated to <
   above), never a coordinate or metre scale.</li>
 <li>Validation at the Python boundary: <code>eps</code> must be finite and non-negative, <code>g</code> must be
   exactly two finite numbers. Anything else raises <code>ValueError</code> before any work is done.</li>
-<li>Output scale: LCSS (<code>1 - LCS / min(n, m)</code>) and both EDR variants (<code>edits / max(n, m)</code>)
-  are normalised to <code>[0, 1]</code>. SSPD, DTW, Hausdorff, both ERP variants, both Fréchet
-  variants and EDwP are unnormalised costs in the distance unit above.</li>
-<li>Geographic input follows the traj-dist convention: <code>[longitude, latitude]</code> pairs in
-  degrees (<code>x</code> = longitude, <code>y</code> = latitude).</li>
+<li>LCSS reports <code>1 - LCS / min(n, m)</code> and both EDR variants report
+  <code>edits / max(n, m)</code> for nonempty input.</li>
 </ul>
 <h2 id="rust-entry-points">Rust entry points</h2>
 <table>
