@@ -38,7 +38,7 @@ pub fn sspd(
     let traj1 = PyTrajectoryType::try_from(t1)?;
     let traj2 = PyTrajectoryType::try_from(t2)?;
 
-    // Parse distance type using FromStr from strum
+    // Parse distance type using FromStr
     let distance_type = crate::binding::parse_distance_type(&dist_type)?;
 
     // SSPD distance requires direct access to trajectory coordinates

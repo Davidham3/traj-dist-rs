@@ -61,7 +61,7 @@ pub fn edr(
     // silently degenerate the DP instead of erroring.
     crate::binding::check_eps(eps)?;
 
-    // Parse distance type using FromStr from strum
+    // Parse distance type using FromStr
     let distance_type = crate::binding::parse_distance_type(&dist_type)?;
 
     let calculator = TrajectoryCalculator::new(&traj1, &traj2, distance_type);
@@ -201,7 +201,7 @@ pub fn edr_compat_traj_dist(
     // silently degenerate the DP instead of erroring.
     crate::binding::check_eps(eps)?;
 
-    // Parse distance type using FromStr from strum
+    // Parse distance type using FromStr
     let distance_type = crate::binding::parse_distance_type(&dist_type)?;
 
     let calculator = TrajectoryCalculator::new(&traj1, &traj2, distance_type);

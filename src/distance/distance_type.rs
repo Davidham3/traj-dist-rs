@@ -1,5 +1,6 @@
 use crate::{
     distance::{euclidean::euclidean_distance, spherical::great_circle_distance},
+    err::TrajDistError,
     traits::AsCoord,
 };
 
@@ -19,12 +20,11 @@ use crate::{
 /// let euclidean = DistanceType::Euclidean;
 /// let spherical = DistanceType::Spherical;
 ///
-/// // Parse from string (case-insensitive)
+/// // Parse from string (exact lowercase names)
 /// let parsed = DistanceType::from_str("euclidean").unwrap();
 /// assert_eq!(parsed, DistanceType::Euclidean);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, strum_macros::EnumString, strum_macros::Display)]
-#[strum(serialize_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum DistanceType {
     /// Euclidean distance (2D Cartesian space)
     ///
@@ -44,6 +44,29 @@ impl DistanceType {
         match self {
             DistanceType::Euclidean => euclidean_distance(p1, p2),
             DistanceType::Spherical => great_circle_distance(p1, p2),
+        }
+    }
+}
+
+impl std::fmt::Display for DistanceType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            DistanceType::Euclidean => "euclidean",
+            DistanceType::Spherical => "spherical",
+        })
+    }
+}
+
+impl std::str::FromStr for DistanceType {
+    type Err = TrajDistError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "euclidean" => Ok(DistanceType::Euclidean),
+            "spherical" => Ok(DistanceType::Spherical),
+            _ => Err(TrajDistError::InvalidParams(format!(
+                "invalid distance type '{s}': expected 'euclidean' or 'spherical'"
+            ))),
         }
     }
 }

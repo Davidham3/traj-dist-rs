@@ -60,8 +60,6 @@ harness = false
 
 [dependencies]
 thiserror = "2"
-strum = "0.26"
-strum_macros = "0.26"
 bincode = "2"
 geohash = "0.13"
 pyo3 = { version = "0.26", optional = true }

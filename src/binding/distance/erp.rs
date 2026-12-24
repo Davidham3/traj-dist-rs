@@ -77,7 +77,7 @@ pub fn erp_compat_traj_dist(
         [0.0, 0.0]
     };
 
-    // Parse distance type using FromStr from strum
+    // Parse distance type using FromStr
     let distance_type = crate::binding::parse_distance_type(&dist_type)?;
 
     let gap_point = PointRef::new(&gap_point, 0);
@@ -192,7 +192,7 @@ pub fn erp_standard(
         [sum_x / total, sum_y / total]
     };
 
-    // Parse distance type using FromStr from strum
+    // Parse distance type using FromStr
     let distance_type = crate::binding::parse_distance_type(&dist_type)?;
 
     let gap_point = PointRef::new(&gap_point, 0);

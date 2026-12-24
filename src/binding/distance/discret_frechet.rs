@@ -49,7 +49,7 @@ pub fn discret_frechet(
     let traj1 = PyTrajectoryType::try_from(t1)?;
     let traj2 = PyTrajectoryType::try_from(t2)?;
 
-    // Parse distance type using FromStr from strum
+    // Parse distance type using FromStr
     let distance_type = crate::binding::parse_distance_type(&dist_type)?;
 
     let calculator = TrajectoryCalculator::new(&traj1, &traj2, distance_type);
