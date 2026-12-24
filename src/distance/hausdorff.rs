@@ -16,6 +16,7 @@
 
 use crate::distance::distance_type::DistanceType;
 use crate::distance::euclidean::{euclidean_distance, point_to_trajectory};
+use crate::distance::scratch::{Scratch, f64_slice};
 use crate::distance::spherical::{
     SphericalTrajectoryCache, great_circle_distance_cached, point_to_path_cached,
 };
@@ -158,6 +159,19 @@ pub fn hausdorff<T: CoordSequence>(t1: &T, t2: &T, dist_type: DistanceType) -> f
 where
     T::Coord: AsCoord,
 {
+    let mut scratch = Scratch::new();
+    hausdorff_with_scratch(t1, t2, dist_type, &mut scratch)
+}
+
+pub(crate) fn hausdorff_with_scratch<T: CoordSequence>(
+    t1: &T,
+    t2: &T,
+    dist_type: DistanceType,
+    scratch: &mut Scratch,
+) -> f64
+where
+    T::Coord: AsCoord,
+{
     let l_t1 = t1.len();
     let l_t2 = t2.len();
 
@@ -176,102 +190,86 @@ where
 
     match dist_type {
         DistanceType::Euclidean => {
-            // Compute pairwise distances
-            let mdist = {
-                let mut distances = vec![0.0; l_t1 * l_t2];
-                for i in 0..l_t1 {
-                    let coord1 = t1.get(i);
-                    for j in 0..l_t2 {
-                        let coord2 = t2.get(j);
-                        distances[i * l_t2 + j] = euclidean_distance(&coord1, &coord2);
-                    }
+            let Scratch {
+                table_a,
+                table_b,
+                lengths_a,
+                lengths_b,
+                ..
+            } = scratch;
+            let mdist = f64_slice(table_a, l_t1 * l_t2);
+            for i in 0..l_t1 {
+                let coord1 = t1.get(i);
+                for j in 0..l_t2 {
+                    let coord2 = t2.get(j);
+                    mdist[i * l_t2 + j] = euclidean_distance(&coord1, &coord2);
                 }
-                distances
-            };
+            }
 
-            // Compute distances between consecutive points
-            let t1_dist = {
-                let mut distances = Vec::with_capacity(l_t1.saturating_sub(1));
-                for i in 0..(l_t1 - 1) {
-                    distances.push(euclidean_distance(&t1.get(i), &t1.get(i + 1)));
+            let t1_dist = f64_slice(lengths_a, l_t1.saturating_sub(1));
+            for (i, slot) in t1_dist.iter_mut().enumerate() {
+                *slot = euclidean_distance(&t1.get(i), &t1.get(i + 1));
+            }
+            let t2_dist = f64_slice(lengths_b, l_t2.saturating_sub(1));
+            for (i, slot) in t2_dist.iter_mut().enumerate() {
+                *slot = euclidean_distance(&t2.get(i), &t2.get(i + 1));
+            }
+
+            let dh1 = directed_hausdorff(t1, t2, mdist, t2_dist, dist_type);
+
+            let mdist_transposed = f64_slice(table_b, l_t1 * l_t2);
+            for i in 0..l_t1 {
+                for j in 0..l_t2 {
+                    mdist_transposed[j * l_t1 + i] = mdist[i * l_t2 + j];
                 }
-                distances
-            };
+            }
 
-            let t2_dist = {
-                let mut distances = Vec::with_capacity(l_t2.saturating_sub(1));
-                for i in 0..(l_t2 - 1) {
-                    distances.push(euclidean_distance(&t2.get(i), &t2.get(i + 1)));
-                }
-                distances
-            };
-
-            let dh1 = directed_hausdorff(t1, t2, &mdist, &t2_dist, dist_type);
-
-            // Transpose the distance matrix for the second direction
-            let mdist_transposed = {
-                let mut transposed = vec![0.0; l_t1 * l_t2];
-                for i in 0..l_t1 {
-                    for j in 0..l_t2 {
-                        transposed[j * l_t1 + i] = mdist[i * l_t2 + j];
-                    }
-                }
-                transposed
-            };
-
-            let dh2 = directed_hausdorff(t2, t1, &mdist_transposed, &t1_dist, dist_type);
+            let dh2 = directed_hausdorff(t2, t1, mdist_transposed, t1_dist, dist_type);
 
             dh1.max(dh2)
         }
         DistanceType::Spherical => {
-            // Use cached spherical distance for better performance
-            let cache1 = SphericalTrajectoryCache::from_trajectory(t1);
-            let cache2 = SphericalTrajectoryCache::from_trajectory(t2);
+            let Scratch {
+                cache1,
+                cache2,
+                table_a,
+                table_b,
+                lengths_a,
+                lengths_b,
+                ..
+            } = scratch;
+            cache1.fill_from_trajectory(t1);
+            cache2.fill_from_trajectory(t2);
+            let cache1: &SphericalTrajectoryCache = cache1;
+            let cache2: &SphericalTrajectoryCache = cache2;
 
-            // Compute pairwise distances using cache
-            let mdist = {
-                let mut distances = vec![0.0; l_t1 * l_t2];
-                for i in 0..l_t1 {
-                    for j in 0..l_t2 {
-                        distances[i * l_t2 + j] =
-                            great_circle_distance_cached(&cache1, i, &cache2, j);
-                    }
+            let mdist = f64_slice(table_a, l_t1 * l_t2);
+            for i in 0..l_t1 {
+                for j in 0..l_t2 {
+                    mdist[i * l_t2 + j] = great_circle_distance_cached(cache1, i, cache2, j);
                 }
-                distances
-            };
+            }
 
-            // Compute distances between consecutive points using cache
-            let t1_dist = {
-                let mut distances = Vec::with_capacity(l_t1.saturating_sub(1));
-                for i in 0..(l_t1 - 1) {
-                    distances.push(great_circle_distance_cached(&cache1, i, &cache1, i + 1));
+            let t1_dist = f64_slice(lengths_a, l_t1.saturating_sub(1));
+            for (i, slot) in t1_dist.iter_mut().enumerate() {
+                *slot = great_circle_distance_cached(cache1, i, cache1, i + 1);
+            }
+            let t2_dist = f64_slice(lengths_b, l_t2.saturating_sub(1));
+            for (i, slot) in t2_dist.iter_mut().enumerate() {
+                *slot = great_circle_distance_cached(cache2, i, cache2, i + 1);
+            }
+
+            let dh1 = directed_hausdorff_spherical_cached(cache1, cache2, mdist, t1_dist);
+
+            let mdist_transposed = f64_slice(table_b, l_t1 * l_t2);
+            for i in 0..l_t1 {
+                for j in 0..l_t2 {
+                    mdist_transposed[j * l_t1 + i] = mdist[i * l_t2 + j];
                 }
-                distances
-            };
-
-            let t2_dist = {
-                let mut distances = Vec::with_capacity(l_t2.saturating_sub(1));
-                for i in 0..(l_t2 - 1) {
-                    distances.push(great_circle_distance_cached(&cache2, i, &cache2, i + 1));
-                }
-                distances
-            };
-
-            let dh1 = directed_hausdorff_spherical_cached(&cache1, &cache2, &mdist, &t1_dist);
-
-            // Transpose the distance matrix for the second direction
-            let mdist_transposed = {
-                let mut transposed = vec![0.0; l_t1 * l_t2];
-                for i in 0..l_t1 {
-                    for j in 0..l_t2 {
-                        transposed[j * l_t1 + i] = mdist[i * l_t2 + j];
-                    }
-                }
-                transposed
-            };
+            }
 
             let dh2 =
-                directed_hausdorff_spherical_cached(&cache2, &cache1, &mdist_transposed, &t2_dist);
+                directed_hausdorff_spherical_cached(cache2, cache1, mdist_transposed, t2_dist);
 
             dh1.max(dh2)
         }

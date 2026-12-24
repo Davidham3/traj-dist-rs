@@ -46,6 +46,10 @@ pub struct Scratch {
     pub(crate) lcss_rows: Vec<usize>,
     pub(crate) gap0: Vec<f64>,
     pub(crate) gap1: Vec<f64>,
+    pub(crate) table_a: Vec<f64>,
+    pub(crate) table_b: Vec<f64>,
+    pub(crate) lengths_a: Vec<f64>,
+    pub(crate) lengths_b: Vec<f64>,
     pub(crate) cache1: SphericalTrajectoryCache,
     pub(crate) cache2: SphericalTrajectoryCache,
     _not_sync: PhantomData<Cell<()>>,
@@ -59,6 +63,10 @@ impl Scratch {
             lcss_rows: Vec::new(),
             gap0: Vec::new(),
             gap1: Vec::new(),
+            table_a: Vec::new(),
+            table_b: Vec::new(),
+            lengths_a: Vec::new(),
+            lengths_b: Vec::new(),
             cache1: SphericalTrajectoryCache::new(),
             cache2: SphericalTrajectoryCache::new(),
             _not_sync: PhantomData,
@@ -71,6 +79,10 @@ impl Scratch {
         self.lcss_rows = Vec::new();
         self.gap0 = Vec::new();
         self.gap1 = Vec::new();
+        self.table_a = Vec::new();
+        self.table_b = Vec::new();
+        self.lengths_a = Vec::new();
+        self.lengths_b = Vec::new();
         self.cache1.release_capacity();
         self.cache2.release_capacity();
     }

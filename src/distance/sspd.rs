@@ -25,6 +25,7 @@
 
 use crate::distance::distance_type::DistanceType;
 use crate::distance::euclidean::{euclidean_distance, point_to_trajectory};
+use crate::distance::scratch::{Scratch, f64_slice};
 use crate::distance::spherical::{
     SphericalTrajectoryCache, great_circle_distance_cached, point_to_path_cached,
 };
@@ -38,14 +39,13 @@ use crate::traits::{AsCoord, CoordSequence};
 /// direction builds a second table with the arguments swapped rather than transposing
 /// this one, so no bit-for-bit equality between `distance(a, b)` and `distance(b, a)`
 /// is ever assumed.
-fn euclidean_point_table<T>(probes: &T, path: &T) -> Vec<f64>
+fn euclidean_point_table_into<T>(probes: &T, path: &T, table: &mut [f64])
 where
     T: CoordSequence,
     T::Coord: AsCoord,
 {
     let l_probes = probes.len();
     let l_path = path.len();
-    let mut table = vec![0.0; l_probes * l_path];
     for i in 0..l_probes {
         let probe = probes.get(i);
         for j in 0..l_path {
@@ -53,22 +53,18 @@ where
             table[i * l_path + j] = euclidean_distance(&probe, &vertex);
         }
     }
-    table
 }
 
 /// Lengths of the `path.len() - 1` segments of `path`, in the argument order the
 /// kernel used (`euclidean_distance(start, end)`).
-fn euclidean_segment_lengths<T>(path: &T) -> Vec<f64>
+fn euclidean_segment_lengths_into<T>(path: &T, lengths: &mut [f64])
 where
     T: CoordSequence,
     T::Coord: AsCoord,
 {
-    let l_path = path.len();
-    let mut lengths = Vec::with_capacity(l_path.saturating_sub(1));
-    for i in 0..l_path.saturating_sub(1) {
-        lengths.push(euclidean_distance(&path.get(i), &path.get(i + 1)));
+    for (i, slot) in lengths.iter_mut().enumerate() {
+        *slot = euclidean_distance(&path.get(i), &path.get(i + 1));
     }
-    lengths
 }
 
 /// Mean distance from each point of `probes` to the segments of `path`, from a
@@ -101,34 +97,30 @@ where
 }
 
 /// Great-circle distances from every point of `probes` to every point of `path`,
-/// flattened row-major. Same reasoning as [`euclidean_point_table`].
-fn spherical_point_table(
+/// flattened row-major. Same reasoning as [`euclidean_point_table_into`].
+fn spherical_point_table_into(
     path: &SphericalTrajectoryCache,
     probes: &SphericalTrajectoryCache,
-) -> Vec<f64> {
+    table: &mut [f64],
+) {
     let l_path = path.len();
     let l_probes = probes.len();
-    let mut table = vec![0.0; l_path * l_probes];
     for i in 0..l_path {
         for j in 0..l_probes {
             table[i * l_probes + j] = great_circle_distance_cached(path, i, probes, j);
         }
     }
-    table
 }
 
 /// Lengths of the segments of `path` (`path.len() - 1` values).
-fn spherical_segment_lengths(path: &SphericalTrajectoryCache) -> Vec<f64> {
-    let l_path = path.len();
-    let mut lengths = Vec::with_capacity(l_path.saturating_sub(1));
-    for i in 0..l_path.saturating_sub(1) {
-        lengths.push(great_circle_distance_cached(path, i, path, i + 1));
+fn spherical_segment_lengths_into(path: &SphericalTrajectoryCache, lengths: &mut [f64]) {
+    for (i, slot) in lengths.iter_mut().enumerate() {
+        *slot = great_circle_distance_cached(path, i, path, i + 1);
     }
-    lengths
 }
 
 /// Spherical counterpart of [`spd_from_tables_euclidean`]. `table` is laid out
-/// `path x probes` (the order [`spherical_point_table`] builds, because that is
+/// `path x probes` (the order [`spherical_point_table_into`] builds, because that is
 /// the argument order `point_to_path_cached` names its distances in).
 fn spd_from_tables_spherical(
     path: &SphericalTrajectoryCache,
@@ -195,6 +187,19 @@ pub fn sspd<T: CoordSequence>(t1: &T, t2: &T, dist_type: DistanceType) -> f64
 where
     T::Coord: AsCoord,
 {
+    let mut scratch = Scratch::new();
+    sspd_with_scratch(t1, t2, dist_type, &mut scratch)
+}
+
+pub(crate) fn sspd_with_scratch<T: CoordSequence>(
+    t1: &T,
+    t2: &T,
+    dist_type: DistanceType,
+    scratch: &mut Scratch,
+) -> f64
+where
+    T::Coord: AsCoord,
+{
     let l_t1 = t1.len();
     let l_t2 = t2.len();
 
@@ -238,26 +243,54 @@ where
     // it. `test_sspd_matches_the_table_free_reference_bit_for_bit` is the pin.
     match dist_type {
         DistanceType::Euclidean => {
-            let t1_seg = euclidean_segment_lengths(t1);
-            let t2_seg = euclidean_segment_lengths(t2);
-            let table_12 = euclidean_point_table(t1, t2);
-            let table_21 = euclidean_point_table(t2, t1);
+            let Scratch {
+                table_a,
+                table_b,
+                lengths_a,
+                lengths_b,
+                ..
+            } = scratch;
+            let t1_seg = f64_slice(lengths_a, l_t1.saturating_sub(1));
+            let t2_seg = f64_slice(lengths_b, l_t2.saturating_sub(1));
+            let table_12 = f64_slice(table_a, l_t1 * l_t2);
+            let table_21 = f64_slice(table_b, l_t2 * l_t1);
 
-            let spd1 = spd_from_tables_euclidean(t1, t2, &table_12, &t2_seg);
-            let spd2 = spd_from_tables_euclidean(t2, t1, &table_21, &t1_seg);
+            euclidean_segment_lengths_into(t1, t1_seg);
+            euclidean_segment_lengths_into(t2, t2_seg);
+            euclidean_point_table_into(t1, t2, table_12);
+            euclidean_point_table_into(t2, t1, table_21);
+
+            let spd1 = spd_from_tables_euclidean(t1, t2, table_12, t2_seg);
+            let spd2 = spd_from_tables_euclidean(t2, t1, table_21, t1_seg);
 
             (spd1 + spd2) / 2.0
         }
         DistanceType::Spherical => {
-            let cache1 = SphericalTrajectoryCache::from_trajectory(t1);
-            let cache2 = SphericalTrajectoryCache::from_trajectory(t2);
-            let t1_seg = spherical_segment_lengths(&cache1);
-            let t2_seg = spherical_segment_lengths(&cache2);
-            let table_12 = spherical_point_table(&cache1, &cache2);
-            let table_21 = spherical_point_table(&cache2, &cache1);
+            let Scratch {
+                cache1,
+                cache2,
+                table_a,
+                table_b,
+                lengths_a,
+                lengths_b,
+                ..
+            } = scratch;
+            cache1.fill_from_trajectory(t1);
+            cache2.fill_from_trajectory(t2);
+            let cache1: &SphericalTrajectoryCache = cache1;
+            let cache2: &SphericalTrajectoryCache = cache2;
+            let t1_seg = f64_slice(lengths_a, l_t1.saturating_sub(1));
+            let t2_seg = f64_slice(lengths_b, l_t2.saturating_sub(1));
+            let table_12 = f64_slice(table_a, l_t1 * l_t2);
+            let table_21 = f64_slice(table_b, l_t2 * l_t1);
 
-            let dist1 = spd_from_tables_spherical(&cache1, &cache2, &table_12, &t1_seg);
-            let dist2 = spd_from_tables_spherical(&cache2, &cache1, &table_21, &t2_seg);
+            spherical_segment_lengths_into(cache1, t1_seg);
+            spherical_segment_lengths_into(cache2, t2_seg);
+            spherical_point_table_into(cache1, cache2, table_12);
+            spherical_point_table_into(cache2, cache1, table_21);
+
+            let dist1 = spd_from_tables_spherical(cache1, cache2, table_12, t1_seg);
+            let dist2 = spd_from_tables_spherical(cache2, cache1, table_21, t2_seg);
 
             // Symmetric distance: the mean of the two directional distances,
             // consistently with the Euclidean branch and the original SSPD

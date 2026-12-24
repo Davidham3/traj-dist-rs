@@ -290,15 +290,18 @@ impl Metric {
     {
         match self.algorithm {
             DistanceAlgorithm::SSPD => {
-                crate::distance::sspd::sspd(traj1, traj2, self.distance_type)
+                crate::distance::sspd::sspd_with_scratch(traj1, traj2, self.distance_type, scratch)
             }
             DistanceAlgorithm::DTW => {
                 crate::distance::dtw::dtw_with_scratch(traj1, traj2, self.distance_type, scratch)
                     .distance
             }
-            DistanceAlgorithm::Hausdorff => {
-                crate::distance::hausdorff::hausdorff(traj1, traj2, self.distance_type)
-            }
+            DistanceAlgorithm::Hausdorff => crate::distance::hausdorff::hausdorff_with_scratch(
+                traj1,
+                traj2,
+                self.distance_type,
+                scratch,
+            ),
             DistanceAlgorithm::LCSS { eps } => {
                 crate::distance::lcss::lcss_with_scratch(
                     traj1,
