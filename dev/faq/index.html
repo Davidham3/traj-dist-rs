@@ -567,6 +567,26 @@
   
   
     <li class="md-nav__item">
+      <a href="../scratch_benchmark/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Scratch Benchmark
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../benchmark_guide/" class="md-nav__link">
         
   
@@ -981,11 +1001,12 @@ inside each of <code>n_jobs</code> processes multiplies thread counts).</p>
 clean.</p>
 <h2 id="performance-notes">Performance notes</h2>
 <ul>
-<li>Speedups on record (1.1.0 benchmark, see <a href="../performance/">Performance</a>):
-  ~17.5x mean over the traj-dist Cython implementations, ~251x over the
-  pure-Python fallbacks (SOWD at precision 7 is 174x / 386x on its own); the
+<li>Speedups on record (1.3.0 benchmark, see <a href="../performance/">Performance</a>):
+  ~24.3x mean over the traj-dist Cython implementations, ~295x over the
+  pure-Python fallbacks (SOWD at precision 7 is 227x / 402x on its own); the
   batch path gains further with cores for long trajectories, while tiny
-  workloads (length-10 segments) can be dominated by dispatch overhead.</li>
+  workloads (length-10 segments) can be dominated by dispatch overhead.
+  For row-at-a-time Rust reuse, see the <a href="../scratch_benchmark/">Scratch Benchmark</a>.</li>
 <li><code>frechet()</code> is an exact-first kernel (roughly 50 calls to an <code>O(n·m)</code> decision
   predicate) and is by a wide margin the most expensive measure; benchmark tables
   exclude it because the traj-dist kernel computes a different quantity, and

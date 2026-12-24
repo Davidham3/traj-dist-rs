@@ -531,6 +531,26 @@
   
   
     <li class="md-nav__item">
+      <a href="../scratch_benchmark/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Scratch Benchmark
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../benchmark_guide/" class="md-nav__link">
         
   
@@ -672,15 +692,17 @@ implementation detail.</p>
 </span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>├── distance/         # pure algorithms, no Python dependency
 </span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>│   ├── mod.rs        # DpResult + algorithm modules
 </span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>│   ├── base.rs       # DistanceCalculator, TrajectoryCalculator, PrecomputedDistanceCalculator
-</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>│   ├── distance_type.rs  euclidean.rs  spherical.rs  utils.rs
-</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>│   ├── sspd.rs dtw.rs hausdorff.rs lcss.rs edr.rs erp.rs
-</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>│   ├── discret_frechet.rs frechet.rs edwp.rs sowd.rs
-</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>│   └── batch/        # mod.rs re-exports; pdist.rs / cdist.rs; metric.rs DistanceAlgorithm+Metric
-</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>│                     # cells.rs SOWD batch pre-gridding; progress.rs progress + parallel warning
-</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>├── binding/          # behind `python-binding`: mod.rs (validation, parse_distance_type),
-</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>│                     # err.rs (PyValueError), batch.rs (PyMetric, pdist/cdist),
-</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>│                     # distance/ (per-algorithm wrappers), sequence/ (list/NumPy conversion)
-</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>└── bin/stub_gen.rs   # generates python/traj_dist_rs/_lib.pyi
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>│   ├── scratch.rs    # reusable Scratch buffers for Metric::distance_with_scratch
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>│   ├── geohash.rs    # small in-tree geohash codec used by SOWD
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>│   ├── distance_type.rs  euclidean.rs  spherical.rs  utils.rs
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>│   ├── sspd.rs dtw.rs hausdorff.rs lcss.rs edr.rs erp.rs
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>│   ├── discret_frechet.rs frechet.rs edwp.rs sowd.rs
+</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>│   └── batch/        # mod.rs re-exports; pdist.rs / cdist.rs; metric.rs DistanceAlgorithm+Metric
+</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>│                     # cells.rs SOWD batch pre-gridding; progress.rs progress + parallel warning
+</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>├── binding/          # behind `python-binding`: mod.rs (validation, parse_distance_type),
+</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>│                     # err.rs (PyValueError), batch.rs (PyMetric, pdist/cdist),
+</span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>│                     # distance/ (per-algorithm wrappers), sequence/ (list/NumPy conversion)
+</span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>└── bin/stub_gen.rs   # generates python/traj_dist_rs/_lib.pyi
 </span></code></pre></div>
 <h2 id="crate-root-librs">Crate root (<code>lib.rs</code>)</h2>
 <p><code>lib.rs</code> declares the public modules (<code>distance</code>, <code>err</code>, <code>traits</code>) plus the
@@ -724,8 +746,16 @@ guard (<code>NaN</code> dominates, infinities yield <code>Infinity</code>).</p>
 <p><code>batch/</code> builds on <code>Metric</code> (algorithm + hyperparameters) and <code>DistanceType</code>:</p>
 <ul>
 <li><code>metric.rs</code>: <code>DistanceAlgorithm</code> and <code>Metric</code>; <code>Metric::new</code> validates
-  algorithm/distance-type combinations and hyperparameters up front, and
-  <code>Metric::distance</code> dispatches a single pair.</li>
+  algorithm/distance-type combinations and hyperparameters up front,
+  <code>Metric::distance</code> dispatches a single pair, and
+  <code>Metric::distance_with_scratch</code> threads a caller-owned <code>Scratch</code> through the
+  same algorithms.</li>
+<li><code>scratch.rs</code>: public <code>Scratch</code> (<code>new</code>, <code>shrink</code>, private buffers) holding
+  intermediate DP rows, point tables, segment lengths, spherical caches, and
+  EDwP/Fréchet/SOWD temporaries. Buffers grow on demand and retain high-water
+  capacity; every call resets logical contents. <code>Scratch</code> is <code>Send</code> but not
+  <code>Sync</code> (one per worker thread), while <code>Metric</code> stays <code>Sync</code>. See the
+  <a href="../scratch_benchmark/">Scratch benchmark</a> for row-loop reuse measurements.</li>
 <li><code>cells.rs</code>: SOWD's batch pre-step, rasterizing the whole batch once onto one
   shared geohash lattice so matrix entries stay comparable.</li>
 <li><code>progress.rs</code>: <code>indicatif</code> reporting (terminal bar or periodic non-TTY
@@ -755,8 +785,12 @@ validation, <code>DpResult</code> / pickle support, and <code>parse_distance_typ
 </thead>
 <tbody>
 <tr>
+<td><code>serialize</code> (default)</td>
+<td>Enables <code>bincode::Encode</code> / <code>bincode::Decode</code> for <code>DpResult</code>; required by Python pickle support</td>
+</tr>
+<tr>
 <td><code>python-binding</code></td>
-<td>Compiles <code>binding/</code>, enables PyO3 / NumPy / stub generation, implies <code>progress</code></td>
+<td>Compiles <code>binding/</code>, enables PyO3 / NumPy / stub generation, implies <code>progress</code> and <code>serialize</code></td>
 </tr>
 <tr>
 <td><code>parallel</code></td>
@@ -768,9 +802,12 @@ validation, <code>DpResult</code> / pickle support, and <code>parse_distance_typ
 </tr>
 </tbody>
 </table>
-<p>With no features enabled the crate is a pure Rust library with sequential batch
-computation. The <code>parallel</code> and <code>show_progress</code> arguments are accepted on every
-build; without the matching feature they are ignored.</p>
+<p>With default features the crate enables <code>serialize</code>; with
+<code>default-features = false</code> it is a pure Rust library depending only on
+<code>thiserror</code>, with sequential batch computation. The <code>parallel</code> and
+<code>show_progress</code> arguments are accepted on every build; without the matching
+feature they are ignored. The geohash codec used by SOWD is in-tree, so neither
+SOWD nor any other algorithm needs an extra dependency.</p>
 
 
 

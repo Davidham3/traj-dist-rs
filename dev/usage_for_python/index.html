@@ -663,6 +663,26 @@
   
   
     <li class="md-nav__item">
+      <a href="../scratch_benchmark/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Scratch Benchmark
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../benchmark_guide/" class="md-nav__link">
         
   
@@ -2056,7 +2076,7 @@ print(f"traj_dist_rs version: {traj_dist_rs.__version__}")</div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>traj_dist_rs version: 1.2.1
+<pre>traj_dist_rs version: 1.3.0
 </pre>
 </div>
 </div>
@@ -3203,9 +3223,9 @@ print(f"Results match: {distances_seq.shape == distances_par.shape}")</div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>Sequential time: 0.236s
-Parallel time: 0.087s
-Speedup: 2.71x
+<pre>Sequential time: 0.287s
+Parallel time: 0.101s
+Speedup: 2.83x
 Results match: True
 </pre>
 </div>
@@ -3315,9 +3335,9 @@ print(f"Matrix shape: {matrix_par.shape}")</div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
 <pre>Collection A: 30 trajectories
 Collection B: 30 trajectories
-Sequential time: 0.042s
-Parallel time: 0.014s
-Speedup: 3.08x
+Sequential time: 0.044s
+Parallel time: 0.016s
+Speedup: 2.79x
 Results match: True
 Matrix shape: (30, 30)
 </pre>
@@ -3537,7 +3557,7 @@ print(f"Sample distances: {results[:5]}")</div>
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
 <pre>Computed 190 pairwise distances
-Sample distances: [20.5251225818742, 19.055334527470297, 19.233258612372026, 20.33153488927549, 19.206919528171937]
+Sample distances: [20.76002663327249, 21.879246100316056, 19.884632292643655, 21.881976016589697, 19.823380645896805]
 </pre>
 </div>
 </div>
@@ -3635,10 +3655,10 @@ for name, func in algorithms:
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
 <pre>Performance Comparison (short trajectory - 10 points):
-SSPD: 0.000021s, distance: 0.000000
-DTW: 0.000005s, distance: 0.000000
-Hausdorff: 0.000008s, distance: 0.000000
-Discret Frechet: 0.000004s, distance: 0.000000
+SSPD: 0.000024s, distance: 0.000000
+DTW: 0.000006s, distance: 0.000000
+Hausdorff: 0.000010s, distance: 0.000000
+Discret Frechet: 0.000005s, distance: 0.000000
 </pre>
 </div>
 </div>
@@ -3719,8 +3739,8 @@ print(f"GPS Trajectory 2 (first 3 points): {gps_traj2[:3]}")</div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>GPS Trajectory 1 (first 3 points): [[-74.00681097212116, 40.70473053750829], [-74.00301201610391, 40.71059438089764], [-74.01311431809614, 40.71089272136058]]
-GPS Trajectory 2 (first 3 points): [[-73.99779969859308, 40.708705234698584], [-74.01357729375226, 40.719937733788036], [-73.99655369598136, 40.72229460084622]]
+<pre>GPS Trajectory 1 (first 3 points): [[-74.01503940695055, 40.710256323117704], [-74.01026239184215, 40.71717705201984], [-74.00924030660981, 40.70534168770602]]
+GPS Trajectory 2 (first 3 points): [[-74.01263273700813, 40.719399939495595], [-74.01507709041148, 40.722844334428345], [-74.00675727548686, 40.712472719539676]]
 </pre>
 </div>
 </div>
@@ -3774,9 +3794,9 @@ print(f"Hausdorff spherical distance: {hausdorff_dist:.2f} meters")</div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>SSPD spherical distance: 235.32 meters
-DTW spherical distance: 18961.46 meters
-Hausdorff spherical distance: 746.05 meters
+<pre>SSPD spherical distance: 210.14 meters
+DTW spherical distance: 16019.19 meters
+Hausdorff spherical distance: 880.48 meters
 </pre>
 </div>
 </div>

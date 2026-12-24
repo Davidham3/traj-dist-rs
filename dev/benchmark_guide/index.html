@@ -11,7 +11,7 @@
         <link rel="canonical" href="https://davidham3.github.io/traj-dist-rs/dev/benchmark_guide/">
       
       
-        <link rel="prev" href="../performance/">
+        <link rel="prev" href="../scratch_benchmark/">
       
       
         <link rel="next" href="../api_reference/">
@@ -434,6 +434,26 @@
       
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../scratch_benchmark/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Scratch Benchmark
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
     
   
   
@@ -610,9 +630,18 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#33-benchmark-execution-flow" class="md-nav__link">
+  <a href="#33-scratch-row-loop-benchmark-rust-only" class="md-nav__link">
     <span class="md-ellipsis">
-      3.3. Benchmark Execution Flow
+      3.3 Scratch Row-Loop Benchmark (Rust-only)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#34-benchmark-execution-flow" class="md-nav__link">
+    <span class="md-ellipsis">
+      3.4. Benchmark Execution Flow
     </span>
   </a>
   
@@ -865,9 +894,18 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#33-benchmark-execution-flow" class="md-nav__link">
+  <a href="#33-scratch-row-loop-benchmark-rust-only" class="md-nav__link">
     <span class="md-ellipsis">
-      3.3. Benchmark Execution Flow
+      3.3 Scratch Row-Loop Benchmark (Rust-only)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#34-benchmark-execution-flow" class="md-nav__link">
+    <span class="md-ellipsis">
+      3.4. Benchmark Execution Flow
     </span>
   </a>
   
@@ -1051,7 +1089,22 @@
 </span><span id="__span-14-4"><a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="c1"># Large-scale test (suitable for production environment performance evaluation)</span>
 </span><span id="__span-14-5"><a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="nv">K</span><span class="o">=</span><span class="m">5000</span><span class="w"> </span><span class="nv">WARMUP_RUNS</span><span class="o">=</span><span class="m">20</span><span class="w"> </span><span class="nv">NUM_RUNS</span><span class="o">=</span><span class="m">100</span><span class="w"> </span>bash<span class="w"> </span>scripts/benchmark/run_benchmark.sh
 </span></code></pre></div>
-<h3 id="33-benchmark-execution-flow">3.3. Benchmark Execution Flow</h3>
+<h3 id="33-scratch-row-loop-benchmark-rust-only">3.3 Scratch Row-Loop Benchmark (Rust-only)</h3>
+<p>To measure reusable <code>Scratch</code> buffers against per-row allocation in Rust, run the
+standalone harness:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="nb">cd</span><span class="w"> </span>traj-dist-rs
+</span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>mkdir<span class="w"> </span>-p<span class="w"> </span>benchmark_output
+</span><span id="__span-15-3"><a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a>cargo<span class="w"> </span>bench<span class="w"> </span>--bench<span class="w"> </span>row_loop<span class="w"> </span>&gt;<span class="w"> </span>benchmark_output/row_loop_benchmark.txt<span class="w"> </span><span class="m">2</span>&gt;<span class="p">&amp;</span><span class="m">1</span>
+</span></code></pre></div>
+<p>Run this after <code>scripts/benchmark/run_benchmark.sh</code> if you also want the full
+comparison report: the main script clears <code>benchmark_output/</code> at the start. The
+harness measures all supported <code>Metric</code> combinations at trajectory lengths 64 and
+256, asserts bitwise equality before timing, and prints paired reused/fresh ratios.
+Raw stdout stays in <code>benchmark_output/row_loop_benchmark.txt</code> (gitignored); the
+tracked summary and provenance are in <a href="../scratch_benchmark/">scratch_benchmark.md</a>.
+Keep the CPU power profile consistent across runs, as noted in the workspace
+benchmarking notes.</p>
+<h3 id="34-benchmark-execution-flow">3.4. Benchmark Execution Flow</h3>
 <p>The script will automatically complete the following steps:</p>
 <ol>
 <li><strong>Generate baseline trajectory data</strong></li>
@@ -1091,7 +1144,7 @@
 <h2 id="4-viewing-results">4. Viewing Results</h2>
 <h3 id="41-performance-report">4.1. Performance Report</h3>
 <p>After the test is completed, view the generated performance report:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>cat<span class="w"> </span>traj-dist-rs/mk_docs/docs/performance.md
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>cat<span class="w"> </span>traj-dist-rs/mk_docs/docs/performance.md
 </span></code></pre></div>
 <p>The report includes:
 - Single trajectory pair performance comparison (Rust vs Python vs Cython)
@@ -1101,20 +1154,21 @@
 - Statistical metrics (median, standard deviation, coefficient of variation)</p>
 <h3 id="42-raw-data">4.2. Raw Data</h3>
 <p>All raw test data is saved in the <code>traj-dist-rs/benchmark_output/</code> directory:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>benchmark_output/
-</span><span id="__span-16-2"><a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>├── baseline_trajectories.parquet              # Baseline trajectory data
-</span><span id="__span-16-3"><a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a>├── traj_dist_cython_benchmark.parquet         # Cython single trajectory pair performance
-</span><span id="__span-16-4"><a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a>├── traj_dist_python_benchmark.parquet         # Python single trajectory pair performance
-</span><span id="__span-16-5"><a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a>├── traj_dist_rs_rust_benchmark.parquet        # Rust single trajectory pair performance
-</span><span id="__span-16-6"><a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a>├── traj_dist_cython_batch_benchmark.parquet   # Cython batch computation performance
-</span><span id="__span-16-7"><a id="__codelineno-16-7" name="__codelineno-16-7" href="#__codelineno-16-7"></a>└── traj_dist_rs_rust_batch_benchmark.parquet  # Rust batch computation performance
+<div class="language-text highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>benchmark_output/
+</span><span id="__span-17-2"><a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>├── baseline_trajectories.parquet              # Baseline trajectory data
+</span><span id="__span-17-3"><a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a>├── traj_dist_cython_benchmark.parquet         # Cython single trajectory pair performance
+</span><span id="__span-17-4"><a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a>├── traj_dist_python_benchmark.parquet         # Python single trajectory pair performance
+</span><span id="__span-17-5"><a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a>├── traj_dist_rs_rust_benchmark.parquet        # Rust single trajectory pair performance
+</span><span id="__span-17-6"><a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a>├── traj_dist_cython_batch_benchmark.parquet   # Cython batch computation performance
+</span><span id="__span-17-7"><a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a>├── traj_dist_rs_rust_batch_benchmark.parquet  # Rust batch computation performance
+</span><span id="__span-17-8"><a id="__codelineno-17-8" name="__codelineno-17-8" href="#__codelineno-17-8"></a>└── row_loop_benchmark.txt                     # Scratch row-loop benchmark stdout (separate run)
 </span></code></pre></div>
 <p>You can use Python to read these data for custom analysis:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">polars</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pl</span>
-</span><span id="__span-17-2"><a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>
-</span><span id="__span-17-3"><a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="c1"># Read Rust performance data</span>
-</span><span id="__span-17-4"><a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="n">rust_data</span> <span class="o">=</span> <span class="n">pl</span><span class="o">.</span><span class="n">read_parquet</span><span class="p">(</span><span class="s2">&quot;traj-dist-rs/benchmark_output/traj_dist_rs_rust_benchmark.parquet&quot;</span><span class="p">)</span>
-</span><span id="__span-17-5"><a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">rust_data</span><span class="o">.</span><span class="n">head</span><span class="p">())</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">polars</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pl</span>
+</span><span id="__span-18-2"><a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>
+</span><span id="__span-18-3"><a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="c1"># Read Rust performance data</span>
+</span><span id="__span-18-4"><a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="n">rust_data</span> <span class="o">=</span> <span class="n">pl</span><span class="o">.</span><span class="n">read_parquet</span><span class="p">(</span><span class="s2">&quot;traj-dist-rs/benchmark_output/traj_dist_rs_rust_benchmark.parquet&quot;</span><span class="p">)</span>
+</span><span id="__span-18-5"><a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">rust_data</span><span class="o">.</span><span class="n">head</span><span class="p">())</span>
 </span></code></pre></div>
 <h2 id="5-supported-algorithms">5. Supported Algorithms</h2>
 <p>The benchmark script tests the following distance algorithms:</p>

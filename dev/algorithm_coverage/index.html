@@ -588,6 +588,26 @@
   
   
     <li class="md-nav__item">
+      <a href="../scratch_benchmark/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Scratch Benchmark
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../benchmark_guide/" class="md-nav__link">
         
   
@@ -1160,8 +1180,8 @@ pre-converted cells) and the difference is inherent to the definition, not a bug
 <li><strong>No float32 constants.</strong> Upstream's SOWD kernels still carry <code>cdef float PI</code>-style
   constants; this implementation is double-precision throughout.</li>
 </ul>
-<p>The geohash encoder is the <code>geohash</code> crate; its hashes, cell centers and half-widths
-agree bit-for-bit with <code>geohash2</code> for in-range coordinates. Two corners cannot agree and
+<p>The geohash codec is implemented in-tree (<code>distance::geohash</code>, private); its hashes, cell
+centers and half-widths agree bit-for-bit with <code>geohash2</code> for in-range coordinates. Two corners cannot agree and
 are pinned by the contract above instead: exact geohash-boundary ties (encode direction
 differs; real GPS data effectively never hits it) and out-of-range coordinates (silent
 clamp upstream, <code>NaN</code> here). <code>precision</code> is validated to <code>1..=12</code> at the Python boundary.</p>

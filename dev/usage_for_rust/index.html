@@ -747,6 +747,26 @@
   
   
     <li class="md-nav__item">
+      <a href="../scratch_benchmark/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Scratch Benchmark
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../benchmark_guide/" class="md-nav__link">
         
   
@@ -3720,21 +3740,21 @@ println!("Results match: {}", distances_seq.len() == distances_par.len());</f64>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>Sequential time: 1.241s
+<pre>Sequential time: 1.192s
 </pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>Parallel time: 0.411s
+<pre>Parallel time: 0.425s
 </pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>Speedup: 3.02x
+<pre>Speedup: 2.81x
 </pre>
 </div>
 </div>
@@ -3992,7 +4012,7 @@ println!("Hausdorff: {:.6}s, distance: {:.6}", hausdorff_time.as_secs_f64(), res
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>SSPD: 0.000003s, distance: 0.000000
+<pre>SSPD: 0.000004s, distance: 0.000000
 </pre>
 </div>
 </div>
@@ -4006,7 +4026,7 @@ println!("Hausdorff: {:.6}s, distance: {:.6}", hausdorff_time.as_secs_f64(), res
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>Hausdorff: 0.000003s, distance: 0.000000
+<pre>Hausdorff: 0.000004s, distance: 0.000000
 </pre>
 </div>
 </div>
@@ -4102,14 +4122,14 @@ println!("GPS Trajectory 2 (first 3 points): {:?}", &amp;gps_traj2[..3]);</f64><
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>GPS Trajectory 1 (first 3 points): [[-74.00079602696331, 40.71393697451298], [-74.00779287250633, 40.72200801889639], [-73.99932351479384, 40.7057451657544]]
+<pre>GPS Trajectory 1 (first 3 points): [[-74.00795566049214, 40.71016972706792], [-74.00921177143427, 40.7227852877506], [-74.00171026329306, 40.7163706087457]]
 </pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>GPS Trajectory 2 (first 3 points): [[-74.00526846902831, 40.719177875268194], [-74.00088247192438, 40.72187955023103], [-74.00816100118496, 40.71508874302934]]
+<pre>GPS Trajectory 2 (first 3 points): [[-74.00568374811398, 40.71532994034401], [-74.00497660320029, 40.72194882275346], [-74.00691003541736, 40.72232584476903]]
 </pre>
 </div>
 </div>
@@ -4171,21 +4191,21 @@ println!("Hausdorff spherical distance: {:.2} meters", hausdorff_dist);</div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>SSPD spherical distance: 204.37 meters
+<pre>SSPD spherical distance: 169.44 meters
 </pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>DTW spherical distance: 13507.026074597434 meters
+<pre>DTW spherical distance: 14486.354082312568 meters
 </pre>
 </div>
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain">
-<pre>Hausdorff spherical distance: 639.95 meters
+<pre>Hausdorff spherical distance: 936.53 meters
 </pre>
 </div>
 </div>
@@ -4431,7 +4451,7 @@ for i in 0..trajectory.len() {
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=69b487a9">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=9c067d7c">
 <div class="jp-Cell-inputWrapper">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -4442,7 +4462,7 @@ for i in 0..trajectory.len() {
 </div>
 </div>
 </div><div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=13640495">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=a75b7de2">
 <div class="jp-Cell-inputWrapper">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
