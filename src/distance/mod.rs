@@ -77,6 +77,7 @@ pub mod edwp;
 pub mod erp;
 pub mod euclidean;
 pub mod frechet;
+mod geohash;
 pub mod hausdorff;
 pub mod lcss;
 pub mod sowd;

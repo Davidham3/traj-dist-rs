@@ -61,7 +61,6 @@ harness = false
 [dependencies]
 thiserror = "2"
 bincode = "2"
-geohash = "0.13"
 pyo3 = { version = "0.26", optional = true }
 pyo3-stub-gen = { version = "0.17", optional = true }
 pyo3-stub-gen-derive = { version = "0.17", optional = true }

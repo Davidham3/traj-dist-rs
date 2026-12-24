@@ -182,8 +182,8 @@ Deliberate divergences from traj-dist, all validated against the upstream kernel
 - **No float32 constants.** Upstream's SOWD kernels still carry `cdef float PI`-style
   constants; this implementation is double-precision throughout.
 
-The geohash encoder is the `geohash` crate; its hashes, cell centers and half-widths
-agree bit-for-bit with `geohash2` for in-range coordinates. Two corners cannot agree and
+The geohash codec is implemented in-tree (`distance::geohash`, private); its hashes, cell
+centers and half-widths agree bit-for-bit with `geohash2` for in-range coordinates. Two corners cannot agree and
 are pinned by the contract above instead: exact geohash-boundary ties (encode direction
 differs; real GPS data effectively never hits it) and out-of-range coordinates (silent
 clamp upstream, `NaN` here). `precision` is validated to `1..=12` at the Python boundary.

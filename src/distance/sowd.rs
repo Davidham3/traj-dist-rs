@@ -35,7 +35,7 @@ use crate::distance::base::nonfinite_value;
 use crate::err::TrajDistError;
 use crate::traits::{AsCoord, CoordSequence};
 
-/// Maximum geohash precision supported (both `geohash2` and the `geohash` crate
+/// Maximum geohash precision supported (both `geohash2` and the in-tree codec
 /// stop at 12 characters).
 pub const MAX_PRECISION: usize = 12;
 
@@ -139,7 +139,7 @@ impl Lattice {
         }
 
         let encode = |lon: f64, lat: f64| -> Result<String, TrajDistError> {
-            geohash::encode(geohash::Coord { x: lon, y: lat }, precision).map_err(|e| {
+            super::geohash::encode(lon, lat, precision).map_err(|e| {
                 TrajDistError::InvalidParams(format!(
                     "coordinate ({lon}, {lat}) cannot be geohashed at precision {precision}: {e}"
                 ))
@@ -148,17 +148,17 @@ impl Lattice {
         let ble_hash = encode(min_lon, min_lat)?;
         let tre_hash = encode(max_lon, max_lat)?;
 
-        let (ble_center, _, _) = geohash::decode(&ble_hash).map_err(|e| {
+        let (ble_center, _, _) = super::geohash::decode(&ble_hash).map_err(|e| {
             TrajDistError::DataConvertionError(format!("failed to decode bottom-left geohash: {e}"))
         })?;
-        let (tre_center, dlon, dlat) = geohash::decode(&tre_hash).map_err(|e| {
+        let (tre_center, dlon, dlat) = super::geohash::decode(&tre_hash).map_err(|e| {
             TrajDistError::DataConvertionError(format!("failed to decode top-right geohash: {e}"))
         })?;
 
         // Upstream: lats_all/lons_all start at the bottom-left cell's lower edge
         // but step with the top-right cell's widths (Python rebinds dlat/dlon).
-        let lats_all = arange(ble_center.y - dlat, tre_center.y + 3.0 * dlat, 2.0 * dlat);
-        let lons_all = arange(ble_center.x - dlon, tre_center.x + 3.0 * dlon, 2.0 * dlon);
+        let lats_all = arange(ble_center.1 - dlat, tre_center.1 + 3.0 * dlat, 2.0 * dlat);
+        let lons_all = arange(ble_center.0 - dlon, tre_center.0 + 3.0 * dlon, 2.0 * dlon);
         Ok(Self {
             lons_all,
             lats_all,
