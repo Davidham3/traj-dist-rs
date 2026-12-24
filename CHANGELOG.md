@@ -5,6 +5,43 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-24
+
+### Added
+
+- Reusable `Scratch` intermediate-buffer API: `Scratch::new()`, `Scratch::shrink()`,
+  `Default`, and `Metric::distance_with_scratch(&mut scratch, &t1, &t2)`, covering
+  every `Metric` algorithm and distance type. Results are bit-identical to
+  `Metric::distance`, which creates a fresh `Scratch` per call. `Scratch` is `Send`
+  but not `Sync`; reuse one per worker thread.
+- `serialize` feature (enabled by default) gating `bincode::Encode`/`Decode` for
+  `DpResult`; `python-binding` enables it. With `default-features = false`, `bincode`
+  is not compiled or linked.
+- Row-loop benchmark (`benches/row_loop.rs`) comparing reused `Scratch` with
+  per-row `Metric::distance`.
+- Regression coverage for `Scratch` reuse, degenerate inputs, and zero allocations
+  after warm-up across every supported `Metric` combination.
+
+### Changed
+
+- Removed the `geohash` dependency: SOWD's geohash encoding/decoding is implemented
+  in-tree (`distance::geohash`) and matches `geohash 0.13.2` / upstream `geohash2`
+  outputs bit-for-bit for in-range coordinates. SOWD remains available with no
+  extra dependency or feature.
+- Removed the `strum` and `strum_macros` dependencies by implementing
+  `FromStr`/`Display` for `DistanceType` by hand. Accepted values remain the exact
+  lowercase `euclidean` and `spherical`.
+- `DistanceType`'s `FromStr::Err` changed from `strum::ParseError` to
+  `TrajDistError` (invalid names return `TrajDistError::InvalidParams`). This is
+  the only public API change requiring Rust callers to update error handling.
+
+### Documentation
+
+- Documented `Scratch`, the `serialize` feature/default feature set, and the
+  reduced dependency graph in README and architecture docs.
+
+---
+
 ## [1.2.1] - 2026-12-23
 
 ### Documentation
@@ -2067,7 +2104,8 @@ print(f"DTW distance: {result.distance}")
 
 ---
 
-[Unreleased]: https://github.com/Davidham3/traj-dist-rs/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/Davidham3/traj-dist-rs/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/Davidham3/traj-dist-rs/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/Davidham3/traj-dist-rs/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/Davidham3/traj-dist-rs/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Davidham3/traj-dist-rs/compare/v1.0.0...v1.1.0
