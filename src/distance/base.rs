@@ -107,6 +107,20 @@ pub(crate) fn dp_degenerate_guard<D: DistanceCalculator>(
     None
 }
 
+enum CacheSlot<'a> {
+    Owned(SphericalTrajectoryCache),
+    Borrowed(&'a SphericalTrajectoryCache),
+}
+
+impl CacheSlot<'_> {
+    fn get(&self) -> &SphericalTrajectoryCache {
+        match self {
+            Self::Owned(cache) => cache,
+            Self::Borrowed(cache) => cache,
+        }
+    }
+}
+
 /// Distance calculator based on trajectories
 pub struct TrajectoryCalculator<'a, T, U>
 where
@@ -117,8 +131,8 @@ where
     traj2: &'a U,
     metric: DistanceType,
     /// Cache for spherical distance calculations (only populated when metric == Spherical)
-    cache1: Option<SphericalTrajectoryCache>,
-    cache2: Option<SphericalTrajectoryCache>,
+    cache1: Option<CacheSlot<'a>>,
+    cache2: Option<CacheSlot<'a>>,
     /// Pre-scanned non-finite verdict (see
     /// [`DistanceCalculator::nonfinite_short_circuit`])
     nonfinite: NonFiniteVerdict,
@@ -140,12 +154,41 @@ where
     {
         let (cache1, cache2) = match metric {
             DistanceType::Spherical => (
-                Some(SphericalTrajectoryCache::from_trajectory(traj1)),
-                Some(SphericalTrajectoryCache::from_trajectory(traj2)),
+                Some(CacheSlot::Owned(SphericalTrajectoryCache::from_trajectory(
+                    traj1,
+                ))),
+                Some(CacheSlot::Owned(SphericalTrajectoryCache::from_trajectory(
+                    traj2,
+                ))),
             ),
             DistanceType::Euclidean => (None, None),
         };
 
+        Self {
+            traj1,
+            traj2,
+            metric,
+            cache1,
+            cache2,
+            nonfinite: nonfinite_value(traj1).merge(nonfinite_value(traj2)),
+        }
+    }
+
+    pub(crate) fn with_caches(
+        traj1: &'a T,
+        traj2: &'a U,
+        metric: DistanceType,
+        cache1: Option<&'a SphericalTrajectoryCache>,
+        cache2: Option<&'a SphericalTrajectoryCache>,
+    ) -> Self
+    where
+        T::Coord: AsCoord,
+        U::Coord: AsCoord,
+    {
+        let (cache1, cache2) = match (cache1, cache2) {
+            (Some(c1), Some(c2)) => (Some(CacheSlot::Borrowed(c1)), Some(CacheSlot::Borrowed(c2))),
+            _ => (None, None),
+        };
         Self {
             traj1,
             traj2,
@@ -227,11 +270,13 @@ where
                 let cache1 = self
                     .cache1
                     .as_ref()
-                    .expect("Spherical cache not initialized");
+                    .expect("Spherical cache not initialized")
+                    .get();
                 let cache2 = self
                     .cache2
                     .as_ref()
-                    .expect("Spherical cache not initialized");
+                    .expect("Spherical cache not initialized")
+                    .get();
                 great_circle_distance_cached(cache1, idx1, cache2, idx2)
             }
         }

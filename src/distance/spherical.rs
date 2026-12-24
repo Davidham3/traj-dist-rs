@@ -92,6 +92,42 @@ pub struct SphericalTrajectoryCache {
 }
 
 impl SphericalTrajectoryCache {
+    pub(crate) fn new() -> Self {
+        Self {
+            lng_rad: Vec::new(),
+            lat_rad: Vec::new(),
+            cos_lat: Vec::new(),
+        }
+    }
+
+    /// Recompute the cached values in place, keeping allocated capacity.
+    pub(crate) fn fill_from_trajectory<T: CoordSequence>(&mut self, traj: &T)
+    where
+        T::Coord: AsCoord,
+    {
+        let n = traj.len();
+        self.lng_rad.clear();
+        self.lat_rad.clear();
+        self.cos_lat.clear();
+        self.lng_rad.reserve(n);
+        self.lat_rad.reserve(n);
+        self.cos_lat.reserve(n);
+
+        for i in 0..n {
+            let p = traj.get(i);
+            let lat_r = RAD * p.y();
+            self.lng_rad.push(RAD * p.x());
+            self.lat_rad.push(lat_r);
+            self.cos_lat.push(lat_r.cos());
+        }
+    }
+
+    pub(crate) fn release_capacity(&mut self) {
+        self.lng_rad = Vec::new();
+        self.lat_rad = Vec::new();
+        self.cos_lat = Vec::new();
+    }
+
     /// Create a new cache from a trajectory
     ///
     /// Precomputes all intermediate values needed for Haversine calculations.
@@ -99,24 +135,9 @@ impl SphericalTrajectoryCache {
     where
         T::Coord: AsCoord,
     {
-        let n = traj.len();
-        let mut lng_rad = Vec::with_capacity(n);
-        let mut lat_rad = Vec::with_capacity(n);
-        let mut cos_lat = Vec::with_capacity(n);
-
-        for i in 0..n {
-            let p = traj.get(i);
-            let lat_r = RAD * p.y();
-            lng_rad.push(RAD * p.x());
-            lat_rad.push(lat_r);
-            cos_lat.push(lat_r.cos());
-        }
-
-        Self {
-            lng_rad,
-            lat_rad,
-            cos_lat,
-        }
+        let mut cache = Self::new();
+        cache.fill_from_trajectory(traj);
+        cache
     }
 
     /// Get the length of the cached trajectory

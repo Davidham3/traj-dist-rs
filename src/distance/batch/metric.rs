@@ -1,7 +1,7 @@
 //! Metric configuration and algorithm dispatch for batch computation.
 
-use crate::distance::base::TrajectoryCalculator;
 use crate::distance::distance_type::DistanceType;
+use crate::distance::scratch::Scratch;
 use crate::err::TrajDistError;
 use crate::traits::{AsCoord, CoordSequence};
 
@@ -213,8 +213,41 @@ impl Metric {
     where
         T::Coord: AsCoord,
     {
+        let mut scratch = Scratch::new();
+        self.distance_with_scratch(&mut scratch, traj1, traj2)
+    }
+
+    /// Compute the distance between two trajectories using reusable scratch buffers.
+    ///
+    /// This is the row-loop entry point: create one [`Scratch`], reuse it across
+    /// calls, and call [`Scratch::shrink`] when done. Results are bit-identical
+    /// to [`Metric::distance`], which allocates fresh scratch storage per call.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use traj_dist_rs::{DistanceAlgorithm, DistanceType, Metric, Scratch};
+    ///
+    /// let metric = Metric::new(DistanceAlgorithm::DTW, DistanceType::Euclidean).unwrap();
+    /// let mut scratch = Scratch::new();
+    /// let a = vec![[0.0, 0.0], [1.0, 1.0]];
+    /// let b = vec![[0.0, 1.0], [1.0, 0.0]];
+    /// assert_eq!(
+    ///     metric.distance_with_scratch(&mut scratch, &a, &b).unwrap(),
+    ///     metric.distance(&a, &b).unwrap()
+    /// );
+    /// ```
+    pub fn distance_with_scratch<T: CoordSequence>(
+        &self,
+        scratch: &mut Scratch,
+        traj1: &T,
+        traj2: &T,
+    ) -> Result<f64, TrajDistError>
+    where
+        T::Coord: AsCoord,
+    {
         self.check_supported()?;
-        Ok(self.distance_unchecked(traj1, traj2))
+        Ok(self.distance_unchecked_with_scratch(scratch, traj1, traj2))
     }
 
     /// Combination guard shared by [`Metric::new`], [`Metric::distance`] and
@@ -242,40 +275,88 @@ impl Metric {
     where
         T::Coord: AsCoord,
     {
+        let mut scratch = Scratch::new();
+        self.distance_unchecked_with_scratch(&mut scratch, traj1, traj2)
+    }
+
+    pub(super) fn distance_unchecked_with_scratch<T: CoordSequence>(
+        &self,
+        scratch: &mut Scratch,
+        traj1: &T,
+        traj2: &T,
+    ) -> f64
+    where
+        T::Coord: AsCoord,
+    {
         match self.algorithm {
             DistanceAlgorithm::SSPD => {
                 crate::distance::sspd::sspd(traj1, traj2, self.distance_type)
             }
             DistanceAlgorithm::DTW => {
-                let calculator = TrajectoryCalculator::new(traj1, traj2, self.distance_type);
-                crate::distance::dtw::dtw(&calculator, false).distance
+                crate::distance::dtw::dtw_with_scratch(traj1, traj2, self.distance_type, scratch)
+                    .distance
             }
             DistanceAlgorithm::Hausdorff => {
                 crate::distance::hausdorff::hausdorff(traj1, traj2, self.distance_type)
             }
             DistanceAlgorithm::LCSS { eps } => {
-                let calculator = TrajectoryCalculator::new(traj1, traj2, self.distance_type);
-                crate::distance::lcss::lcss(&calculator, eps, false).distance
+                crate::distance::lcss::lcss_with_scratch(
+                    traj1,
+                    traj2,
+                    self.distance_type,
+                    eps,
+                    scratch,
+                )
+                .distance
             }
             DistanceAlgorithm::EDR { eps } => {
-                let calculator = TrajectoryCalculator::new(traj1, traj2, self.distance_type);
-                crate::distance::edr::edr(&calculator, eps, false).distance
+                crate::distance::edr::edr_with_scratch(
+                    traj1,
+                    traj2,
+                    self.distance_type,
+                    eps,
+                    scratch,
+                )
+                .distance
             }
             DistanceAlgorithm::EDRCompatTrajDist { eps } => {
-                let calculator = TrajectoryCalculator::new(traj1, traj2, self.distance_type);
-                crate::distance::edr::edr_compat_traj_dist(&calculator, eps, false).distance
+                crate::distance::edr::edr_compat_traj_dist_with_scratch(
+                    traj1,
+                    traj2,
+                    self.distance_type,
+                    eps,
+                    scratch,
+                )
+                .distance
             }
             DistanceAlgorithm::ERP { g } => {
-                let calculator = TrajectoryCalculator::new(traj1, traj2, self.distance_type);
-                crate::distance::erp::erp_standard(&calculator, &g, false).distance
+                crate::distance::erp::erp_standard_with_scratch(
+                    traj1,
+                    traj2,
+                    self.distance_type,
+                    &g,
+                    scratch,
+                )
+                .distance
             }
             DistanceAlgorithm::ERPCompatTrajDist { g } => {
-                let calculator = TrajectoryCalculator::new(traj1, traj2, self.distance_type);
-                crate::distance::erp::erp_compat_traj_dist(&calculator, &g, false).distance
+                crate::distance::erp::erp_compat_traj_dist_with_scratch(
+                    traj1,
+                    traj2,
+                    self.distance_type,
+                    &g,
+                    scratch,
+                )
+                .distance
             }
             DistanceAlgorithm::DiscretFrechet => {
-                let calculator = TrajectoryCalculator::new(traj1, traj2, self.distance_type);
-                crate::distance::discret_frechet::discret_frechet(&calculator, false).distance
+                crate::distance::discret_frechet::discret_frechet_with_scratch(
+                    traj1,
+                    traj2,
+                    self.distance_type,
+                    scratch,
+                )
+                .distance
             }
             DistanceAlgorithm::EDwP => {
                 crate::distance::edwp::edwp_with_distance_type(

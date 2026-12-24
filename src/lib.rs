@@ -103,6 +103,7 @@ pub use distance::erp::{erp_compat_traj_dist, erp_standard};
 pub use distance::frechet::{frechet, is_frechet_distance_at_most};
 pub use distance::hausdorff::hausdorff;
 pub use distance::lcss::lcss;
+pub use distance::scratch::Scratch;
 pub use distance::sowd::sowd_grid;
 pub use distance::sspd::sspd;
 pub use err::TrajDistError;
@@ -143,10 +144,10 @@ pub const PARALLEL_ENABLED: bool = cfg!(feature = "parallel");
 pub mod prelude {
     pub use crate::{
         AsCoord, CoordSequence, DistanceAlgorithm, DistanceCalculator, DistanceType, DpResult,
-        PARALLEL_ENABLED, PrecomputedDistanceCalculator, SoACoord, SoACoords, TrajDistError,
-        TrajectoryCalculator, cdist, discret_frechet, dtw, edr, edr_compat_traj_dist, edwp,
-        edwp_with_distance_type, erp_compat_traj_dist, erp_standard, frechet, hausdorff,
-        is_frechet_distance_at_most, lcss, pdist, sowd_grid, sspd,
+        PARALLEL_ENABLED, PrecomputedDistanceCalculator, Scratch, SoACoord, SoACoords,
+        TrajDistError, TrajectoryCalculator, cdist, discret_frechet, dtw, edr,
+        edr_compat_traj_dist, edwp, edwp_with_distance_type, erp_compat_traj_dist, erp_standard,
+        frechet, hausdorff, is_frechet_distance_at_most, lcss, pdist, sowd_grid, sspd,
     };
 }
 

@@ -23,7 +23,9 @@
 //!   - O(min(n,m)) when using optimized 2-row matrix (use_full_matrix=false, default)
 
 use crate::distance::base::DistanceCalculator;
-use crate::traits::AsCoord;
+use crate::distance::distance_type::DistanceType;
+use crate::distance::scratch::{Scratch, f64_rows_pair, f64_slice, trajectory_calculator};
+use crate::traits::{AsCoord, CoordSequence};
 
 /// Precompute the distances from every point of both sequences to the gap
 /// point `g` (the `gt0_dist` / `gt1_dist` vectors ERP needs).
@@ -216,31 +218,53 @@ pub(crate) fn erp_compat_traj_dist_with_distances<D: DistanceCalculator>(
         // Optimized version: use only 2 rows
         let mut prev_row = vec![0.0; n1 + 1];
         let mut curr_row = vec![0.0; n1 + 1];
-
-        // Initialize prev_row (row 0) with TOTAL sum (INCORRECT - traj-dist bug)
-        #[allow(clippy::needless_range_loop)]
-        for j in 1..=n1 {
-            prev_row[j] = sum_t1_total;
-        }
-
-        for i in 1..=n0 {
-            // Initialize first column with TOTAL sum (INCORRECT - traj-dist bug)
-            curr_row[0] = sum_t0_total;
-
-            for j in 1..=n1 {
-                let dist = calculator.dis_between(i - 1, j - 1);
-
-                let derp0 = prev_row[j] + gt0_dist[i - 1];
-                let derp1 = curr_row[j - 1] + gt1_dist[j - 1];
-                let derp01 = prev_row[j - 1] + dist;
-
-                curr_row[j] = derp0.min(derp1).min(derp01);
-            }
-            std::mem::swap(&mut prev_row, &mut curr_row);
-        }
-
-        crate::distance::DpResult::new(prev_row[n1])
+        crate::distance::DpResult::new(erp_compat_rolling_core(
+            calculator,
+            gt0_dist,
+            gt1_dist,
+            &mut prev_row,
+            &mut curr_row,
+        ))
     }
+}
+
+fn erp_compat_rolling_core<'a, D: DistanceCalculator>(
+    calculator: &D,
+    gt0_dist: &[f64],
+    gt1_dist: &[f64],
+    mut prev_row: &'a mut [f64],
+    mut curr_row: &'a mut [f64],
+) -> f64 {
+    let n0 = calculator.len_seq1();
+    let n1 = calculator.len_seq2();
+    let sum_t0_total: f64 = gt0_dist.iter().sum();
+    let sum_t1_total: f64 = gt1_dist.iter().sum();
+    prev_row.fill(0.0);
+    curr_row.fill(0.0);
+
+    // Initialize prev_row (row 0) with TOTAL sum (INCORRECT - traj-dist bug)
+    #[allow(clippy::needless_range_loop)]
+    for j in 1..=n1 {
+        prev_row[j] = sum_t1_total;
+    }
+
+    for i in 1..=n0 {
+        // Initialize first column with TOTAL sum (INCORRECT - traj-dist bug)
+        curr_row[0] = sum_t0_total;
+
+        for j in 1..=n1 {
+            let dist = calculator.dis_between(i - 1, j - 1);
+
+            let derp0 = prev_row[j] + gt0_dist[i - 1];
+            let derp1 = curr_row[j - 1] + gt1_dist[j - 1];
+            let derp01 = prev_row[j - 1] + dist;
+
+            curr_row[j] = derp0.min(derp1).min(derp01);
+        }
+        std::mem::swap(&mut prev_row, &mut curr_row);
+    }
+
+    prev_row[n1]
 }
 
 /// ERP (standard version) using precomputed distance arrays
@@ -314,36 +338,124 @@ pub(crate) fn erp_standard_with_distances<D: DistanceCalculator>(
         // Optimized version: use only 2 rows
         let mut prev_row = vec![0.0; n1 + 1];
         let mut curr_row = vec![0.0; n1 + 1];
-
-        // Initialize prev_row (row 0) with cumulative sum for the first row
-        let mut sum_t1 = 0.0;
-        for j in 1..=n1 {
-            sum_t1 += gt1_dist[j - 1];
-            prev_row[j] = sum_t1;
-        }
-
-        // Keep track of cumulative sum for column 0
-        let mut sum_t0 = 0.0;
-
-        for i in 1..=n0 {
-            // Set curr_row[0] to cumulative sum of gt0_dist[0..i]
-            sum_t0 += gt0_dist[i - 1];
-            curr_row[0] = sum_t0;
-
-            for j in 1..=n1 {
-                let dist = calculator.dis_between(i - 1, j - 1);
-
-                let derp0 = prev_row[j] + gt0_dist[i - 1];
-                let derp1 = curr_row[j - 1] + gt1_dist[j - 1];
-                let derp01 = prev_row[j - 1] + dist;
-
-                curr_row[j] = derp0.min(derp1).min(derp01);
-            }
-            std::mem::swap(&mut prev_row, &mut curr_row);
-        }
-
-        crate::distance::DpResult::new(prev_row[n1])
+        crate::distance::DpResult::new(erp_standard_rolling_core(
+            calculator,
+            gt0_dist,
+            gt1_dist,
+            &mut prev_row,
+            &mut curr_row,
+        ))
     }
+}
+
+fn erp_standard_rolling_core<'a, D: DistanceCalculator>(
+    calculator: &D,
+    gt0_dist: &[f64],
+    gt1_dist: &[f64],
+    mut prev_row: &'a mut [f64],
+    mut curr_row: &'a mut [f64],
+) -> f64 {
+    let n0 = calculator.len_seq1();
+    let n1 = calculator.len_seq2();
+    prev_row.fill(0.0);
+    curr_row.fill(0.0);
+
+    // Initialize prev_row (row 0) with cumulative sum for the first row
+    let mut sum_t1 = 0.0;
+    for j in 1..=n1 {
+        sum_t1 += gt1_dist[j - 1];
+        prev_row[j] = sum_t1;
+    }
+
+    // Keep track of cumulative sum for column 0
+    let mut sum_t0 = 0.0;
+
+    for i in 1..=n0 {
+        // Set curr_row[0] to cumulative sum of gt0_dist[0..i]
+        sum_t0 += gt0_dist[i - 1];
+        curr_row[0] = sum_t0;
+
+        for j in 1..=n1 {
+            let dist = calculator.dis_between(i - 1, j - 1);
+
+            let derp0 = prev_row[j] + gt0_dist[i - 1];
+            let derp1 = curr_row[j - 1] + gt1_dist[j - 1];
+            let derp01 = prev_row[j - 1] + dist;
+
+            curr_row[j] = derp0.min(derp1).min(derp01);
+        }
+        std::mem::swap(&mut prev_row, &mut curr_row);
+    }
+
+    prev_row[n1]
+}
+
+fn erp_with_scratch<T: CoordSequence>(
+    traj1: &T,
+    traj2: &T,
+    distance_type: DistanceType,
+    g: &[f64; 2],
+    compat: bool,
+    scratch: &mut Scratch,
+) -> crate::distance::DpResult
+where
+    T::Coord: AsCoord,
+{
+    let Scratch {
+        cache1,
+        cache2,
+        dp_rows,
+        gap0,
+        gap1,
+        ..
+    } = scratch;
+    let calculator = trajectory_calculator(traj1, traj2, distance_type, cache1, cache2);
+    if let Some(v) = crate::distance::base::dp_degenerate_guard(&calculator, f64::MAX) {
+        return v;
+    }
+    let n0 = calculator.len_seq1();
+    let n1 = calculator.len_seq2();
+    let gt0_dist = f64_slice(gap0, n0);
+    let gt1_dist = f64_slice(gap1, n1);
+    for (i, slot) in gt0_dist.iter_mut().enumerate() {
+        *slot = calculator.compute_dis_for_extra_point(0, i, Some(g));
+    }
+    for (j, slot) in gt1_dist.iter_mut().enumerate() {
+        *slot = calculator.compute_dis_for_extra_point(1, j, Some(g));
+    }
+    let (prev_row, curr_row) = f64_rows_pair(dp_rows, n1 + 1);
+    let distance = if compat {
+        erp_compat_rolling_core(&calculator, gt0_dist, gt1_dist, prev_row, curr_row)
+    } else {
+        erp_standard_rolling_core(&calculator, gt0_dist, gt1_dist, prev_row, curr_row)
+    };
+    crate::distance::DpResult::new(distance)
+}
+
+pub(crate) fn erp_standard_with_scratch<T: CoordSequence>(
+    traj1: &T,
+    traj2: &T,
+    distance_type: DistanceType,
+    g: &[f64; 2],
+    scratch: &mut Scratch,
+) -> crate::distance::DpResult
+where
+    T::Coord: AsCoord,
+{
+    erp_with_scratch(traj1, traj2, distance_type, g, false, scratch)
+}
+
+pub(crate) fn erp_compat_traj_dist_with_scratch<T: CoordSequence>(
+    traj1: &T,
+    traj2: &T,
+    distance_type: DistanceType,
+    g: &[f64; 2],
+    scratch: &mut Scratch,
+) -> crate::distance::DpResult
+where
+    T::Coord: AsCoord,
+{
+    erp_with_scratch(traj1, traj2, distance_type, g, true, scratch)
 }
 
 #[cfg(test)]

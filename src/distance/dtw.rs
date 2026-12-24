@@ -19,6 +19,9 @@
 //!   - O(min(n,m)) when using optimized 2-row matrix (use_full_matrix=false, default)
 
 use crate::distance::base::DistanceCalculator;
+use crate::distance::distance_type::DistanceType;
+use crate::distance::scratch::{Scratch, f64_rows_pair, trajectory_calculator};
+use crate::traits::{AsCoord, CoordSequence};
 
 /// DTW (Dynamic Time Warping) distance using a distance calculator
 ///
@@ -96,22 +99,57 @@ pub fn dtw<D: DistanceCalculator>(
         // Optimized version: use only 2 rows to save space
         let mut prev_row = vec![f64::INFINITY; n1 + 1];
         let mut curr_row = vec![f64::INFINITY; n1 + 1];
-        prev_row[0] = 0.0;
-
-        for i in 1..=n0 {
-            curr_row[0] = f64::INFINITY;
-            for j in 1..=n1 {
-                let dist = calculator.dis_between(i - 1, j - 1);
-
-                let min_prev = prev_row[j - 1].min(prev_row[j]).min(curr_row[j - 1]);
-                curr_row[j] = dist + min_prev;
-            }
-            // Swap rows for next iteration
-            std::mem::swap(&mut prev_row, &mut curr_row);
-        }
-
-        crate::distance::DpResult::new(prev_row[n1])
+        crate::distance::DpResult::new(dtw_rolling_core(calculator, &mut prev_row, &mut curr_row))
     }
+}
+
+fn dtw_rolling_core<'a, D: DistanceCalculator>(
+    calculator: &D,
+    mut prev_row: &'a mut [f64],
+    mut curr_row: &'a mut [f64],
+) -> f64 {
+    let n0 = calculator.len_seq1();
+    let n1 = calculator.len_seq2();
+    prev_row.fill(f64::INFINITY);
+    prev_row[0] = 0.0;
+
+    for i in 1..=n0 {
+        curr_row[0] = f64::INFINITY;
+        for j in 1..=n1 {
+            let dist = calculator.dis_between(i - 1, j - 1);
+
+            let min_prev = prev_row[j - 1].min(prev_row[j]).min(curr_row[j - 1]);
+            curr_row[j] = dist + min_prev;
+        }
+        // Swap rows for next iteration
+        std::mem::swap(&mut prev_row, &mut curr_row);
+    }
+
+    prev_row[n1]
+}
+
+pub(crate) fn dtw_with_scratch<T: CoordSequence>(
+    traj1: &T,
+    traj2: &T,
+    distance_type: DistanceType,
+    scratch: &mut Scratch,
+) -> crate::distance::DpResult
+where
+    T::Coord: AsCoord,
+{
+    let Scratch {
+        cache1,
+        cache2,
+        dp_rows,
+        ..
+    } = scratch;
+    let calculator = trajectory_calculator(traj1, traj2, distance_type, cache1, cache2);
+    if let Some(v) = crate::distance::base::dp_degenerate_guard(&calculator, f64::MAX) {
+        return v;
+    }
+    let width = calculator.len_seq2() + 1;
+    let (prev_row, curr_row) = f64_rows_pair(dp_rows, width);
+    crate::distance::DpResult::new(dtw_rolling_core(&calculator, prev_row, curr_row))
 }
 
 #[cfg(test)]

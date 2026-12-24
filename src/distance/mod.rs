@@ -81,6 +81,7 @@ pub mod frechet;
 mod geohash;
 pub mod hausdorff;
 pub mod lcss;
+pub mod scratch;
 pub mod sowd;
 pub mod spherical;
 pub mod sspd;

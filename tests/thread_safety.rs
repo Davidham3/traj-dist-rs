@@ -22,10 +22,12 @@
 //! concurrent calls. That is `py_tests/test_free_threaded.py`, which needs an
 //! interpreter built with `Py_GIL_DISABLED=1`.
 
+use traj_dist_rs::Scratch;
 use traj_dist_rs::distance::DpResult;
 use traj_dist_rs::distance::batch::{DistanceAlgorithm, DistanceType, Metric, pdist};
 
 fn assert_send_sync<T: Send + Sync>() {}
+fn assert_send<T: Send>() {}
 
 #[test]
 fn dp_result_backing_storage_is_send_and_sync() {
@@ -40,6 +42,32 @@ fn metric_backing_storage_is_send_and_sync() {
     assert_send_sync::<Metric>();
     assert_send_sync::<DistanceAlgorithm>();
     assert_send_sync::<DistanceType>();
+}
+
+#[test]
+fn scratch_is_send_but_not_shared() {
+    assert_send::<Scratch>();
+}
+
+#[test]
+fn one_metric_serves_threads_each_with_own_scratch() {
+    let metric = Metric::new(DistanceAlgorithm::DTW, DistanceType::Euclidean)
+        .expect("DTW/Euclidean is a valid combination");
+    let a: Vec<[f64; 2]> = (0..12).map(|i| [i as f64 * 0.1, i as f64 * 0.2]).collect();
+    let b: Vec<[f64; 2]> = (0..9).map(|i| [i as f64 * 0.15, i as f64 * 0.1]).collect();
+    let expected = metric.distance(&a, &b).unwrap();
+
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                let mut scratch = Scratch::new();
+                for _ in 0..10 {
+                    let got = metric.distance_with_scratch(&mut scratch, &a, &b).unwrap();
+                    assert_eq!(got.to_bits(), expected.to_bits());
+                }
+            });
+        }
+    });
 }
 
 #[test]

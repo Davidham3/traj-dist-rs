@@ -18,6 +18,9 @@
 //!   - O(min(n,m)) when using optimized 2-row matrix (use_full_matrix=false, default)
 
 use crate::distance::base::DistanceCalculator;
+use crate::distance::distance_type::DistanceType;
+use crate::distance::scratch::{Scratch, trajectory_calculator, usize_rows_pair};
+use crate::traits::{AsCoord, CoordSequence};
 
 /// LCSS (Longest Common Subsequence) distance using a distance calculator
 ///
@@ -94,25 +97,68 @@ pub fn lcss<D: DistanceCalculator>(
         // Optimized version: use only 2 rows
         let mut prev_row = vec![0usize; n1 + 1];
         let mut curr_row = vec![0usize; n1 + 1];
-
-        for i in 1..=n0 {
-            curr_row[0] = 0;
-            for j in 1..=n1 {
-                let dist = calculator.dis_between(i - 1, j - 1);
-
-                if dist < eps {
-                    curr_row[j] = prev_row[j - 1] + 1;
-                } else {
-                    curr_row[j] = curr_row[j - 1].max(prev_row[j]);
-                }
-            }
-            std::mem::swap(&mut prev_row, &mut curr_row);
-        }
-
-        let lcss_value = prev_row[n1] as f64;
-        let distance = 1.0 - lcss_value / min_len as f64;
-        crate::distance::DpResult::new(distance)
+        crate::distance::DpResult::new(lcss_rolling_core(
+            calculator,
+            eps,
+            &mut prev_row,
+            &mut curr_row,
+        ))
     }
+}
+
+fn lcss_rolling_core<'a, D: DistanceCalculator>(
+    calculator: &D,
+    eps: f64,
+    mut prev_row: &'a mut [usize],
+    mut curr_row: &'a mut [usize],
+) -> f64 {
+    let n0 = calculator.len_seq1();
+    let n1 = calculator.len_seq2();
+    let min_len = n0.min(n1);
+    prev_row.fill(0);
+    curr_row.fill(0);
+
+    for i in 1..=n0 {
+        curr_row[0] = 0;
+        for j in 1..=n1 {
+            let dist = calculator.dis_between(i - 1, j - 1);
+
+            if dist < eps {
+                curr_row[j] = prev_row[j - 1] + 1;
+            } else {
+                curr_row[j] = curr_row[j - 1].max(prev_row[j]);
+            }
+        }
+        std::mem::swap(&mut prev_row, &mut curr_row);
+    }
+
+    let lcss_value = prev_row[n1] as f64;
+    1.0 - lcss_value / min_len as f64
+}
+
+pub(crate) fn lcss_with_scratch<T: CoordSequence>(
+    traj1: &T,
+    traj2: &T,
+    distance_type: DistanceType,
+    eps: f64,
+    scratch: &mut Scratch,
+) -> crate::distance::DpResult
+where
+    T::Coord: AsCoord,
+{
+    let Scratch {
+        cache1,
+        cache2,
+        lcss_rows,
+        ..
+    } = scratch;
+    let calculator = trajectory_calculator(traj1, traj2, distance_type, cache1, cache2);
+    if let Some(v) = crate::distance::base::dp_degenerate_guard(&calculator, 1.0) {
+        return v;
+    }
+    let width = calculator.len_seq2() + 1;
+    let (prev_row, curr_row) = usize_rows_pair(lcss_rows, width);
+    crate::distance::DpResult::new(lcss_rolling_core(&calculator, eps, prev_row, curr_row))
 }
 
 #[cfg(test)]

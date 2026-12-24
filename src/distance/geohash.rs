@@ -33,27 +33,27 @@ const DECODER: [u8; 256] = [
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum GeohashError {
-    InvalidCoordinateRange { lon: f64, lat: f64 },
-    InvalidLength(usize),
-    InvalidHashLength(usize),
-    InvalidHashCharacter(char),
+    CoordinateRange { lon: f64, lat: f64 },
+    Length(usize),
+    HashLength(usize),
+    HashCharacter(char),
 }
 
 impl fmt::Display for GeohashError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            GeohashError::InvalidCoordinateRange { lon, lat } => {
+            GeohashError::CoordinateRange { lon, lat } => {
                 write!(f, "invalid coordinate range: [{lon}, {lat}]")
             }
-            GeohashError::InvalidLength(len) => write!(
+            GeohashError::Length(len) => write!(
                 f,
                 "Invalid length specified: {len}. Accepted values are between 1 and 12, inclusive"
             ),
-            GeohashError::InvalidHashLength(len) => write!(
+            GeohashError::HashLength(len) => write!(
                 f,
                 "Invalid input hash length: {len}. Accepted lengths are between 1 and 12, inclusive"
             ),
-            GeohashError::InvalidHashCharacter(c) => write!(f, "invalid hash character: {c}"),
+            GeohashError::HashCharacter(c) => write!(f, "invalid hash character: {c}"),
         }
     }
 }
@@ -108,10 +108,10 @@ fn error_with_precision(bits: u32) -> (f64, f64) {
 
 pub(crate) fn encode(lon: f64, lat: f64, precision: usize) -> Result<String, GeohashError> {
     if !(-180.0..=180.0).contains(&lon) || !(-90.0..=90.0).contains(&lat) {
-        return Err(GeohashError::InvalidCoordinateRange { lon, lat });
+        return Err(GeohashError::CoordinateRange { lon, lat });
     }
     if !(1..=12).contains(&precision) {
-        return Err(GeohashError::InvalidLength(precision));
+        return Err(GeohashError::Length(precision));
     }
 
     let lat32 = ((lat * 0.005555555555555556 + 1.5).to_bits() >> 20) as u32;
@@ -127,17 +127,19 @@ pub(crate) fn encode(lon: f64, lat: f64, precision: usize) -> Result<String, Geo
     Ok(out)
 }
 
-fn decode_bbox(hash: &str) -> Result<((f64, f64), (f64, f64)), GeohashError> {
+type Bounds = ((f64, f64), (f64, f64));
+
+fn decode_bbox(hash: &str) -> Result<Bounds, GeohashError> {
     let len = hash.len();
     if !(1..=12).contains(&len) {
-        return Err(GeohashError::InvalidHashLength(len));
+        return Err(GeohashError::HashLength(len));
     }
     let bits = (len * 5) as u32;
     let mut int_hash = 0u64;
     for c in hash.bytes() {
         let value = DECODER[c as usize];
         if value == 0xff {
-            return Err(GeohashError::InvalidHashCharacter(c as char));
+            return Err(GeohashError::HashCharacter(c as char));
         }
         int_hash <<= 5;
         int_hash |= value as u64;
@@ -197,36 +199,27 @@ mod tests {
     fn rejects_invalid_inputs() {
         assert!(matches!(
             encode(180.0001, 0.0, 5),
-            Err(GeohashError::InvalidCoordinateRange { .. })
+            Err(GeohashError::CoordinateRange { .. })
         ));
         assert!(matches!(
             encode(0.0, -90.0001, 5),
-            Err(GeohashError::InvalidCoordinateRange { .. })
+            Err(GeohashError::CoordinateRange { .. })
         ));
         assert!(matches!(
             encode(f64::NAN, 0.0, 5),
-            Err(GeohashError::InvalidCoordinateRange { .. })
+            Err(GeohashError::CoordinateRange { .. })
         ));
-        assert!(matches!(
-            encode(0.0, 0.0, 0),
-            Err(GeohashError::InvalidLength(0))
-        ));
+        assert!(matches!(encode(0.0, 0.0, 0), Err(GeohashError::Length(0))));
         assert!(matches!(
             encode(0.0, 0.0, 13),
-            Err(GeohashError::InvalidLength(13))
+            Err(GeohashError::Length(13))
         ));
-        assert!(matches!(
-            decode("a"),
-            Err(GeohashError::InvalidHashCharacter('a'))
-        ));
+        assert!(matches!(decode("a"), Err(GeohashError::HashCharacter('a'))));
         assert!(matches!(
             decode("0000000000000"),
-            Err(GeohashError::InvalidHashLength(13))
+            Err(GeohashError::HashLength(13))
         ));
-        assert!(matches!(
-            decode(""),
-            Err(GeohashError::InvalidHashLength(0))
-        ));
+        assert!(matches!(decode(""), Err(GeohashError::HashLength(0))));
     }
 
     #[test]
@@ -242,7 +235,8 @@ mod tests {
 
     #[test]
     fn pinned_vectors_match_geohash_reference() {
-        let vectors: &[(f64, f64, usize, &str, u64, u64, u64, u64)] = &[
+        type ReferenceVector = (f64, f64, usize, &'static str, u64, u64, u64, u64);
+        let vectors: &[ReferenceVector] = &[
             (
                 -120.6623,
                 35.3003,
