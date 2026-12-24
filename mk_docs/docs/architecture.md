@@ -87,7 +87,8 @@ guard (`NaN` dominates, infinities yield `Infinity`).
   intermediate DP rows, point tables, segment lengths, spherical caches, and
   EDwP/Fréchet/SOWD temporaries. Buffers grow on demand and retain high-water
   capacity; every call resets logical contents. `Scratch` is `Send` but not
-  `Sync` (one per worker thread), while `Metric` stays `Sync`.
+  `Sync` (one per worker thread), while `Metric` stays `Sync`. See the
+  [Scratch benchmark](scratch_benchmark.md) for row-loop reuse measurements.
 - `cells.rs`: SOWD's batch pre-step, rasterizing the whole batch once onto one
   shared geohash lattice so matrix entries stay comparable.
 - `progress.rs`: `indicatif` reporting (terminal bar or periodic non-TTY

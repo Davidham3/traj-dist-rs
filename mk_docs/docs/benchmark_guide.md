@@ -157,7 +157,27 @@ K=50 WARMUP_RUNS=3 NUM_RUNS=10 bash scripts/benchmark/run_benchmark.sh
 K=5000 WARMUP_RUNS=20 NUM_RUNS=100 bash scripts/benchmark/run_benchmark.sh
 ```
 
-### 3.3. Benchmark Execution Flow
+### 3.3 Scratch Row-Loop Benchmark (Rust-only)
+
+To measure reusable `Scratch` buffers against per-row allocation in Rust, run the
+standalone harness:
+
+```bash
+cd traj-dist-rs
+mkdir -p benchmark_output
+cargo bench --bench row_loop > benchmark_output/row_loop_benchmark.txt 2>&1
+```
+
+Run this after `scripts/benchmark/run_benchmark.sh` if you also want the full
+comparison report: the main script clears `benchmark_output/` at the start. The
+harness measures all supported `Metric` combinations at trajectory lengths 64 and
+256, asserts bitwise equality before timing, and prints paired reused/fresh ratios.
+Raw stdout stays in `benchmark_output/row_loop_benchmark.txt` (gitignored); the
+tracked summary and provenance are in [scratch_benchmark.md](scratch_benchmark.md).
+Keep the CPU power profile consistent across runs, as noted in the workspace
+benchmarking notes.
+
+### 3.4. Benchmark Execution Flow
 
 The script will automatically complete the following steps:
 
@@ -212,7 +232,8 @@ benchmark_output/
 ├── traj_dist_python_benchmark.parquet         # Python single trajectory pair performance
 ├── traj_dist_rs_rust_benchmark.parquet        # Rust single trajectory pair performance
 ├── traj_dist_cython_batch_benchmark.parquet   # Cython batch computation performance
-└── traj_dist_rs_rust_batch_benchmark.parquet  # Rust batch computation performance
+├── traj_dist_rs_rust_batch_benchmark.parquet  # Rust batch computation performance
+└── row_loop_benchmark.txt                     # Scratch row-loop benchmark stdout (separate run)
 ```
 
 You can use Python to read these data for custom analysis:

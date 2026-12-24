@@ -39,6 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Documented `Scratch`, the `serialize` feature/default feature set, and the
   reduced dependency graph in README and architecture docs.
+- Regenerated the 1.3.0 performance report and figures, refreshed the README and
+  guide speedup numbers, and added the Scratch row-loop benchmark documentation.
 
 ---
 

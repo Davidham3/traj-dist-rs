@@ -202,11 +202,12 @@ clean.
 
 ## Performance notes
 
-- Speedups on record (1.1.0 benchmark, see [Performance](performance.md)):
-  ~17.5x mean over the traj-dist Cython implementations, ~251x over the
-  pure-Python fallbacks (SOWD at precision 7 is 174x / 386x on its own); the
+- Speedups on record (1.3.0 benchmark, see [Performance](performance.md)):
+  ~24.3x mean over the traj-dist Cython implementations, ~295x over the
+  pure-Python fallbacks (SOWD at precision 7 is 227x / 402x on its own); the
   batch path gains further with cores for long trajectories, while tiny
   workloads (length-10 segments) can be dominated by dispatch overhead.
+  For row-at-a-time Rust reuse, see the [Scratch Benchmark](scratch_benchmark.md).
 - `frechet()` is an exact-first kernel (roughly 50 calls to an `O(n·m)` decision
   predicate) and is by a wide margin the most expensive measure; benchmark tables
   exclude it because the traj-dist kernel computes a different quantity, and

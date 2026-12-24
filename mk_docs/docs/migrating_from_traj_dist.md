@@ -3,8 +3,8 @@
 [traj-dist](https://github.com/bguillouet/traj-dist) has been the default Python
 library for trajectory distances for years: SSPD, DTW, Hausdorff, LCSS, EDR, ERP,
 Fréchet, all in one import. traj-dist-rs is a rewrite of the same algorithm set in
-Rust with Python bindings, much faster (about 17.5x over the Cython implementations
-on average, about 251x over the pure-Python fallbacks, measured on the 1.1.0
+Rust with Python bindings, much faster (about 24.3x over the Cython implementations
+on average, about 295x over the pure-Python fallbacks, measured on the 1.3.0
 [benchmark](performance.md)), and API-compatible in spirit but not identical.
 Several numbers also change **on purpose**, because the old values were bugs.
 

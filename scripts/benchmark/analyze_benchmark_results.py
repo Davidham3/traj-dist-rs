@@ -668,7 +668,10 @@ def render_provenance() -> list[str]:
         f"> **Provenance.** Measured with `traj-dist-rs {measured_version()}`. "
         "Regenerate with `scripts/benchmark/run_benchmark.sh`; a release that "
         "changed hot paths without regenerating this report leaves the numbers "
-        "below describing the earlier version.",
+        "below describing the earlier version. All three implementations are "
+        "measured in the same run on the same machine, so compare speedup "
+        "ratios within one report rather than absolute milliseconds across "
+        "machines or power profiles.",
         "",
     ]
 
