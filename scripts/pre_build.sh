@@ -52,6 +52,10 @@ cargo test
 # them. Clippy builds that code at step 2; this step executes it.
 cargo test --features parallel,progress
 
+# `default = ["serialize"]`, so the default run pulls in bincode. Exercise the
+# lean build too: bincode stays out of the graph unless explicitly enabled.
+cargo test --no-default-features
+
 # ==========================================
 # Step 3.5: README Rust examples test
 # ==========================================

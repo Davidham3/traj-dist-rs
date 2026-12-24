@@ -47,8 +47,9 @@ path = "src/lib.rs"
 crate-type = ["cdylib", "rlib"]
 
 [features]
-default = []
-python-binding = ["pyo3", "pyo3-stub-gen", "pyo3-stub-gen-derive", "numpy", "progress"]
+default = ["serialize"]
+serialize = ["dep:bincode"]
+python-binding = ["pyo3", "pyo3-stub-gen", "pyo3-stub-gen-derive", "numpy", "progress", "serialize"]
 parallel = ["rayon", "num_cpus"]
 progress = ["indicatif"]
 
@@ -60,7 +61,7 @@ harness = false
 
 [dependencies]
 thiserror = "2"
-bincode = "2"
+bincode = { version = "2", optional = true }
 pyo3 = { version = "0.26", optional = true }
 pyo3-stub-gen = { version = "0.17", optional = true }
 pyo3-stub-gen-derive = { version = "0.17", optional = true }

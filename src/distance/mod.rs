@@ -35,7 +35,8 @@
 /// that downstream code constructs directly (expected values in tests, cached
 /// results), and blocking that in exchange for hypothetical future fields buys
 /// nothing for a type whose shape follows from the algorithms themselves.
-#[derive(Debug, Clone, PartialEq, bincode::Encode, bincode::Decode)]
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serialize", derive(bincode::Encode, bincode::Decode))]
 pub struct DpResult {
     /// The computed distance value
     pub distance: f64,

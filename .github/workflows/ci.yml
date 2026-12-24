@@ -100,6 +100,10 @@ jobs:
       - name: Run Rust tests with the batch features enabled
         run: cargo test --features parallel,progress --verbose
 
+      # `default = ["serialize"]`; this keeps the lean build (no bincode) tested.
+      - name: Run Rust tests without default features
+        run: cargo test --no-default-features --verbose
+
       - name: Compile-check the Rust notebook used by the docs
         run: python3 scripts/check_rust_notebook.py
 
