@@ -5,6 +5,7 @@ use std::marker::PhantomData;
 
 use crate::distance::base::TrajectoryCalculator;
 use crate::distance::distance_type::DistanceType;
+use crate::distance::sowd::Lattice;
 use crate::distance::spherical::SphericalTrajectoryCache;
 use crate::traits::{AsCoord, CoordSequence};
 
@@ -50,6 +51,20 @@ pub struct Scratch {
     pub(crate) table_b: Vec<f64>,
     pub(crate) lengths_a: Vec<f64>,
     pub(crate) lengths_b: Vec<f64>,
+    pub(crate) edwp_value: Vec<f64>,
+    pub(crate) edwp_delta: Vec<f64>,
+    pub(crate) edwp_col_edits: Vec<(f64, f64)>,
+    pub(crate) edwp_row_edits: Vec<(f64, f64)>,
+    pub(crate) frechet_a: Vec<[f64; 2]>,
+    pub(crate) frechet_b: Vec<[f64; 2]>,
+    pub(crate) frechet_h: Vec<Option<(f64, f64)>>,
+    pub(crate) frechet_v: Vec<Option<(f64, f64)>>,
+    pub(crate) frechet_rr_a: Vec<Option<(f64, f64)>>,
+    pub(crate) frechet_rr_b: Vec<Option<(f64, f64)>>,
+    pub(crate) sowd_lattice: Lattice,
+    pub(crate) sowd_cells_a: Vec<[i64; 2]>,
+    pub(crate) sowd_cells_b: Vec<[i64; 2]>,
+    pub(crate) sowd_segment: Vec<[i64; 2]>,
     pub(crate) cache1: SphericalTrajectoryCache,
     pub(crate) cache2: SphericalTrajectoryCache,
     _not_sync: PhantomData<Cell<()>>,
@@ -67,6 +82,20 @@ impl Scratch {
             table_b: Vec::new(),
             lengths_a: Vec::new(),
             lengths_b: Vec::new(),
+            edwp_value: Vec::new(),
+            edwp_delta: Vec::new(),
+            edwp_col_edits: Vec::new(),
+            edwp_row_edits: Vec::new(),
+            frechet_a: Vec::new(),
+            frechet_b: Vec::new(),
+            frechet_h: Vec::new(),
+            frechet_v: Vec::new(),
+            frechet_rr_a: Vec::new(),
+            frechet_rr_b: Vec::new(),
+            sowd_lattice: Lattice::new_empty(),
+            sowd_cells_a: Vec::new(),
+            sowd_cells_b: Vec::new(),
+            sowd_segment: Vec::new(),
             cache1: SphericalTrajectoryCache::new(),
             cache2: SphericalTrajectoryCache::new(),
             _not_sync: PhantomData,
@@ -83,6 +112,20 @@ impl Scratch {
         self.table_b = Vec::new();
         self.lengths_a = Vec::new();
         self.lengths_b = Vec::new();
+        self.edwp_value = Vec::new();
+        self.edwp_delta = Vec::new();
+        self.edwp_col_edits = Vec::new();
+        self.edwp_row_edits = Vec::new();
+        self.frechet_a = Vec::new();
+        self.frechet_b = Vec::new();
+        self.frechet_h = Vec::new();
+        self.frechet_v = Vec::new();
+        self.frechet_rr_a = Vec::new();
+        self.frechet_rr_b = Vec::new();
+        self.sowd_lattice.release_capacity();
+        self.sowd_cells_a = Vec::new();
+        self.sowd_cells_b = Vec::new();
+        self.sowd_segment = Vec::new();
         self.cache1.release_capacity();
         self.cache2.release_capacity();
     }
@@ -116,6 +159,28 @@ pub(crate) fn usize_rows_pair(rows: &mut Vec<usize>, width: usize) -> (&mut [usi
     let total = width * 2;
     if rows.len() < total {
         rows.resize(total, 0);
+    }
+    rows[..total].split_at_mut(width)
+}
+
+/// Generic resize-and-slice helper for scratch vectors whose element type is
+/// `Clone`; existing capacity is retained and the active prefix returned.
+pub(crate) fn slice_resized<T: Clone>(buf: &mut Vec<T>, len: usize, fill: T) -> &mut [T] {
+    if buf.len() < len {
+        buf.resize(len, fill);
+    }
+    &mut buf[..len]
+}
+
+/// Generic two-row split helper for scratch vectors of any `Clone` element.
+pub(crate) fn rows_pair<T: Clone>(
+    rows: &mut Vec<T>,
+    width: usize,
+    fill: T,
+) -> (&mut [T], &mut [T]) {
+    let total = width * 2;
+    if rows.len() < total {
+        rows.resize(total, fill);
     }
     rows[..total].split_at_mut(width)
 }

@@ -62,6 +62,7 @@
 //! This implementation only supports Euclidean distance in 2D Cartesian space.
 //! Spherical distance is not supported.
 
+use crate::distance::scratch::{Scratch, slice_resized};
 use crate::traits::{AsCoord, CoordSequence};
 
 /// Free-space interval of edge `p -> q` within distance `eps` of point `p0`,
@@ -251,11 +252,29 @@ where
     if eps < 0.0 {
         return false;
     }
-    let (pa, pb) = (to_points(a), to_points(b));
+    let mut scratch = Scratch::new();
+    let Scratch {
+        frechet_a,
+        frechet_b,
+        frechet_h,
+        frechet_v,
+        frechet_rr_a,
+        frechet_rr_b,
+        ..
+    } = &mut scratch;
+    fill_points_into(a, frechet_a);
+    fill_points_into(b, frechet_b);
+    let pa = frechet_a.as_slice();
+    let pb = frechet_b.as_slice();
     if pa.len() == 1 || pb.len() == 1 {
-        return single_point_at_most(&pa, &pb, eps);
+        return single_point_at_most(pa, pb, eps);
     }
-    decide_sq(&pa, &pb, eps * eps)
+    let (n, m) = (pa.len(), pb.len());
+    let h = slice_resized(frechet_h, (n - 1) * m, None);
+    let v = slice_resized(frechet_v, n * (m - 1), None);
+    let rr_a = slice_resized(frechet_rr_a, m - 1, None);
+    let rr_b = slice_resized(frechet_rr_b, m - 1, None);
+    decide_sq(pa, pb, eps * eps, h, v, rr_a, rr_b)
 }
 
 /// Decision for a degenerate one-point curve: a person standing still at
@@ -272,23 +291,31 @@ fn single_point_at_most(pa: &[[f64; 2]], pb: &[[f64; 2]], eps: f64) -> bool {
         .all(|v| (v[0] - px).hypot(v[1] - py).is_finite() && (v[0] - px).hypot(v[1] - py) <= eps)
 }
 
-/// Materialize a coordinate sequence into flat 2D points.
-fn to_points<T: CoordSequence>(t: &T) -> Vec<[f64; 2]>
+/// Materialize a coordinate sequence into flat 2D points in reusable storage.
+fn fill_points_into<T: CoordSequence>(t: &T, out: &mut Vec<[f64; 2]>)
 where
     T::Coord: AsCoord,
 {
-    (0..t.len())
-        .map(|i| {
-            let c = t.get(i);
-            [c.x(), c.y()]
-        })
-        .collect()
+    out.clear();
+    out.reserve(t.len());
+    for i in 0..t.len() {
+        let c = t.get(i);
+        out.push([c.x(), c.y()]);
+    }
 }
 
 /// Squared-domain decision core: `true` iff the Fréchet distance is at most
 /// `sqrt(eps_sq)`. Taking the bound pre-squared lets [`frechet`] drive the
 /// bisection without any sqrt round-trip inside the predicate.
-fn decide_sq(a: &[[f64; 2]], b: &[[f64; 2]], eps_sq: f64) -> bool {
+fn decide_sq<'a>(
+    a: &[[f64; 2]],
+    b: &[[f64; 2]],
+    eps_sq: f64,
+    h: &mut [Option<(f64, f64)>],
+    v: &mut [Option<(f64, f64)>],
+    mut rr_above: &'a mut [Option<(f64, f64)>],
+    mut rr_cur: &'a mut [Option<(f64, f64)>],
+) -> bool {
     let (n, m) = (a.len(), b.len());
 
     // Vertex-vertex free corners are only needed at the two ends of every
@@ -306,7 +333,6 @@ fn decide_sq(a: &[[f64; 2]], b: &[[f64; 2]], eps_sq: f64) -> bool {
     //               side of cell (i, j).          ((n-1) x m)
     // V[i * (m-1) + j]: vertex A_i against B-edge j, free t-interval on the
     //               left side of cell (i, j).     (n x (m-1))
-    let mut h = vec![None::<(f64, f64)>; (n - 1) * m];
     for i in 0..n - 1 {
         for j in 0..m {
             h[i * m + j] = free_interval(
@@ -317,7 +343,6 @@ fn decide_sq(a: &[[f64; 2]], b: &[[f64; 2]], eps_sq: f64) -> bool {
             );
         }
     }
-    let mut v = vec![None::<(f64, f64)>; n * (m - 1)];
     for i in 0..n {
         for j in 0..m - 1 {
             v[i * (m - 1) + j] = free_interval(
@@ -333,11 +358,11 @@ fn decide_sq(a: &[[f64; 2]], b: &[[f64; 2]], eps_sq: f64) -> bool {
     // rr_above[j]: reachable interval on the left side of cell (i, j), i.e.
     // the right exit of cell (i-1, j). rb_rolling: top exit of cell (i, j-1),
     // i.e. the bottom entry of cell (i, j).
-    let mut rr_above: Vec<Option<(f64, f64)>> = vec![None; m - 1];
+    rr_above.fill(None);
+    rr_cur.fill(None);
     let mut target_entered = false;
     for i in 0..n - 1 {
         let mut rb_rolling: Option<(f64, f64)> = None;
-        let mut rr_cur = vec![None::<(f64, f64)>; m - 1];
         for j in 0..m - 1 {
             let rl = rr_above[j];
             let rb = if i == 0
@@ -379,7 +404,7 @@ fn decide_sq(a: &[[f64; 2]], b: &[[f64; 2]], eps_sq: f64) -> bool {
                 rb_rolling = None;
             }
         }
-        rr_above = rr_cur;
+        std::mem::swap(&mut rr_above, &mut rr_cur);
     }
     target_entered
 }
@@ -425,6 +450,18 @@ pub fn frechet<T: CoordSequence>(traj1: &T, traj2: &T) -> f64
 where
     T::Coord: AsCoord,
 {
+    let mut scratch = Scratch::new();
+    frechet_with_scratch(traj1, traj2, &mut scratch)
+}
+
+pub(crate) fn frechet_with_scratch<T: CoordSequence>(
+    traj1: &T,
+    traj2: &T,
+    scratch: &mut Scratch,
+) -> f64
+where
+    T::Coord: AsCoord,
+{
     let (p, q) = (traj1.len(), traj2.len());
 
     // An empty curve admits no traversal: legacy sentinel.
@@ -432,8 +469,19 @@ where
         return f64::MAX;
     }
 
-    let a = to_points(traj1);
-    let b = to_points(traj2);
+    let Scratch {
+        frechet_a,
+        frechet_b,
+        frechet_h,
+        frechet_v,
+        frechet_rr_a,
+        frechet_rr_b,
+        ..
+    } = scratch;
+    fill_points_into(traj1, frechet_a);
+    fill_points_into(traj2, frechet_b);
+    let a: &[[f64; 2]] = frechet_a.as_slice();
+    let b: &[[f64; 2]] = frechet_b.as_slice();
 
     // Defensive sentinels for non-finite input (legacy behavior).
     let mut any_nan = false;
@@ -453,7 +501,7 @@ where
     // whole other curve, so the distance is the farthest point distance.
     // |p - curve(t)| is convex along each edge, hence vertices suffice.
     if p == 1 || q == 1 {
-        let (pt, curve) = if p == 1 { (&a, &b) } else { (&b, &a) };
+        let (pt, curve) = if p == 1 { (a, b) } else { (b, a) };
         let (px, py) = (pt[0][0], pt[0][1]);
         let mut farthest = 0.0f64;
         for v in curve.iter() {
@@ -462,8 +510,13 @@ where
         return farthest;
     }
 
+    let h = slice_resized(frechet_h, (p - 1) * q, None);
+    let v = slice_resized(frechet_v, p * (q - 1), None);
+    let rr_a = slice_resized(frechet_rr_a, q - 1, None);
+    let rr_b = slice_resized(frechet_rr_b, q - 1, None);
+
     // A zero-radius traversal exists iff the curves coincide; return 0.0.
-    if decide_sq(&a, &b, 0.0) {
+    if decide_sq(a, b, 0.0, &mut *h, &mut *v, &mut *rr_a, &mut *rr_b) {
         return 0.0;
     }
 
@@ -487,7 +540,7 @@ where
     }
     let mut lo = endpoint_lb;
     let mut guard = 0;
-    while !decide_sq(&a, &b, hi * hi) {
+    while !decide_sq(a, b, hi * hi, &mut *h, &mut *v, &mut *rr_a, &mut *rr_b) {
         hi *= 2.0;
         guard += 1;
         if !hi.is_finite() || guard > 64 {
@@ -504,7 +557,7 @@ where
         if mid <= lo || mid >= hi {
             break;
         }
-        if decide_sq(&a, &b, mid * mid) {
+        if decide_sq(a, b, mid * mid, &mut *h, &mut *v, &mut *rr_a, &mut *rr_b) {
             hi = mid;
         } else {
             lo = mid;

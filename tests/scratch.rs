@@ -45,6 +45,44 @@ fn sspd_hausdorff_metrics() -> Vec<Metric> {
     metrics
 }
 
+fn remaining_metrics() -> Vec<Metric> {
+    vec![
+        Metric::new(DistanceAlgorithm::EDwP, DistanceType::Euclidean).unwrap(),
+        Metric::new(DistanceAlgorithm::EDwP, DistanceType::Spherical).unwrap(),
+        Metric::new(DistanceAlgorithm::Frechet, DistanceType::Euclidean).unwrap(),
+        Metric::new(
+            DistanceAlgorithm::SOWD { precision: 5 },
+            DistanceType::Spherical,
+        )
+        .unwrap(),
+    ]
+}
+
+fn all_metrics() -> Vec<Metric> {
+    let mut metrics = dp_metrics();
+    metrics.extend(sspd_hausdorff_metrics());
+    metrics.extend(remaining_metrics());
+    metrics
+}
+
+fn small_trajectory(len: usize, seed: usize) -> Vec<[f64; 2]> {
+    (0..len)
+        .map(|i| {
+            let a =
+                i as f64 * 0.0015 + seed as f64 * 0.002 + ((i * 7 + seed * 11) % 5) as f64 * 0.0007;
+            [0.001 + a % 0.05, 0.001 + (a * 0.6) % 0.04]
+        })
+        .collect()
+}
+
+fn metric_trajectory(metric: &Metric, len: usize, seed: usize) -> Vec<[f64; 2]> {
+    if matches!(metric.algorithm(), DistanceAlgorithm::SOWD { .. }) {
+        small_trajectory(len, seed)
+    } else {
+        trajectory(len, seed, metric.distance_type() == DistanceType::Spherical)
+    }
+}
+
 fn trajectory(len: usize, seed: usize, spherical: bool) -> Vec<[f64; 2]> {
     (0..len)
         .map(|i| {
@@ -188,6 +226,116 @@ fn sspd_hausdorff_degenerate_inputs_match_distance() {
             let got = metric.distance_with_scratch(&mut scratch, &a, &b).unwrap();
             assert_bits_eq(got, expected, &format!("{metric:?} {label}"));
         }
+    }
+}
+
+#[test]
+fn remaining_metrics_reuse_scratch_bit_identically() {
+    for metric in remaining_metrics() {
+        let rows = [
+            (24usize, 24usize, 1usize, 2usize),
+            (13, 31, 3, 4),
+            (31, 13, 5, 6),
+            (5, 5, 7, 8),
+            (20, 20, 9, 10),
+            (7, 9, 11, 12),
+        ];
+        let mut scratch = Scratch::new();
+        for (row, &(n, m, s1, s2)) in rows.iter().enumerate() {
+            let a = metric_trajectory(&metric, n, s1);
+            let b = metric_trajectory(&metric, m, s2);
+            let expected = metric.distance(&a, &b).unwrap();
+            if row == 0 {
+                let fresh = metric
+                    .distance_with_scratch(&mut Scratch::new(), &a, &b)
+                    .unwrap();
+                assert_bits_eq(fresh, expected, &format!("{metric:?} fresh row {row}"));
+            }
+            let got = metric.distance_with_scratch(&mut scratch, &a, &b).unwrap();
+            assert_bits_eq(got, expected, &format!("{metric:?} reused row {row}"));
+            if row == 3 {
+                scratch.shrink();
+            }
+        }
+        let a = metric_trajectory(&metric, 24, 1);
+        let b = metric_trajectory(&metric, 24, 2);
+        let expected = metric.distance(&a, &b).unwrap();
+        let got = metric.distance_with_scratch(&mut scratch, &a, &b).unwrap();
+        assert_bits_eq(got, expected, &format!("{metric:?} repeated pair"));
+    }
+}
+
+#[test]
+fn remaining_metrics_degenerate_inputs_match_distance() {
+    for metric in remaining_metrics() {
+        let normal = metric_trajectory(&metric, 5, 1);
+        let one = metric_trajectory(&metric, 1, 2);
+        let mut nan = metric_trajectory(&metric, 5, 3);
+        nan[2][0] = f64::NAN;
+        let mut inf = metric_trajectory(&metric, 5, 4);
+        inf[1][1] = f64::INFINITY;
+        let mut out_of_domain = metric_trajectory(&metric, 5, 5);
+        if matches!(metric.algorithm(), DistanceAlgorithm::SOWD { .. }) {
+            out_of_domain[0] = [200.0, 0.0];
+        }
+
+        type Case = (Vec<[f64; 2]>, Vec<[f64; 2]>, &'static str);
+        let cases: Vec<Case> = vec![
+            (Vec::new(), normal.clone(), "empty first"),
+            (normal.clone(), Vec::new(), "empty second"),
+            (one.clone(), normal.clone(), "one point first"),
+            (normal.clone(), one.clone(), "one point second"),
+            (nan, normal.clone(), "nan"),
+            (inf, normal, "inf"),
+            (
+                out_of_domain,
+                metric_trajectory(&metric, 5, 1),
+                "out of domain",
+            ),
+        ];
+        let mut scratch = Scratch::new();
+        for (a, b, label) in cases {
+            let expected = metric.distance(&a, &b).unwrap();
+            let got = metric.distance_with_scratch(&mut scratch, &a, &b).unwrap();
+            assert_bits_eq(got, expected, &format!("{metric:?} {label}"));
+        }
+    }
+}
+
+#[test]
+fn frechet_known_case_matches_distance() {
+    let metric = Metric::new(DistanceAlgorithm::Frechet, DistanceType::Euclidean).unwrap();
+    let a = vec![[0.0, 0.0], [10.0, 0.0]];
+    let b = vec![[0.0, 0.0], [5.0, 10.0], [10.0, 0.0]];
+    let expected = metric.distance(&a, &b).unwrap();
+    let mut scratch = Scratch::new();
+    let got = metric.distance_with_scratch(&mut scratch, &a, &b).unwrap();
+    assert_bits_eq(got, expected, "known Frechet pair");
+}
+
+#[test]
+fn all_metric_variants_reuse_scratch() {
+    for metric in all_metrics() {
+        let a1 = metric_trajectory(&metric, 24, 1);
+        let b1 = metric_trajectory(&metric, 24, 2);
+        let a2 = metric_trajectory(&metric, 10, 3);
+        let b2 = metric_trajectory(&metric, 17, 4);
+        let mut scratch = Scratch::new();
+        for (a, b, label) in [
+            (&a1, &b1, "first"),
+            (&a2, &b2, "second"),
+            (&a1, &b1, "repeat"),
+        ] {
+            let expected = metric.distance(a, b).unwrap();
+            let got = metric.distance_with_scratch(&mut scratch, a, b).unwrap();
+            assert_bits_eq(got, expected, &format!("{metric:?} {label}"));
+        }
+        scratch.shrink();
+        let expected = metric.distance(&a1, &b1).unwrap();
+        let got = metric
+            .distance_with_scratch(&mut scratch, &a1, &b1)
+            .unwrap();
+        assert_bits_eq(got, expected, &format!("{metric:?} after shrink"));
     }
 }
 

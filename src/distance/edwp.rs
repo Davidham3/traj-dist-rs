@@ -8,6 +8,7 @@
 use crate::distance::DpResult;
 use crate::distance::distance_type::DistanceType;
 use crate::distance::euclidean::{euclidean_distance, project_point_to_segment};
+use crate::distance::scratch::{Scratch, f64_rows_pair, f64_slice, rows_pair};
 use crate::distance::spherical::{great_circle_distance, project_point_to_segment_spherical};
 use crate::traits::{AsCoord, CoordSequence};
 
@@ -76,6 +77,27 @@ pub fn edwp_with_distance_type<T: CoordSequence>(
 where
     T::Coord: AsCoord,
 {
+    if let Some(v) = edwp_degenerate(traj1, traj2, distance_type) {
+        return v;
+    }
+
+    if use_full_matrix {
+        edwp_full_matrix(traj1, traj2, distance_type)
+    } else {
+        let mut scratch = Scratch::new();
+        edwp_rolling_array_with_scratch(traj1, traj2, distance_type, &mut scratch)
+    }
+}
+
+/// Shared degenerate-input prologue for the EDwP entry points.
+fn edwp_degenerate<T: CoordSequence>(
+    traj1: &T,
+    traj2: &T,
+    distance_type: DistanceType,
+) -> Option<DpResult>
+where
+    T::Coord: AsCoord,
+{
     let t1_len = traj1.len();
     let t2_len = traj2.len();
 
@@ -86,15 +108,15 @@ where
         .merge(crate::distance::base::nonfinite_value(traj2))
         .short_circuit()
     {
-        return DpResult::new(v);
+        return Some(DpResult::new(v));
     }
 
     // Handle edge cases
     if t1_len == 0 || t2_len == 0 {
-        return DpResult {
+        return Some(DpResult {
             distance: f64::MAX,
             matrix: None,
-        };
+        });
     }
 
     // Degenerate guard: every DP score is normalised by the combined length of
@@ -115,17 +137,28 @@ where
     // reports two different trajectories as identical, and a caller comparing
     // distances cannot tell that apart from a real match.
     if combined_length(traj1, traj2, distance_type) == 0.0 {
-        return DpResult {
+        return Some(DpResult {
             distance: f64::MAX,
             matrix: None,
-        };
+        });
     }
 
-    if use_full_matrix {
-        edwp_full_matrix(traj1, traj2, distance_type)
-    } else {
-        edwp_rolling_array(traj1, traj2, distance_type)
+    None
+}
+
+pub(crate) fn edwp_with_scratch<T: CoordSequence>(
+    traj1: &T,
+    traj2: &T,
+    distance_type: DistanceType,
+    scratch: &mut Scratch,
+) -> DpResult
+where
+    T::Coord: AsCoord,
+{
+    if let Some(v) = edwp_degenerate(traj1, traj2, distance_type) {
+        return v;
     }
+    edwp_rolling_array_with_scratch(traj1, traj2, distance_type, scratch)
 }
 
 /// Point distance under the selected distance type.
@@ -340,44 +373,37 @@ where
 ///
 /// This version uses O(min(n,m)) memory by only keeping the previous row
 /// of the DP matrix. This is the recommended version for production use.
-fn edwp_rolling_array<T: CoordSequence>(
+#[allow(clippy::too_many_arguments)]
+fn edwp_rolling_core<'a, T: CoordSequence>(
     traj1: &T,
     traj2: &T,
     distance_type: DistanceType,
-) -> DpResult
+    t1_edge_length: &[f64],
+    t2_edge_length: &[f64],
+    mut prev_value: &'a mut [f64],
+    mut curr_value: &'a mut [f64],
+    mut prev_delta: &'a mut [f64],
+    mut curr_delta: &'a mut [f64],
+    mut prev_col_edits: &'a mut [(f64, f64)],
+    mut curr_col_edits: &'a mut [(f64, f64)],
+    mut prev_row_edits: &'a mut [(f64, f64)],
+    mut curr_row_edits: &'a mut [(f64, f64)],
+) -> f64
 where
     T::Coord: AsCoord,
 {
     let t1_len = traj1.len();
     let t2_len = traj2.len();
-
-    // Compute edge lengths
-    let mut t1_edge_length = Vec::with_capacity(t1_len.saturating_sub(1));
-    for i in 0..t1_len.saturating_sub(1) {
-        let p1 = traj1.get(i);
-        let p2 = traj1.get(i + 1);
-        t1_edge_length.push(dist_fn(distance_type, &p1, &p2));
-    }
-
-    let mut t2_edge_length = Vec::with_capacity(t2_len.saturating_sub(1));
-    for i in 0..t2_len.saturating_sub(1) {
-        let p1 = traj2.get(i);
-        let p2 = traj2.get(i + 1);
-        t2_edge_length.push(dist_fn(distance_type, &p1, &p2));
-    }
-
     let total_length: f64 = t1_edge_length.iter().sum::<f64>() + t2_edge_length.iter().sum::<f64>();
 
-    // Initialize DP arrays
-    let mut prev_value = vec![f64::MAX; t2_len];
-    let mut prev_delta = vec![0.0; t2_len];
-    let mut prev_col_edits = vec![(0.0, 0.0); t2_len];
-    let mut prev_row_edits = vec![(0.0, 0.0); t2_len];
-
-    let mut curr_value = vec![f64::MAX; t2_len];
-    let mut curr_delta = vec![0.0; t2_len];
-    let mut curr_col_edits = vec![(0.0, 0.0); t2_len];
-    let mut curr_row_edits = vec![(0.0, 0.0); t2_len];
+    prev_value.fill(f64::MAX);
+    prev_delta.fill(0.0);
+    prev_col_edits.fill((0.0, 0.0));
+    prev_row_edits.fill((0.0, 0.0));
+    curr_value.fill(f64::MAX);
+    curr_delta.fill(0.0);
+    curr_col_edits.fill((0.0, 0.0));
+    curr_row_edits.fill((0.0, 0.0));
 
     // Initialize first row (value[0][0] = 0.0, value[0][1:] = f64::MAX)
     prev_value[0] = 0.0;
@@ -500,8 +526,66 @@ where
         std::mem::swap(&mut prev_row_edits, &mut curr_row_edits);
     }
 
+    prev_value[t2_len - 1]
+}
+
+fn edwp_rolling_array_with_scratch<T: CoordSequence>(
+    traj1: &T,
+    traj2: &T,
+    distance_type: DistanceType,
+    scratch: &mut Scratch,
+) -> DpResult
+where
+    T::Coord: AsCoord,
+{
+    let t1_len = traj1.len();
+    let t2_len = traj2.len();
+    let Scratch {
+        lengths_a,
+        lengths_b,
+        edwp_value,
+        edwp_delta,
+        edwp_col_edits,
+        edwp_row_edits,
+        ..
+    } = scratch;
+
+    let t1_edge_length = f64_slice(lengths_a, t1_len.saturating_sub(1));
+    for (i, slot) in t1_edge_length.iter_mut().enumerate() {
+        let p1 = traj1.get(i);
+        let p2 = traj1.get(i + 1);
+        *slot = dist_fn(distance_type, &p1, &p2);
+    }
+
+    let t2_edge_length = f64_slice(lengths_b, t2_len.saturating_sub(1));
+    for (i, slot) in t2_edge_length.iter_mut().enumerate() {
+        let p1 = traj2.get(i);
+        let p2 = traj2.get(i + 1);
+        *slot = dist_fn(distance_type, &p1, &p2);
+    }
+
+    let (prev_value, curr_value) = f64_rows_pair(edwp_value, t2_len);
+    let (prev_delta, curr_delta) = f64_rows_pair(edwp_delta, t2_len);
+    let (prev_col_edits, curr_col_edits) = rows_pair(edwp_col_edits, t2_len, (0.0, 0.0));
+    let (prev_row_edits, curr_row_edits) = rows_pair(edwp_row_edits, t2_len, (0.0, 0.0));
+
+    let distance = edwp_rolling_core(
+        traj1,
+        traj2,
+        distance_type,
+        t1_edge_length,
+        t2_edge_length,
+        prev_value,
+        curr_value,
+        prev_delta,
+        curr_delta,
+        prev_col_edits,
+        curr_col_edits,
+        prev_row_edits,
+        curr_row_edits,
+    );
     DpResult {
-        distance: prev_value[t2_len - 1],
+        distance,
         matrix: None,
     }
 }

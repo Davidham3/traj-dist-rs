@@ -32,6 +32,7 @@
 //!   site (see [`sowd_grid`] vs [`trajectories_to_grid`] + [`sowd_grid_cells`]).
 
 use crate::distance::base::nonfinite_value;
+use crate::distance::scratch::Scratch;
 use crate::err::TrajDistError;
 use crate::traits::{AsCoord, CoordSequence};
 
@@ -76,10 +77,22 @@ fn arange_len(start: f64, stop: f64, step: f64) -> usize {
     }
 }
 
-/// Build a `step`-spaced ascending array identical to numpy `arange`.
-fn arange(start: f64, stop: f64, step: f64) -> Vec<f64> {
+/// Fill `out` with the same values numpy's `arange(start, stop, step)` produces.
+fn arange_into(start: f64, stop: f64, step: f64, out: &mut Vec<f64>) {
+    out.clear();
     let n = arange_len(start, stop, step);
-    (0..n).map(|k| start + step * (k as f64)).collect()
+    out.reserve(n);
+    for k in 0..n {
+        out.push(start + step * (k as f64));
+    }
+}
+
+/// Build a `step`-spaced ascending array identical to numpy `arange`.
+#[cfg(test)]
+fn arange(start: f64, stop: f64, step: f64) -> Vec<f64> {
+    let mut out = Vec::new();
+    arange_into(start, stop, step, &mut out);
+    out
 }
 
 /// Last index whose boundary is strictly below `x` (upstream
@@ -105,6 +118,22 @@ fn boundary_at(arr: &[f64], i: usize) -> f64 {
 }
 
 impl Lattice {
+    pub(crate) fn new_empty() -> Self {
+        Self {
+            lons_all: Vec::new(),
+            lats_all: Vec::new(),
+            dlat: 0.0,
+            dlon: 0.0,
+        }
+    }
+
+    pub(crate) fn release_capacity(&mut self) {
+        self.lons_all = Vec::new();
+        self.lats_all = Vec::new();
+        self.dlat = 0.0;
+        self.dlon = 0.0;
+    }
+
     /// Build the shared lattice for a set of trajectories, reproducing the
     /// upstream corner encoding: geohash both joint extrema at `precision`,
     /// take cell centers + half-widths from the decoded corners.
@@ -112,6 +141,17 @@ impl Lattice {
         trajs: &[&T],
         precision: usize,
     ) -> Result<Self, TrajDistError> {
+        let mut lattice = Self::new_empty();
+        lattice.fill_from_trajectories(trajs, precision)?;
+        Ok(lattice)
+    }
+
+    /// Recompute the lattice in place, reusing its boundary arrays' capacity.
+    pub(crate) fn fill_from_trajectories<T: CoordSequence>(
+        &mut self,
+        trajs: &[&T],
+        precision: usize,
+    ) -> Result<(), TrajDistError> {
         let mut min_lon = f64::INFINITY;
         let mut min_lat = f64::INFINITY;
         let mut max_lon = f64::NEG_INFINITY;
@@ -138,33 +178,49 @@ impl Lattice {
             ));
         }
 
-        let encode = |lon: f64, lat: f64| -> Result<String, TrajDistError> {
-            super::geohash::encode(lon, lat, precision).map_err(|e| {
+        let mut ble_buf = [0u8; 12];
+        let ble_len = super::geohash::encode_into(min_lon, min_lat, precision, &mut ble_buf)
+            .map_err(|e| {
                 TrajDistError::InvalidParams(format!(
-                    "coordinate ({lon}, {lat}) cannot be geohashed at precision {precision}: {e}"
+                    "coordinate ({min_lon}, {min_lat}) cannot be geohashed at precision {precision}: {e}"
                 ))
-            })
-        };
-        let ble_hash = encode(min_lon, min_lat)?;
-        let tre_hash = encode(max_lon, max_lat)?;
+            })?;
+        let mut tre_buf = [0u8; 12];
+        let tre_len = super::geohash::encode_into(max_lon, max_lat, precision, &mut tre_buf)
+            .map_err(|e| {
+                TrajDistError::InvalidParams(format!(
+                    "coordinate ({max_lon}, {max_lat}) cannot be geohashed at precision {precision}: {e}"
+                ))
+            })?;
 
-        let (ble_center, _, _) = super::geohash::decode(&ble_hash).map_err(|e| {
+        let ble_hash =
+            std::str::from_utf8(&ble_buf[..ble_len]).expect("geohash base32 alphabet is ASCII");
+        let tre_hash =
+            std::str::from_utf8(&tre_buf[..tre_len]).expect("geohash base32 alphabet is ASCII");
+        let (ble_center, _, _) = super::geohash::decode(ble_hash).map_err(|e| {
             TrajDistError::DataConvertionError(format!("failed to decode bottom-left geohash: {e}"))
         })?;
-        let (tre_center, dlon, dlat) = super::geohash::decode(&tre_hash).map_err(|e| {
+        let (tre_center, dlon, dlat) = super::geohash::decode(tre_hash).map_err(|e| {
             TrajDistError::DataConvertionError(format!("failed to decode top-right geohash: {e}"))
         })?;
 
         // Upstream: lats_all/lons_all start at the bottom-left cell's lower edge
         // but step with the top-right cell's widths (Python rebinds dlat/dlon).
-        let lats_all = arange(ble_center.1 - dlat, tre_center.1 + 3.0 * dlat, 2.0 * dlat);
-        let lons_all = arange(ble_center.0 - dlon, tre_center.0 + 3.0 * dlon, 2.0 * dlon);
-        Ok(Self {
-            lons_all,
-            lats_all,
-            dlat,
-            dlon,
-        })
+        self.dlat = dlat;
+        self.dlon = dlon;
+        arange_into(
+            ble_center.1 - dlat,
+            tre_center.1 + 3.0 * dlat,
+            2.0 * dlat,
+            &mut self.lats_all,
+        );
+        arange_into(
+            ble_center.0 - dlon,
+            tre_center.0 + 3.0 * dlon,
+            2.0 * dlon,
+            &mut self.lons_all,
+        );
+        Ok(())
     }
 
     /// Cell index `[x, y]` containing `(x_coord, y_coord)` — the upstream
@@ -178,12 +234,25 @@ impl Lattice {
 
     /// Rasterize a segment walking the dominant longitude axis
     /// (upstream `linecell_lons_bigger_step`, line-for-line).
+    #[cfg(test)]
     fn segment_lons_major(
         &self,
         p_from: (f64, f64),
         p_to: (f64, f64),
         cell_start: [i64; 2],
     ) -> Vec<[i64; 2]> {
+        let mut cell = Vec::new();
+        self.segment_lons_major_into(p_from, p_to, cell_start, &mut cell);
+        cell
+    }
+
+    fn segment_lons_major_into(
+        &self,
+        p_from: (f64, f64),
+        p_to: (f64, f64),
+        cell_start: [i64; 2],
+        cell: &mut Vec<[i64; 2]>,
+    ) {
         let (mut a, mut b) = (p_from, p_to);
         let reverse = b.1 < a.1;
         if reverse {
@@ -210,25 +279,23 @@ impl Lattice {
         let le = le.max(ls + 1);
         let nlons = (le - ls) as i64 - 1;
 
-        let mut cell = if !reverse {
-            vec![cell_start]
+        cell.clear();
+        if !reverse {
+            cell.push(cell_start);
         } else {
             let sx = if step == 1 {
                 cell_start[0] - nlons
             } else {
                 cell_start[0] + nlons
             };
-            vec![[sx, cell_start[1] - nlats]]
-        };
+            cell.push([sx, cell_start[1] - nlats]);
+        }
 
         // Interior vertical boundaries in traversal order.
-        let xs: Box<dyn Iterator<Item = usize>> = if step == 1 {
-            Box::new(ls + 1..le)
-        } else {
-            Box::new((ls + 1..le).rev())
-        };
+        let xs_count = le.saturating_sub(ls + 1);
         let mut idx_lat = 0usize; // index into the upstream lats slice
-        for ix in xs {
+        for k in 0..xs_count {
+            let ix = if step == 1 { ls + 1 + k } else { le - 1 - k };
             let bx = boundary_at(&self.lons_all, ix);
             // Intersection of the segment with the vertical line x = bx
             // (upstream computes it with Shapely; same arithmetic).
@@ -251,17 +318,29 @@ impl Lattice {
         if reverse {
             cell.reverse();
         }
-        cell
     }
 
     /// Rasterize a segment walking the dominant latitude axis
     /// (upstream `linecell_lats_bigger_step`, line-for-line).
+    #[cfg(test)]
     fn segment_lats_major(
         &self,
         p_from: (f64, f64),
         p_to: (f64, f64),
         cell_start: [i64; 2],
     ) -> Vec<[i64; 2]> {
+        let mut cell = Vec::new();
+        self.segment_lats_major_into(p_from, p_to, cell_start, &mut cell);
+        cell
+    }
+
+    fn segment_lats_major_into(
+        &self,
+        p_from: (f64, f64),
+        p_to: (f64, f64),
+        cell_start: [i64; 2],
+        cell: &mut Vec<[i64; 2]>,
+    ) {
         let (mut a, mut b) = (p_from, p_to);
         let reverse = b.0 < a.0;
         if reverse {
@@ -288,25 +367,27 @@ impl Lattice {
         let lats_end = lats_end.max(lats_a + 1);
         let nlats = (lats_end - lats_a) as i64 - 1;
 
-        let mut cell = if !reverse {
-            vec![cell_start]
+        cell.clear();
+        if !reverse {
+            cell.push(cell_start);
         } else {
             let sy = if step == 1 {
                 cell_start[1] - nlats
             } else {
                 cell_start[1] + nlats
             };
-            vec![[cell_start[0] - nlons, sy]]
-        };
+            cell.push([cell_start[0] - nlons, sy]);
+        }
 
         // Interior horizontal boundaries in traversal order.
-        let ys: Box<dyn Iterator<Item = usize>> = if step == 1 {
-            Box::new(lats_a + 1..lats_end)
-        } else {
-            Box::new((lats_a + 1..lats_end).rev())
-        };
+        let ys_count = lats_end.saturating_sub(lats_a + 1);
         let mut idx_lon = 0usize; // index into the upstream lons slice
-        for iy in ys {
+        for k in 0..ys_count {
+            let iy = if step == 1 {
+                lats_a + 1 + k
+            } else {
+                lats_end - 1 - k
+            };
             let by = boundary_at(&self.lats_all, iy);
             // Intersection of the segment with the horizontal line y = by.
             let px = a.0 + (by - a.1) * (b.0 - a.0) / (b.1 - a.1);
@@ -328,7 +409,6 @@ impl Lattice {
         if reverse {
             cell.reverse();
         }
-        cell
     }
 
     /// Convert one trajectory to its cell path (path order kept, revisits
@@ -336,30 +416,44 @@ impl Lattice {
     /// upstream does). A single-point trajectory yields its start cell —
     /// upstream raises `IndexError` there instead.
     fn rasterize<T: CoordSequence>(&self, traj: &T) -> Vec<[i64; 2]> {
+        let mut cells = Vec::new();
+        let mut segment = Vec::new();
+        self.rasterize_into(traj, &mut cells, &mut segment);
+        cells
+    }
+
+    /// Append or fill `cells` with the trajectory's cell path, reusing
+    /// `segment` as the per-segment traversal buffer.
+    pub(crate) fn rasterize_into<T: CoordSequence>(
+        &self,
+        traj: &T,
+        cells: &mut Vec<[i64; 2]>,
+        segment: &mut Vec<[i64; 2]>,
+    ) {
+        cells.clear();
         let n = traj.len();
         if n == 0 {
-            return Vec::new();
+            return;
         }
         let p0 = traj.get(0);
         let mut cell_start = self.cell_of(p0.x(), p0.y());
-        let mut cells: Vec<[i64; 2]> = Vec::new();
         for seg in 0..n - 1 {
             let s = traj.get(seg);
             let e = traj.get(seg + 1);
             let from = (s.x(), s.y());
             let to = (e.x(), e.y());
-            let traversal = if (from.0 - to.0).abs() / self.dlon > (from.1 - to.1).abs() / self.dlat
-            {
-                self.segment_lons_major(from, to, cell_start)
+            if (from.0 - to.0).abs() / self.dlon > (from.1 - to.1).abs() / self.dlat {
+                self.segment_lons_major_into(from, to, cell_start, segment);
             } else {
-                self.segment_lats_major(from, to, cell_start)
-            };
-            let last_cell = *traversal.last().unwrap();
-            let mut t = traversal;
-            if !cells.is_empty() && t[0] == *cells.last().unwrap() {
-                t.remove(0);
+                self.segment_lats_major_into(from, to, cell_start, segment);
             }
-            cells.extend(t);
+            let last_cell = *segment.last().unwrap();
+            let slice = if !cells.is_empty() && segment[0] == *cells.last().unwrap() {
+                &segment[1..]
+            } else {
+                &segment[..]
+            };
+            cells.extend_from_slice(slice);
             cell_start = last_cell;
         }
         // Upstream excludes the traversal's last cell from the body and
@@ -369,7 +463,6 @@ impl Lattice {
         if cells.is_empty() {
             cells.push(cell_start);
         }
-        cells
     }
 }
 
@@ -450,6 +543,16 @@ pub fn sowd_grid_cells(cells_1: &[[i64; 2]], cells_2: &[[i64; 2]]) -> f64 {
 /// Shared kernel for the pairwise and batch entry points: unified degenerate
 /// policy first, then a per-pair lattice, then the exact symmetrized kernel.
 pub(crate) fn sowd_pair_value<T: CoordSequence>(t1: &T, t2: &T, precision: usize) -> f64 {
+    let mut scratch = Scratch::new();
+    sowd_pair_value_with_scratch(t1, t2, precision, &mut scratch)
+}
+
+pub(crate) fn sowd_pair_value_with_scratch<T: CoordSequence>(
+    t1: &T,
+    t2: &T,
+    precision: usize,
+    scratch: &mut Scratch,
+) -> f64 {
     // Uniform degenerate-input policy, evaluated before gridding so that a
     // NaN/Inf coordinate can never reach the geohash encoder.
     if let Some(v) = nonfinite_value(t1)
@@ -464,14 +567,23 @@ pub(crate) fn sowd_pair_value<T: CoordSequence>(t1: &T, t2: &T, precision: usize
     if check_precision(precision).is_err() {
         return f64::MAX;
     }
-    let lattice = match Lattice::from_trajectories(&[t1, t2], precision) {
-        Ok(l) => l,
+    let Scratch {
+        sowd_lattice,
+        sowd_cells_a,
+        sowd_cells_b,
+        sowd_segment,
+        ..
+    } = scratch;
+    if sowd_lattice
+        .fill_from_trajectories(&[t1, t2], precision)
+        .is_err()
+    {
         // Finite coordinates outside the geohash domain cannot be gridded.
-        Err(_) => return f64::NAN,
-    };
-    let c1 = lattice.rasterize(t1);
-    let c2 = lattice.rasterize(t2);
-    sowd_grid_cells(&c1, &c2)
+        return f64::NAN;
+    }
+    sowd_lattice.rasterize_into(t1, sowd_cells_a, sowd_segment);
+    sowd_lattice.rasterize_into(t2, sowd_cells_b, sowd_segment);
+    sowd_grid_cells(sowd_cells_a, sowd_cells_b)
 }
 
 /// SOWD distance between two trajectories, converting them to a shared

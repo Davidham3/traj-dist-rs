@@ -362,21 +362,18 @@ impl Metric {
                 .distance
             }
             DistanceAlgorithm::EDwP => {
-                crate::distance::edwp::edwp_with_distance_type(
-                    traj1,
-                    traj2,
-                    false,
-                    self.distance_type,
-                )
-                .distance
+                crate::distance::edwp::edwp_with_scratch(traj1, traj2, self.distance_type, scratch)
+                    .distance
             }
             DistanceAlgorithm::Frechet => {
                 debug_assert_eq!(self.distance_type, DistanceType::Euclidean);
-                crate::distance::frechet::frechet(traj1, traj2)
+                crate::distance::frechet::frechet_with_scratch(traj1, traj2, scratch)
             }
             DistanceAlgorithm::SOWD { precision } => {
                 debug_assert_eq!(self.distance_type, DistanceType::Spherical);
-                crate::distance::sowd::sowd_pair_value(traj1, traj2, precision)
+                crate::distance::sowd::sowd_pair_value_with_scratch(
+                    traj1, traj2, precision, scratch,
+                )
             }
         }
     }

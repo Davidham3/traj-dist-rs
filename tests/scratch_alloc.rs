@@ -90,6 +90,44 @@ fn sspd_hausdorff_metrics() -> Vec<Metric> {
     metrics
 }
 
+fn remaining_metrics() -> Vec<Metric> {
+    vec![
+        Metric::new(DistanceAlgorithm::EDwP, DistanceType::Euclidean).unwrap(),
+        Metric::new(DistanceAlgorithm::EDwP, DistanceType::Spherical).unwrap(),
+        Metric::new(DistanceAlgorithm::Frechet, DistanceType::Euclidean).unwrap(),
+        Metric::new(
+            DistanceAlgorithm::SOWD { precision: 5 },
+            DistanceType::Spherical,
+        )
+        .unwrap(),
+    ]
+}
+
+fn all_metrics() -> Vec<Metric> {
+    let mut metrics = dp_metrics();
+    metrics.extend(sspd_hausdorff_metrics());
+    metrics.extend(remaining_metrics());
+    metrics
+}
+
+fn small_trajectory(len: usize, seed: usize) -> Vec<[f64; 2]> {
+    (0..len)
+        .map(|i| {
+            let a =
+                i as f64 * 0.0015 + seed as f64 * 0.002 + ((i * 7 + seed * 11) % 5) as f64 * 0.0007;
+            [0.001 + a % 0.05, 0.001 + (a * 0.6) % 0.04]
+        })
+        .collect()
+}
+
+fn metric_trajectory(metric: &Metric, len: usize, seed: usize) -> Vec<[f64; 2]> {
+    if matches!(metric.algorithm(), DistanceAlgorithm::SOWD { .. }) {
+        small_trajectory(len, seed)
+    } else {
+        trajectory(len, seed, metric.distance_type() == DistanceType::Spherical)
+    }
+}
+
 fn trajectory(len: usize, seed: usize, spherical: bool) -> Vec<[f64; 2]> {
     (0..len)
         .map(|i| {
@@ -132,6 +170,47 @@ fn sspd_hausdorff_do_not_allocate_after_warmup() {
             "{metric:?} allocated {allocations} times after warm-up"
         );
         assert_bits_eq(got_small, expected_small, &format!("{metric:?} small"));
+    }
+}
+
+fn assert_zero_alloc_after_warmup(metric: &Metric) {
+    let warm_a = metric_trajectory(metric, 48, 1);
+    let warm_b = metric_trajectory(metric, 32, 2);
+    let small_a = metric_trajectory(metric, 12, 3);
+    let small_b = metric_trajectory(metric, 8, 4);
+
+    let mut scratch = Scratch::new();
+    let expected_warm = metric.distance(&warm_a, &warm_b).unwrap();
+    let got_warm = metric
+        .distance_with_scratch(&mut scratch, &warm_a, &warm_b)
+        .unwrap();
+    assert_bits_eq(got_warm, expected_warm, &format!("{metric:?} warmup"));
+
+    let expected_small = metric.distance(&small_a, &small_b).unwrap();
+    let _ = allocation_count();
+    reset_allocation_count();
+    let got_small = metric
+        .distance_with_scratch(&mut scratch, &small_a, &small_b)
+        .unwrap();
+    let allocations = allocation_count();
+    assert_eq!(
+        allocations, 0,
+        "{metric:?} allocated {allocations} times after warm-up"
+    );
+    assert_bits_eq(got_small, expected_small, &format!("{metric:?} small"));
+}
+
+#[test]
+fn remaining_metrics_do_not_allocate_after_warmup() {
+    for metric in remaining_metrics() {
+        assert_zero_alloc_after_warmup(&metric);
+    }
+}
+
+#[test]
+fn all_metrics_do_not_allocate_after_warmup() {
+    for metric in all_metrics() {
+        assert_zero_alloc_after_warmup(&metric);
     }
 }
 

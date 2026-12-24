@@ -106,7 +106,12 @@ fn error_with_precision(bits: u32) -> (f64, f64) {
     )
 }
 
-pub(crate) fn encode(lon: f64, lat: f64, precision: usize) -> Result<String, GeohashError> {
+pub(crate) fn encode_into(
+    lon: f64,
+    lat: f64,
+    precision: usize,
+    out: &mut [u8; 12],
+) -> Result<usize, GeohashError> {
     if !(-180.0..=180.0).contains(&lon) || !(-90.0..=90.0).contains(&lat) {
         return Err(GeohashError::CoordinateRange { lon, lat });
     }
@@ -118,13 +123,21 @@ pub(crate) fn encode(lon: f64, lat: f64, precision: usize) -> Result<String, Geo
     let lon32 = ((lon * 0.002777777777777778 + 1.5).to_bits() >> 20) as u32;
     let mut interleaved_int = interleave(lat32, lon32);
 
-    let mut out = String::with_capacity(precision);
-    for _ in 0..precision {
+    for slot in out.iter_mut().take(precision) {
         let code = (interleaved_int >> 59) as usize & 0x1f;
-        out.push(BASE32_CODES[code]);
+        *slot = BASE32_CODES[code] as u8;
         interleaved_int <<= 5;
     }
-    Ok(out)
+    Ok(precision)
+}
+
+#[cfg(test)]
+pub(crate) fn encode(lon: f64, lat: f64, precision: usize) -> Result<String, GeohashError> {
+    let mut out = [0u8; 12];
+    let len = encode_into(lon, lat, precision, &mut out)?;
+    Ok(std::str::from_utf8(&out[..len])
+        .expect("base32 alphabet is ASCII")
+        .to_owned())
 }
 
 type Bounds = ((f64, f64), (f64, f64));
