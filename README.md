@@ -74,6 +74,7 @@ See [Distance models and coordinate assumptions](mk_docs/docs/algorithm_coverage
 
 - Matrix return for DP-based algorithms (DTW, LCSS, EDR, ERP, Discret Frechet, EDwP)
 - Zero-copy columnar (struct-of-arrays) input via `SoACoords`: `SoACoords::new(&x, &y)` borrows one line from separate x/y buffers, and `SoACoords::from_ranges(&x, &y, &offsets)` builds one view per line from a shared buffer pair plus an Arrow-style offset array. The views implement `CoordSequence`, so every algorithm and `pdist` / `cdist` accept them directly, including with the `parallel` feature, without copying points into `Vec<[f64; 2]>`
+- Reusable `Scratch` buffers for row-at-a-time Rust computation: `Metric::distance_with_scratch(&mut scratch, &t1, &t2)` reuses DP rows, tables, segment lengths and spherical caches across rows; use one `Scratch` per worker thread and call `Scratch::shrink()` when done
 - Precomputed distance matrix support for efficient batch computations
 - Zero-copy NumPy array support for optimal performance
 - Pickle serialization for `DpResult` objects (compatible with joblib)
@@ -233,6 +234,15 @@ pip install traj-dist-rs
 ```bash
 cargo add traj-dist-rs --features parallel
 ```
+
+### Cargo features
+
+The default feature is `serialize`, which enables the `bincode` `Encode`/`Decode`
+implementations for `DpResult` and is implied by `python-binding`. A lean
+Rust-only build can disable it (`default-features = false`), leaving `thiserror`
+as the only required dependency. `parallel` (Rayon `pdist`/`cdist`) and
+`progress` (`indicatif` progress bars) are opt-in. SOWD's geohash codec is
+implemented in-tree, so there is no `geohash` or `strum` dependency.
 
 ### Installation Options
 

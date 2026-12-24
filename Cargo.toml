@@ -59,6 +59,10 @@ progress = ["indicatif"]
 name = "soa_vs_aos"
 harness = false
 
+[[bench]]
+name = "row_loop"
+harness = false
+
 [dependencies]
 thiserror = "2"
 bincode = { version = "2", optional = true }

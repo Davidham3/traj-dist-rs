@@ -15,6 +15,8 @@ traj-dist-rs/src/
 ├── distance/         # pure algorithms, no Python dependency
 │   ├── mod.rs        # DpResult + algorithm modules
 │   ├── base.rs       # DistanceCalculator, TrajectoryCalculator, PrecomputedDistanceCalculator
+│   ├── scratch.rs    # reusable Scratch buffers for Metric::distance_with_scratch
+│   ├── geohash.rs    # small in-tree geohash codec used by SOWD
 │   ├── distance_type.rs  euclidean.rs  spherical.rs  utils.rs
 │   ├── sspd.rs dtw.rs hausdorff.rs lcss.rs edr.rs erp.rs
 │   ├── discret_frechet.rs frechet.rs edwp.rs sowd.rs
@@ -77,8 +79,15 @@ guard (`NaN` dominates, infinities yield `Infinity`).
 `batch/` builds on `Metric` (algorithm + hyperparameters) and `DistanceType`:
 
 - `metric.rs`: `DistanceAlgorithm` and `Metric`; `Metric::new` validates
-  algorithm/distance-type combinations and hyperparameters up front, and
-  `Metric::distance` dispatches a single pair.
+  algorithm/distance-type combinations and hyperparameters up front,
+  `Metric::distance` dispatches a single pair, and
+  `Metric::distance_with_scratch` threads a caller-owned `Scratch` through the
+  same algorithms.
+- `scratch.rs`: public `Scratch` (`new`, `shrink`, private buffers) holding
+  intermediate DP rows, point tables, segment lengths, spherical caches, and
+  EDwP/Fréchet/SOWD temporaries. Buffers grow on demand and retain high-water
+  capacity; every call resets logical contents. `Scratch` is `Send` but not
+  `Sync` (one per worker thread), while `Metric` stays `Sync`.
 - `cells.rs`: SOWD's batch pre-step, rasterizing the whole batch once onto one
   shared geohash lattice so matrix entries stay comparable.
 - `progress.rs`: `indicatif` reporting (terminal bar or periodic non-TTY
@@ -104,10 +113,14 @@ validation, `DpResult` / pickle support, and `parse_distance_type`.
 
 | Feature | Effect |
 |---------|--------|
-| `python-binding` | Compiles `binding/`, enables PyO3 / NumPy / stub generation, implies `progress` |
+| `serialize` (default) | Enables `bincode::Encode` / `bincode::Decode` for `DpResult`; required by Python pickle support |
+| `python-binding` | Compiles `binding/`, enables PyO3 / NumPy / stub generation, implies `progress` and `serialize` |
 | `parallel` | Enables Rayon-based `pdist` / `cdist`; sets `PARALLEL_ENABLED` |
 | `progress` | Enables `indicatif` progress reporting for batch calls |
 
-With no features enabled the crate is a pure Rust library with sequential batch
-computation. The `parallel` and `show_progress` arguments are accepted on every
-build; without the matching feature they are ignored.
+With default features the crate enables `serialize`; with
+`default-features = false` it is a pure Rust library depending only on
+`thiserror`, with sequential batch computation. The `parallel` and
+`show_progress` arguments are accepted on every build; without the matching
+feature they are ignored. The geohash codec used by SOWD is in-tree, so neither
+SOWD nor any other algorithm needs an extra dependency.
