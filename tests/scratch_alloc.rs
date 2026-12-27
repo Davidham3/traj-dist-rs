@@ -1,7 +1,10 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
-use traj_dist_rs::{DistanceAlgorithm, DistanceType, Metric, Scratch};
+use traj_dist_rs::{
+    DistanceAlgorithm, DistanceType, Metric, Scratch, SoACoords, TrajDistError, TrajectoryIssue,
+    TrajectoryLocation,
+};
 
 struct CountingAlloc;
 
@@ -211,6 +214,43 @@ fn remaining_metrics_do_not_allocate_after_warmup() {
 fn all_metrics_do_not_allocate_after_warmup() {
     for metric in all_metrics() {
         assert_zero_alloc_after_warmup(&metric);
+    }
+}
+
+#[test]
+fn borrowed_dtw_reuses_warmed_scratch_after_an_empty_row() {
+    // Unused guards detect accidental validation of the entire backing storage.
+    let x = [f64::NAN, 1.0, 2.0, 3.0, f64::NAN];
+    let y = [0.0; 5];
+    let rows = SoACoords::from_ranges(&x, &y, &[1, 3, 3, 4]);
+    let fixed = [[0.0, 0.0]];
+    let aos = [[f64::NAN, 0.0], [0.0, 0.0], [1.0, 0.0]];
+    let slice = &aos[1..];
+
+    for (model, unit) in [
+        (DistanceType::Euclidean, 1.0),
+        (DistanceType::Spherical, 6_378_137.0 * 1.0_f64.to_radians()),
+    ] {
+        let metric = Metric::new(DistanceAlgorithm::Dtw, model).unwrap();
+        let mut scratch = Scratch::new();
+        let first = metric
+            .distance_with_scratch(&mut scratch, &rows[0], &fixed)
+            .unwrap();
+        assert!((first - 3.0 * unit).abs() <= 1e-12 * unit);
+        assert!(matches!(
+            metric.distance_with_scratch(&mut scratch, &slice, &rows[1]),
+            Err(TrajDistError::InvalidTrajectory {
+                location: TrajectoryLocation::SecondInput,
+                issue: TrajectoryIssue::Empty,
+            })
+        ));
+
+        // Only the successful reuse is measured; failure need not be allocation-free.
+        reset_allocation_count();
+        let last = metric.distance_with_scratch(&mut scratch, &slice, &rows[2]);
+        let allocations = allocation_count();
+        assert!((last.unwrap() - 5.0 * unit).abs() <= 1e-12 * unit);
+        assert_eq!(allocations, 0, "{model:?} allocated after the empty row");
     }
 }
 

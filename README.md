@@ -2,7 +2,7 @@
 
 **High-performance trajectory distance & similarity measures in Rust and Python.**
 
-A high-performance Rust implementation of trajectory distance algorithms with Python bindings, offering significant speed improvements over the original [traj-dist](https://github.com/bguillouet/traj-dist) library.
+A Rust implementation of trajectory distance algorithms with Python bindings, based on [traj-dist](https://github.com/bguillouet/traj-dist).
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python Version](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/downloads/)
@@ -14,24 +14,16 @@ A high-performance Rust implementation of trajectory distance algorithms with Py
 
 ### Why traj-dist-rs?
 
-- **Performance**: **~295x faster** than `traj-dist`'s Python implementation and **~24.3x faster** than Cython implementation on average
-- **Batch Computation**: Native `pdist` and `cdist` functions with parallel support up to **~60.8x** faster than `traj-dist`
+- **Batch Computation**: Native `pdist` and `cdist` functions with parallel support
 - **Zero Dependencies**: Only requires **numpy >= 1.21** - no heavy dependencies like polars, pyarrow, pandas, or shapely
 - **Safety**: Rust's memory safety guarantees eliminate common runtime errors
 - **Cross-platform**: Supports Linux, macOS, and Windows with native binaries
 - **Dual API**: Use it from Python or Rust with minimal overhead
 - **Accuracy**: Euclidean and spherical values match the traj-dist baseline within the correctness-suite tolerance (1.5e-8), except where the baseline itself contradicts the algorithm definition: spherical SSPD intentionally returns the mean (half of the unpatched upstream), `edr()` intentionally follows the paper while `edr_compat_traj_dist()` reproduces traj-dist bit-for-bit, and `frechet()` intentionally returns the exact continuous distance where the traj-dist kernel is an approximation. See [Known limitations](mk_docs/docs/known_limitations.md)
 
-## Performance Overview
+## Historical benchmarks (v1.3.0)
 
-![traj-dist-rs benchmark speedup](mk_docs/docs/assets/benchmark_speedup_readme.svg)
-
-**Median benchmark summary**:
-- **~295x faster than `traj-dist (Python)`** on average
-- **~24.3x faster than `traj-dist (Cython)`** on average
-- Parallel batch `pdist` / `cdist` reaches up to **~60.8x speedup** on large inputs
-
-See [performance.md](mk_docs/docs/performance.md) for the full 1.3.0 benchmark report and additional plots; [scratch_benchmark.md](mk_docs/docs/scratch_benchmark.md) covers the reusable `Scratch` row-loop benchmark.
+The [external comparison](mk_docs/docs/performance.md) and [reusable `Scratch` row-loop benchmark](mk_docs/docs/scratch_benchmark.md) report measurements for v1.3.0, not v2.0.
 
 ## Features
 
@@ -105,7 +97,7 @@ complete lists are in [Algorithm coverage](mk_docs/docs/algorithm_coverage.md) a
 - **Known intentional divergence**: spherical SSPD returns the mean of the two directional distances (per the SSPD definition); the unpatched traj-dist returns twice that value (upstream bug, see CHANGELOG 1.0.0-rc.6)
 - **Known intentional divergence**: `edr()` follows the paper definition (Chen et al., SIGMOD 2005, Definition 2): the DP base case is `pi[i][0] = i`, `pi[0][j] = j` and points match when the distance is `<= eps`, so dropping leading points is no longer free and values can be larger than traj-dist returns (e.g. `[[0,0],[10,0],[11,0],[12,0]]` vs `[[10,0],[11,0],[12,0]]` with `eps=0.5`: 0.25 here vs 0.0 there). Use `edr_compat_traj_dist()` / `Metric.edr_compat_traj_dist()` to reproduce the original traj-dist behavior (zero-initialized boundary, strict `<`) bit-for-bit
 - **Behavior change (no compat entry, on purpose)**: `frechet()` now computes the continuous Fréchet distance exactly, via an exact Eiter–Mannila decision predicate (directional free-space propagation) bisected to machine precision. The previous implementation, inherited from traj-dist, was a defective approximation: e.g. `[[0,0],[10,0]]` vs `[[0,0],[5,10],[10,0]]` returned 8.94427190999916, below the provable lower bound 10.0, and results could violate `d_cont <= d_discrete`. Values will change systematically, usually upward. Unlike `edr`, no `frechet_compat_traj_dist()` is offered: the old numbers were errors, not an alternative convention.
-- **Performance**: ~24.3x faster than Cython implementation on average (~12x for Euclidean distances; ~36.7x for spherical; ~295x vs. the pure-Python traj-dist implementation). See `mk_docs/docs/performance.md` for the full 1.3.0 benchmark.
+- **Historical performance**: The [v1.3.0 benchmark](mk_docs/docs/performance.md) compares that release against the Python and Cython implementations.
 
 ## Algorithm coverage and limitations
 
