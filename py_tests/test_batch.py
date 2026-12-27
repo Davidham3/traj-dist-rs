@@ -24,7 +24,7 @@ def test_edr_lcss_batch_thresholds(parallel, model, a, b, eps, raw_edr):
         (traj_dist_rs.Metric.edr, raw_edr),
         (traj_dist_rs.Metric.lcss, 0.5),
     ]:
-        metric = factory(eps=eps, type_d=model)
+        metric = factory(eps=eps, distance_type=model)
         np.testing.assert_array_equal(
             traj_dist_rs.pdist([a, b], metric, parallel=parallel), [expected]
         )
@@ -39,37 +39,37 @@ class TestMetricFactory:
 
     def test_metric_sspd(self):
         """Test Metric.sspd factory method"""
-        metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+        metric = traj_dist_rs.Metric.sspd(distance_type="euclidean")
         assert metric is not None
 
     def test_metric_dtw(self):
         """Test Metric.dtw factory method"""
-        metric = traj_dist_rs.Metric.dtw(type_d="euclidean")
+        metric = traj_dist_rs.Metric.dtw(distance_type="euclidean")
         assert metric is not None
 
     def test_metric_hausdorff(self):
         """Test Metric.hausdorff factory method"""
-        metric = traj_dist_rs.Metric.hausdorff(type_d="euclidean")
+        metric = traj_dist_rs.Metric.hausdorff(distance_type="euclidean")
         assert metric is not None
 
-    def test_metric_discret_frechet(self):
-        """Test Metric.discret_frechet factory method"""
-        metric = traj_dist_rs.Metric.discret_frechet(type_d="euclidean")
+    def test_metric_discrete_frechet(self):
+        """Test the discrete Fréchet factory."""
+        metric = traj_dist_rs.Metric.discrete_frechet(distance_type="euclidean")
         assert metric is not None
 
     def test_metric_lcss(self):
         """Test Metric.lcss factory method"""
-        metric = traj_dist_rs.Metric.lcss(eps=5.0, type_d="euclidean")
+        metric = traj_dist_rs.Metric.lcss(eps=5.0, distance_type="euclidean")
         assert metric is not None
 
     def test_metric_edr(self):
         """Test Metric.edr factory method"""
-        metric = traj_dist_rs.Metric.edr(eps=5.0, type_d="euclidean")
+        metric = traj_dist_rs.Metric.edr(eps=5.0, distance_type="euclidean")
         assert metric is not None
 
     def test_metric_erp(self):
         """Test Metric.erp factory method"""
-        metric = traj_dist_rs.Metric.erp(g=[0.0, 1.0], type_d="euclidean")
+        metric = traj_dist_rs.Metric.erp(g=[0.0, 1.0], distance_type="euclidean")
         assert metric is not None
 
     def test_metric_erp_invalid_gap(self):
@@ -82,31 +82,32 @@ class TestMetricFactory:
         for factory in ("erp", "erp_compat_traj_dist"):
             make = getattr(traj_dist_rs.Metric, factory)
 
-            with pytest.raises(ValueError, match="exactly 2 coordinates"):
-                make(g=[0.0], type_d="euclidean")
+            with pytest.raises(
+                traj_dist_rs.TrajDistError, match="exactly 2 coordinates"
+            ):
+                make(g=[0.0], distance_type="euclidean")
 
-            with pytest.raises(ValueError, match="exactly 2 coordinates"):
-                make(g=[0.0, 1.0, 2.0], type_d="euclidean")
+            with pytest.raises(
+                traj_dist_rs.TrajDistError, match="exactly 2 coordinates"
+            ):
+                make(g=[0.0, 1.0, 2.0], distance_type="euclidean")
 
-            with pytest.raises(ValueError, match="must be finite"):
-                make(g=[float("nan"), 0.0], type_d="euclidean")
+            with pytest.raises(traj_dist_rs.TrajDistError, match="must be finite"):
+                make(g=[float("nan"), 0.0], distance_type="euclidean")
 
-            assert make(g=[-74.0, 40.7], type_d="euclidean") is not None
+            assert make(g=[-74.0, 40.7], distance_type="euclidean") is not None
 
-    def test_metric_euclidean_only_factories(self):
-        """Test the Euclidean-default factories construct and batch-compute
-
-        Metric.frechet() takes no type_d: Euclidean-only by construction.
-        Metric.edwp() defaults to Euclidean and gained type_d="spherical" in
-        1.1.0; the no-argument call keeps the pre-1.1.0 behaviour.
-        """
+    def test_metric_euclidean_edwp_and_frechet_factories(self):
+        """Euclidean EDwP and continuous Fréchet work in batch."""
         trajectories = [
             np.array([[0.0, 0.0], [1.0, 1.0]]),
             np.array([[0.0, 1.0], [1.0, 0.0]]),
         ]
 
-        for factory in ("edwp", "frechet"):
-            metric = getattr(traj_dist_rs.Metric, factory)()
+        for metric in (
+            traj_dist_rs.Metric.edwp(distance_type="euclidean"),
+            traj_dist_rs.Metric.frechet(),
+        ):
             distances = traj_dist_rs.pdist(trajectories, metric=metric, parallel=False)
             assert len(distances) == 1
             assert np.all(np.isfinite(distances))
@@ -120,11 +121,13 @@ class TestMetricFactory:
         ]
         g = [0.0, 0.0]
 
-        metric = traj_dist_rs.Metric.erp_compat_traj_dist(g=g, type_d="euclidean")
+        metric = traj_dist_rs.Metric.erp_compat_traj_dist(
+            g=g, distance_type="euclidean"
+        )
         batch = traj_dist_rs.pdist(trajectories, metric=metric, parallel=False)
         pairwise = [
             traj_dist_rs.erp_compat_traj_dist(
-                trajectories[i], trajectories[j], "euclidean", g=g
+                trajectories[i], trajectories[j], distance_type="euclidean", g=g
             ).distance
             for i in range(len(trajectories))
             for j in range(i + 1, len(trajectories))
@@ -134,12 +137,14 @@ class TestMetricFactory:
 
     def test_metric_invalid_distance_type(self):
         """Test Metric factory method with invalid distance type"""
-        with pytest.raises(ValueError, match="Invalid distance type"):
-            traj_dist_rs.Metric.sspd(type_d="invalid")
+        with pytest.raises(traj_dist_rs.TrajDistError, match="Invalid distance type"):
+            traj_dist_rs.Metric.sspd(distance_type="invalid")
 
     def test_metric_direct_construction(self):
         """Test that direct Metric construction is forbidden"""
-        with pytest.raises(ValueError, match="cannot be created directly"):
+        with pytest.raises(
+            traj_dist_rs.TrajDistError, match="cannot be created directly"
+        ):
             traj_dist_rs.Metric()
 
 
@@ -154,7 +159,7 @@ class TestPdist:
             np.array([[0.5, 0.5], [1.5, 1.5]]),
         ]
 
-        metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+        metric = traj_dist_rs.Metric.sspd(distance_type="euclidean")
         distances = traj_dist_rs.pdist(trajectories, metric=metric)
 
         # Expected size: n * (n - 1) / 2 = 3 * 2 / 2 = 3
@@ -172,7 +177,7 @@ class TestPdist:
             np.array([[0.5, 0.5], [1.5, 1.5]]),
         ]
 
-        metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+        metric = traj_dist_rs.Metric.sspd(distance_type="euclidean")
         distances_np = traj_dist_rs.pdist(trajectories, metric=metric)
 
         # Verify with list input (will be copied)
@@ -190,10 +195,10 @@ class TestPdist:
         ]
 
         algorithms = [
-            (traj_dist_rs.Metric.sspd(type_d="euclidean")),
-            (traj_dist_rs.Metric.dtw(type_d="euclidean")),
-            (traj_dist_rs.Metric.hausdorff(type_d="euclidean")),
-            (traj_dist_rs.Metric.discret_frechet(type_d="euclidean")),
+            (traj_dist_rs.Metric.sspd(distance_type="euclidean")),
+            (traj_dist_rs.Metric.dtw(distance_type="euclidean")),
+            (traj_dist_rs.Metric.hausdorff(distance_type="euclidean")),
+            (traj_dist_rs.Metric.discrete_frechet(distance_type="euclidean")),
         ]
 
         for metric in algorithms:
@@ -209,7 +214,7 @@ class TestPdist:
             np.array([[0.0, 1.0], [1.0, 0.0]]),
         ]
 
-        metric = traj_dist_rs.Metric.lcss(eps=0.5, type_d="euclidean")
+        metric = traj_dist_rs.Metric.lcss(eps=0.5, distance_type="euclidean")
         distances = traj_dist_rs.pdist(trajectories, metric=metric)
         assert len(distances) == 1
         assert np.all(np.isfinite(distances))
@@ -222,7 +227,7 @@ class TestPdist:
             np.array([[0.0, 1.0], [1.0, 0.0]]),
         ]
 
-        metric = traj_dist_rs.Metric.edr(eps=0.5, type_d="euclidean")
+        metric = traj_dist_rs.Metric.edr(eps=0.5, distance_type="euclidean")
         distances = traj_dist_rs.pdist(trajectories, metric=metric)
         assert len(distances) == 1
         assert np.all(np.isfinite(distances))
@@ -235,7 +240,7 @@ class TestPdist:
             np.array([[0.0, 1.0], [1.0, 0.0]]),
         ]
 
-        metric = traj_dist_rs.Metric.erp(g=[0.0, 0.0], type_d="euclidean")
+        metric = traj_dist_rs.Metric.erp(g=[0.0, 0.0], distance_type="euclidean")
         distances = traj_dist_rs.pdist(trajectories, metric=metric)
         assert len(distances) == 1
         assert np.all(np.isfinite(distances))
@@ -248,7 +253,7 @@ class TestPdist:
             np.array([[0.0, 1.0], [1.0, 0.0]]),
         ]
 
-        metric = traj_dist_rs.Metric.sspd(type_d="spherical")
+        metric = traj_dist_rs.Metric.sspd(distance_type="spherical")
         distances = traj_dist_rs.pdist(trajectories, metric=metric)
         assert len(distances) == 1
         assert np.all(np.isfinite(distances))
@@ -262,7 +267,7 @@ class TestPdist:
             np.array([[0.5, 0.5], [1.5, 1.5]]),
         ]
 
-        metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+        metric = traj_dist_rs.Metric.sspd(distance_type="euclidean")
         distances_parallel = traj_dist_rs.pdist(
             trajectories, metric=metric, parallel=True
         )
@@ -278,8 +283,8 @@ class TestPdist:
             np.array([[0.0, 0.0], [1.0, 1.0]]),
         ]
 
-        metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
-        with pytest.raises(ValueError, match="at least 2 trajectories"):
+        metric = traj_dist_rs.Metric.sspd(distance_type="euclidean")
+        with pytest.raises(traj_dist_rs.TrajDistError, match="at least 2 trajectories"):
             traj_dist_rs.pdist(trajectories, metric=metric)
 
 
@@ -297,7 +302,7 @@ class TestCdist:
             np.array([[0.5, 1.5], [1.5, 0.5]]),
         ]
 
-        metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+        metric = traj_dist_rs.Metric.sspd(distance_type="euclidean")
         distances = traj_dist_rs.cdist(trajectories_a, trajectories_b, metric=metric)
 
         # Expected shape: (n_a, n_b) = (2, 2)
@@ -318,7 +323,7 @@ class TestCdist:
             np.array([[0.5, 1.5], [1.5, 0.5]]),
         ]
 
-        metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+        metric = traj_dist_rs.Metric.sspd(distance_type="euclidean")
         distances_np = traj_dist_rs.cdist(trajectories_a, trajectories_b, metric=metric)
 
         # Verify with list input (will be copied)
@@ -341,10 +346,10 @@ class TestCdist:
         ]
 
         algorithms = [
-            (traj_dist_rs.Metric.sspd(type_d="euclidean")),
-            (traj_dist_rs.Metric.dtw(type_d="euclidean")),
-            (traj_dist_rs.Metric.hausdorff(type_d="euclidean")),
-            (traj_dist_rs.Metric.discret_frechet(type_d="euclidean")),
+            (traj_dist_rs.Metric.sspd(distance_type="euclidean")),
+            (traj_dist_rs.Metric.dtw(distance_type="euclidean")),
+            (traj_dist_rs.Metric.hausdorff(distance_type="euclidean")),
+            (traj_dist_rs.Metric.discrete_frechet(distance_type="euclidean")),
         ]
 
         for metric in algorithms:
@@ -364,7 +369,7 @@ class TestCdist:
             np.array([[0.0, 1.0], [1.0, 0.0]]),
         ]
 
-        metric = traj_dist_rs.Metric.lcss(eps=0.5, type_d="euclidean")
+        metric = traj_dist_rs.Metric.lcss(eps=0.5, distance_type="euclidean")
         distances = traj_dist_rs.cdist(trajectories_a, trajectories_b, metric=metric)
         assert distances.shape == (1, 1)
         assert np.all(np.isfinite(distances))
@@ -379,7 +384,7 @@ class TestCdist:
             np.array([[0.0, 1.0], [1.0, 0.0]]),
         ]
 
-        metric = traj_dist_rs.Metric.edr(eps=0.5, type_d="euclidean")
+        metric = traj_dist_rs.Metric.edr(eps=0.5, distance_type="euclidean")
         distances = traj_dist_rs.cdist(trajectories_a, trajectories_b, metric=metric)
         assert distances.shape == (1, 1)
         assert np.all(np.isfinite(distances))
@@ -394,7 +399,7 @@ class TestCdist:
             np.array([[0.0, 1.0], [1.0, 0.0]]),
         ]
 
-        metric = traj_dist_rs.Metric.erp(g=[0.0, 0.0], type_d="euclidean")
+        metric = traj_dist_rs.Metric.erp(g=[0.0, 0.0], distance_type="euclidean")
         distances = traj_dist_rs.cdist(trajectories_a, trajectories_b, metric=metric)
         assert distances.shape == (1, 1)
         assert np.all(np.isfinite(distances))
@@ -409,7 +414,7 @@ class TestCdist:
             np.array([[0.0, 1.0], [1.0, 0.0]]),
         ]
 
-        metric = traj_dist_rs.Metric.sspd(type_d="spherical")
+        metric = traj_dist_rs.Metric.sspd(distance_type="spherical")
         distances = traj_dist_rs.cdist(trajectories_a, trajectories_b, metric=metric)
         assert distances.shape == (1, 1)
         assert np.all(np.isfinite(distances))
@@ -426,7 +431,7 @@ class TestCdist:
             np.array([[0.5, 1.5], [1.5, 0.5]]),
         ]
 
-        metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+        metric = traj_dist_rs.Metric.sspd(distance_type="euclidean")
         distances_parallel = traj_dist_rs.cdist(
             trajectories_a, trajectories_b, metric=metric, parallel=True
         )
@@ -443,8 +448,8 @@ class TestCdist:
             np.array([[0.0, 0.0], [1.0, 1.0]]),
         ]
 
-        metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
-        with pytest.raises(ValueError, match="at least 1 trajectory"):
+        metric = traj_dist_rs.Metric.sspd(distance_type="euclidean")
+        with pytest.raises(traj_dist_rs.TrajDistError, match="at least 1 trajectory"):
             traj_dist_rs.cdist(trajectories_a, trajectories_b, metric=metric)
 
 
@@ -459,7 +464,7 @@ class TestBatchPerformance:
             for i in range(10)
         ]
 
-        metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+        metric = traj_dist_rs.Metric.sspd(distance_type="euclidean")
         distances = traj_dist_rs.pdist(trajectories, metric=metric)
 
         # Expected size: 10 * 9 / 2 = 45
@@ -479,7 +484,7 @@ class TestBatchPerformance:
             for i in range(5)
         ]
 
-        metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+        metric = traj_dist_rs.Metric.sspd(distance_type="euclidean")
         distances = traj_dist_rs.cdist(trajectories_a, trajectories_b, metric=metric)
 
         # Expected shape: (5, 5)

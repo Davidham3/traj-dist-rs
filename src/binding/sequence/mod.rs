@@ -1,2 +1,2 @@
-pub mod numpy;
+pub(crate) mod batch;
 pub mod types;

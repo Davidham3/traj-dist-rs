@@ -36,7 +36,7 @@ def kernel_answer(off, perp=0.0):
     """
     point = [off, perp]
     t1 = [[0.0, 0.0], [L, 0.0], point, list(point)]
-    return traj_dist_rs.sspd(t1, SEGMENT, "euclidean") * 4
+    return traj_dist_rs.sspd(t1, SEGMENT, distance_type="euclidean") * 4
 
 
 class TestEndpointCoincidence:
@@ -53,43 +53,55 @@ class TestEndpointCoincidence:
     def test_segment_measures_are_exact_zero_for_identical_input(self, name, scale):
         traj = [[x * scale, y * scale] for x, y in SKEW]
 
-        assert getattr(traj_dist_rs, name)(traj, traj, "euclidean") == 0.0
+        assert getattr(traj_dist_rs, name)(traj, traj, distance_type="euclidean") == 0.0
 
     @pytest.mark.parametrize("name", ["sspd", "hausdorff"])
     def test_segment_measures_are_exact_zero_in_spherical_too(self, name):
-        assert getattr(traj_dist_rs, name)(SKEW, SKEW, "spherical") == 0.0
+        assert getattr(traj_dist_rs, name)(SKEW, SKEW, distance_type="spherical") == 0.0
 
     def test_every_algorithm_is_exact_zero(self):
         """All ten measures, at a scale where `dx*dx + dy*dy` overflows."""
         calls = {
-            "sspd": lambda: traj_dist_rs.sspd(SKEW_HUGE, SKEW_HUGE, "euclidean"),
-            "hausdorff": lambda: traj_dist_rs.hausdorff(
-                SKEW_HUGE, SKEW_HUGE, "euclidean"
+            "sspd": lambda: traj_dist_rs.sspd(
+                SKEW_HUGE, SKEW_HUGE, distance_type="euclidean"
             ),
-            "dtw": lambda: traj_dist_rs.dtw(SKEW_HUGE, SKEW_HUGE, "euclidean").distance,
-            "edwp": lambda: traj_dist_rs.edwp(SKEW_HUGE, SKEW_HUGE).distance,
-            "discret_frechet": lambda: (
-                traj_dist_rs.discret_frechet(SKEW_HUGE, SKEW_HUGE, "euclidean").distance
+            "hausdorff": lambda: traj_dist_rs.hausdorff(
+                SKEW_HUGE, SKEW_HUGE, distance_type="euclidean"
+            ),
+            "dtw": lambda: (
+                traj_dist_rs.dtw(
+                    SKEW_HUGE, SKEW_HUGE, distance_type="euclidean"
+                ).distance
+            ),
+            "edwp": lambda: (
+                traj_dist_rs.edwp(
+                    SKEW_HUGE, SKEW_HUGE, distance_type="euclidean"
+                ).distance
+            ),
+            "discrete_frechet": lambda: (
+                traj_dist_rs.discrete_frechet(
+                    SKEW_HUGE, SKEW_HUGE, distance_type="euclidean"
+                ).distance
             ),
             "frechet": lambda: traj_dist_rs.frechet(SKEW_HUGE, SKEW_HUGE),
             "lcss": lambda: (
                 traj_dist_rs.lcss(
-                    SKEW_HUGE, SKEW_HUGE, eps=1.0, dist_type="euclidean"
+                    SKEW_HUGE, SKEW_HUGE, eps=1.0, distance_type="euclidean"
                 ).distance
             ),
             "edr": lambda: (
                 traj_dist_rs.edr(
-                    SKEW_HUGE, SKEW_HUGE, eps=1.0, dist_type="euclidean"
+                    SKEW_HUGE, SKEW_HUGE, eps=1.0, distance_type="euclidean"
                 ).distance
             ),
-            "erp_standard": lambda: (
-                traj_dist_rs.erp_standard(
-                    SKEW_HUGE, SKEW_HUGE, "euclidean", None
+            "erp": lambda: (
+                traj_dist_rs.erp(
+                    SKEW_HUGE, SKEW_HUGE, distance_type="euclidean", g=[0.0, 0.0]
                 ).distance
             ),
             "erp_compat_traj_dist": lambda: (
                 traj_dist_rs.erp_compat_traj_dist(
-                    SKEW_HUGE, SKEW_HUGE, "euclidean", [0.0, 0.0]
+                    SKEW_HUGE, SKEW_HUGE, distance_type="euclidean", g=[0.0, 0.0]
                 ).distance
             ),
         }
@@ -98,12 +110,11 @@ class TestEndpointCoincidence:
                 f"{name} is no longer exact for identical input at 1e155"
             )
 
-    def test_coincidence_guard_does_not_swallow_the_nan_policy(self):
-        """A NaN coordinate never compares equal, so it must not reach the guard's 0.0."""
+    def test_coincidence_guard_does_not_swallow_invalid_coordinates(self):
         nan = [[float("nan"), 1.0], [2.0, 2.0]]
-
-        assert math.isnan(traj_dist_rs.sspd(nan, SKEW, "euclidean"))
-        assert math.isnan(traj_dist_rs.hausdorff(nan, SKEW, "euclidean"))
+        for fn in (traj_dist_rs.sspd, traj_dist_rs.hausdorff):
+            with pytest.raises(traj_dist_rs.TrajDistError, match="NonFiniteCoordinate"):
+                fn(nan, SKEW, distance_type="euclidean")
 
     def test_non_vertex_on_path_point_is_still_scored(self):
         """The guard is bit-equality, not "close to a vertex": an on-path point that is

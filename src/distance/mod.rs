@@ -90,7 +90,7 @@ pub(crate) mod spherical;
 pub(crate) mod sspd;
 #[cfg(test)]
 mod utils;
-mod validation;
+pub(crate) mod validation;
 
 /// Select whether to return only the scalar distance or also the full DP table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

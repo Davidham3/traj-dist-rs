@@ -7,7 +7,7 @@ Note: traj-dist's ERP implementation has a bug, using incorrect implementation f
 This test uses erp_compat_traj_dist function, which reproduces traj-dist's incorrect implementation,
 to ensure test results remain consistent with traj-dist.
 
-Additionally, erp_standard function is provided, which is the correct ERP implementation for standard use cases.
+Additionally, the standard erp function is provided, which is the correct ERP implementation for standard use cases.
 """
 
 import pytest
@@ -33,9 +33,11 @@ class TestERPCompatTrajDistEuclidean(DistanceTestWithHyperparameters):
         g = (
             hyperparameter_value
             if hyperparameter_value is not None
-            else kwargs.get("g")
+            else kwargs.get("g", [0.0, 0.0])
         )
-        return traj_dist_rs.erp_compat_traj_dist(traj1, traj2, dist_type, g=g)
+        return traj_dist_rs.erp_compat_traj_dist(
+            traj1, traj2, distance_type=dist_type, g=g
+        )
 
     def test_erp_compat_euclidean_accuracy(self, all_metainfo, data_dir):
         """
@@ -77,13 +79,13 @@ class TestERPCompatTrajDistEuclidean(DistanceTestWithHyperparameters):
         traj2 = [[0.0, 1.0], [1.0, 0.0]]
 
         dist_g_small = traj_dist_rs.erp_compat_traj_dist(
-            traj1, traj2, "euclidean", g=[0.0, 0.0]
+            traj1, traj2, distance_type="euclidean", g=[0.0, 0.0]
         ).distance
         dist_g_medium = traj_dist_rs.erp_compat_traj_dist(
-            traj1, traj2, "euclidean", g=[10.0, 10.0]
+            traj1, traj2, distance_type="euclidean", g=[10.0, 10.0]
         ).distance
         dist_g_large = traj_dist_rs.erp_compat_traj_dist(
-            traj1, traj2, "euclidean", g=[100.0, 100.0]
+            traj1, traj2, distance_type="euclidean", g=[100.0, 100.0]
         ).distance
 
         # The farther the g point is from the trajectory, the larger the distance should be (because insertion/deletion penalty is larger)
@@ -97,30 +99,20 @@ class TestERPCompatTrajDistEuclidean(DistanceTestWithHyperparameters):
         """Test single point trajectory"""
         self._check_single_point("euclidean", g=[0.0, 0.0])
 
-    def test_erp_compat_euclidean_default_gap_point(self):
-        """g=None uses the default gap point (0, 0), matching upstream traj-dist
-
-        This binding used to default to the centroid of the two trajectories,
-        which silently broke the compatibility this function exists to provide.
-        The trajectories below have different lengths, so the DP really inserts a
-        gap point and the default is observable.
-        """
+    def test_erp_compat_euclidean_explicit_gap_point(self):
+        """An explicit zero gap reproduces upstream’s default penalty."""
         traj1 = [[0.0, 0.0], [10.0, 0.0], [20.0, 0.0]]
         traj2 = [[0.0, 0.0], [20.0, 0.0]]
 
-        dist_default = traj_dist_rs.erp_compat_traj_dist(
-            traj1, traj2, "euclidean", g=None
-        ).distance
         dist_zero = traj_dist_rs.erp_compat_traj_dist(
-            traj1, traj2, "euclidean", g=[0.0, 0.0]
+            traj1, traj2, distance_type="euclidean", g=[0.0, 0.0]
         ).distance
         # Centroid of the five points, i.e. the previous default.
         dist_centroid = traj_dist_rs.erp_compat_traj_dist(
-            traj1, traj2, "euclidean", g=[10.0, 0.0]
+            traj1, traj2, distance_type="euclidean", g=[10.0, 0.0]
         ).distance
 
-        assert dist_default == dist_zero
-        assert dist_default == pytest.approx(10.0)
+        assert dist_zero == pytest.approx(10.0)
         # The fixture is only meaningful if the two defaults differ.
         assert dist_zero != dist_centroid
 
@@ -139,9 +131,11 @@ class TestERPCompatTrajDistSpherical(DistanceTestWithHyperparameters):
         g = (
             hyperparameter_value
             if hyperparameter_value is not None
-            else kwargs.get("g")
+            else kwargs.get("g", [0.0, 0.0])
         )
-        return traj_dist_rs.erp_compat_traj_dist(traj1, traj2, dist_type, g=g)
+        return traj_dist_rs.erp_compat_traj_dist(
+            traj1, traj2, distance_type=dist_type, g=g
+        )
 
     def test_erp_compat_spherical_accuracy(self, all_metainfo, data_dir):
         """
@@ -181,10 +175,10 @@ class TestERPCompatTrajDistSpherical(DistanceTestWithHyperparameters):
         traj2 = [[0.0, 0.01], [0.01, 0.0]]
 
         dist_g_small = traj_dist_rs.erp_compat_traj_dist(
-            traj1, traj2, "spherical", g=[0.0, 0.0]
+            traj1, traj2, distance_type="spherical", g=[0.0, 0.0]
         ).distance
         dist_g_medium = traj_dist_rs.erp_compat_traj_dist(
-            traj1, traj2, "spherical", g=[0.005, 0.005]
+            traj1, traj2, distance_type="spherical", g=[0.005, 0.005]
         ).distance
 
         # The farther the g point is from the trajectory, the larger the distance should be
@@ -193,28 +187,20 @@ class TestERPCompatTrajDistSpherical(DistanceTestWithHyperparameters):
         assert dist_g_small >= 0.0
         assert dist_g_medium >= 0.0
 
-    def test_erp_compat_spherical_default_gap_point(self):
-        """g=None uses the default gap point (0, 0), matching upstream traj-dist
-
-        Same contract as the euclidean entry point; the lengths differ so the
-        default gap point is actually used by the DP.
-        """
+    def test_erp_compat_spherical_explicit_gap_point(self):
+        """An explicit zero gap reproduces upstream’s default penalty."""
         traj1 = [[0.0, 0.0], [0.01, 0.0], [0.02, 0.0]]
         traj2 = [[0.0, 0.0], [0.02, 0.0]]
 
-        dist_default = traj_dist_rs.erp_compat_traj_dist(
-            traj1, traj2, "spherical", g=None
-        ).distance
         dist_zero = traj_dist_rs.erp_compat_traj_dist(
-            traj1, traj2, "spherical", g=[0.0, 0.0]
+            traj1, traj2, distance_type="spherical", g=[0.0, 0.0]
         ).distance
         # Centroid of the five points, i.e. the previous default.
         dist_centroid = traj_dist_rs.erp_compat_traj_dist(
-            traj1, traj2, "spherical", g=[0.01, 0.0]
+            traj1, traj2, distance_type="spherical", g=[0.01, 0.0]
         ).distance
 
-        assert dist_default == dist_zero
-        assert dist_default > 0.0
+        assert dist_zero > 0.0
         assert dist_zero != dist_centroid
 
 
@@ -227,8 +213,10 @@ class TestERPCompatTrajDistParameterValidation(DistanceTestWithHyperparameters):
 
     def _call_distance_function(self, traj1, traj2, dist_type, **kwargs):
         """Call ERP distance function (traj-dist compatible version)"""
-        g = kwargs.get("g")
-        return traj_dist_rs.erp_compat_traj_dist(traj1, traj2, dist_type, g=g)
+        g = kwargs.get("g", [0.0, 0.0])
+        return traj_dist_rs.erp_compat_traj_dist(
+            traj1, traj2, distance_type=dist_type, g=g
+        )
 
     def test_erp_compat_invalid_distance_type(self):
         """Test that invalid distance type should raise exception"""
@@ -249,7 +237,7 @@ class TestERPCompatTrajDistParameterValidation(DistanceTestWithHyperparameters):
 
         # g point on trajectory, distance should be close to 0
         distance_on_traj = traj_dist_rs.erp_compat_traj_dist(
-            traj1, traj2, "euclidean", g=[0.0, 0.0]
+            traj1, traj2, distance_type="euclidean", g=[0.0, 0.0]
         ).distance
         assert distance_on_traj < 1e-6
 
@@ -257,7 +245,7 @@ class TestERPCompatTrajDistParameterValidation(DistanceTestWithHyperparameters):
         # Note: Due to traj-dist's bug, for completely identical trajectories, distance is 0 regardless of where g point is
         # Here only test that g parameter can be correctly passed
         distance_far = traj_dist_rs.erp_compat_traj_dist(
-            traj1, traj2, "euclidean", g=[1000.0, 1000.0]
+            traj1, traj2, distance_type="euclidean", g=[1000.0, 1000.0]
         ).distance
         # For identical trajectories, distance should be 0
         assert distance_far < 1e-6
@@ -268,12 +256,14 @@ class TestERPCompatTrajDistParameterValidation(DistanceTestWithHyperparameters):
         traj2 = [[0.0, 1.0], [1.0, 0.0]]
 
         # g parameter must have 2 coordinates
-        with pytest.raises(ValueError):
-            traj_dist_rs.erp_compat_traj_dist(traj1, traj2, "euclidean", g=[0.0])
-
-        with pytest.raises(ValueError):
+        with pytest.raises(traj_dist_rs.TrajDistError):
             traj_dist_rs.erp_compat_traj_dist(
-                traj1, traj2, "euclidean", g=[0.0, 0.0, 0.0]
+                traj1, traj2, distance_type="euclidean", g=[0.0]
+            )
+
+        with pytest.raises(traj_dist_rs.TrajDistError):
+            traj_dist_rs.erp_compat_traj_dist(
+                traj1, traj2, distance_type="euclidean", g=[0.0, 0.0, 0.0]
             )
 
 
@@ -287,11 +277,11 @@ class TestERPCompatVsStandardComparison:
 
         # Use compat version (matches traj-dist's bug)
         dist_compat = traj_dist_rs.erp_compat_traj_dist(
-            traj1, traj2, "euclidean", g=[0.0, 0.0]
+            traj1, traj2, distance_type="euclidean", g=[0.0, 0.0]
         ).distance
         # Use standard version (correct implementation)
-        dist_standard = traj_dist_rs.erp_standard(
-            traj1, traj2, "euclidean", g=[0.0, 0.0]
+        dist_standard = traj_dist_rs.erp(
+            traj1, traj2, distance_type="euclidean", g=[0.0, 0.0]
         ).distance
 
         # Both should be different because traj-dist has a bug
@@ -308,11 +298,11 @@ class TestERPCompatVsStandardComparison:
 
         # Use compat version (matches traj-dist's bug)
         dist_compat = traj_dist_rs.erp_compat_traj_dist(
-            traj1, traj2, "spherical", g=[0.0, 0.0]
+            traj1, traj2, distance_type="spherical", g=[0.0, 0.0]
         ).distance
         # Use standard version (correct implementation)
-        dist_standard = traj_dist_rs.erp_standard(
-            traj1, traj2, "spherical", g=[0.0, 0.0]
+        dist_standard = traj_dist_rs.erp(
+            traj1, traj2, distance_type="spherical", g=[0.0, 0.0]
         ).distance
 
         # Both should be different because traj-dist has a bug
@@ -328,14 +318,14 @@ class TestERPStandardImplementation:
         traj2 = [[0.0, 1.0], [1.0, 0.0]]
 
         # Standard implementation should return a reasonable distance value
-        dist_standard = traj_dist_rs.erp_standard(
-            traj1, traj2, "euclidean", g=[0.0, 0.0]
+        dist_standard = traj_dist_rs.erp(
+            traj1, traj2, distance_type="euclidean", g=[0.0, 0.0]
         ).distance
         assert dist_standard > 0.0
 
         # Spherical distance should also work
-        dist_standard_spherical = traj_dist_rs.erp_standard(
-            traj1, traj2, "spherical", g=[0.0, 0.0]
+        dist_standard_spherical = traj_dist_rs.erp(
+            traj1, traj2, distance_type="spherical", g=[0.0, 0.0]
         ).distance
         assert dist_standard_spherical > 0.0
 
@@ -344,80 +334,49 @@ class TestERPStandardImplementation:
         traj1 = [[0.0, 0.0], [1.0, 1.0]]
         traj2 = [[0.0, 0.0], [1.0, 1.0]]
 
-        dist = traj_dist_rs.erp_standard(
-            traj1, traj2, "euclidean", g=[0.0, 0.0]
+        dist = traj_dist_rs.erp(
+            traj1, traj2, distance_type="euclidean", g=[0.0, 0.0]
         ).distance
         assert dist < 1e-6
 
-    def test_erp_standard_centroid(self):
-        """Standard implementation: g=None keeps the centroid default
-
-        Deliberately NOT aligned with erp_compat_traj_dist / upstream, whose
-        default is (0, 0). The fixture has unequal lengths so the DP really uses
-        the gap point and the default is observable.
-        """
+    def test_erp_standard_explicit_centroid_gap(self):
+        """Deleting the middle point costs its distance to the caller's gap."""
         traj1 = [[0.0, 0.0], [10.0, 0.0], [20.0, 0.0]]
         traj2 = [[0.0, 0.0], [20.0, 0.0]]
-
-        # Use centroid (g=None)
-        dist_centroid = traj_dist_rs.erp_standard(
-            traj1, traj2, "euclidean", g=None
+        dist_centroid = traj_dist_rs.erp(
+            traj1, traj2, [10.0, 0.0], distance_type="euclidean"
         ).distance
-        # Use manually calculated centroid
-        dist_manual = traj_dist_rs.erp_standard(
-            traj1, traj2, "euclidean", g=[10.0, 0.0]
+        dist_zero = traj_dist_rs.erp(
+            traj1, traj2, [0.0, 0.0], distance_type="euclidean"
         ).distance
-        # The (0, 0) default of the compat entry point must differ here.
-        dist_zero = traj_dist_rs.erp_standard(
-            traj1, traj2, "euclidean", g=[0.0, 0.0]
-        ).distance
+        assert dist_centroid == 0.0
+        assert dist_zero == 10.0
 
-        assert dist_centroid == dist_manual
-        assert dist_centroid != dist_zero
-
-    def test_erp_default_gap_point_differs_between_variants(self):
-        """compat defaults to (0, 0); standard defaults to the centroid
-
-        Pins the intentional asymmetry between the two entry points so a future
-        "unification" has to be a conscious decision.
-        """
+    def test_erp_variants_preserve_explicit_gap_choices(self):
         traj1 = [[0.0, 0.0], [10.0, 0.0], [20.0, 0.0]]
         traj2 = [[0.0, 0.0], [20.0, 0.0]]
-
-        compat_default = traj_dist_rs.erp_compat_traj_dist(
-            traj1, traj2, "euclidean", g=None
+        compat = traj_dist_rs.erp_compat_traj_dist(
+            traj1, traj2, [0.0, 0.0], distance_type="euclidean"
         ).distance
-        standard_default = traj_dist_rs.erp_standard(
-            traj1, traj2, "euclidean", g=None
+        standard = traj_dist_rs.erp(
+            traj1, traj2, [10.0, 0.0], distance_type="euclidean"
         ).distance
-
-        assert (
-            compat_default
-            == traj_dist_rs.erp_compat_traj_dist(
-                traj1, traj2, "euclidean", g=[0.0, 0.0]
-            ).distance
-        )
-        assert (
-            standard_default
-            == traj_dist_rs.erp_standard(
-                traj1, traj2, "euclidean", g=[10.0, 0.0]
-            ).distance
-        )
-        assert compat_default != standard_default
+        assert compat == 10.0
+        assert standard == 0.0
 
     def test_erp_standard_g_effect(self):
         """Test standard implementation: g parameter effect"""
         traj1 = [[0.0, 0.0], [1.0, 1.0]]
         traj2 = [[0.0, 1.0], [1.0, 0.0]]
 
-        dist_g_small = traj_dist_rs.erp_standard(
-            traj1, traj2, "euclidean", g=[0.0, 0.0]
+        dist_g_small = traj_dist_rs.erp(
+            traj1, traj2, distance_type="euclidean", g=[0.0, 0.0]
         ).distance
-        dist_g_medium = traj_dist_rs.erp_standard(
-            traj1, traj2, "euclidean", g=[10.0, 10.0]
+        dist_g_medium = traj_dist_rs.erp(
+            traj1, traj2, distance_type="euclidean", g=[10.0, 10.0]
         ).distance
-        dist_g_large = traj_dist_rs.erp_standard(
-            traj1, traj2, "euclidean", g=[100.0, 100.0]
+        dist_g_large = traj_dist_rs.erp(
+            traj1, traj2, distance_type="euclidean", g=[100.0, 100.0]
         ).distance
 
         # The farther the g point is from the trajectory, the larger the distance should be

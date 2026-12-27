@@ -1,4 +1,4 @@
-"""Contract tests added for 1.0.0-rc.7.
+"""Contracts first tested in 1.0.0-rc.7, updated for 2.0 validation.
 
 Each test pins a behaviour that changed in rc.7, so a later refactor cannot
 silently restore the previous answer:
@@ -12,9 +12,8 @@ silently restore the previous answer:
 - ``pdist`` / ``cdist`` pre-flight their output buffer and accept any iterable.
 - ``is_frechet_distance_at_most`` rejects a NaN threshold rather than answering
   ``False``.
-- Degenerate shapes: EDwP with no usable segment returns the sentinel, spherical
-  Hausdorff with a one-point trajectory returns a real distance, ``g=None``
-  resolves per ERP entry point.
+- Degenerate shapes: one-point EDwP is invalid, stationary EDwP returns its
+  point distance, spherical Hausdorff supports one point, and ERP requires g.
 """
 
 import math
@@ -66,12 +65,12 @@ class TestSphericalClamp:
 
         # DTW over a single cell is that cell's distance: a good probe for the kernel
         # itself. Before the clamp, an argument that rounded above 1 made this NaN.
-        dtw = traj_dist_rs.dtw(a, b, "spherical").distance
+        dtw = traj_dist_rs.dtw(a, b, distance_type="spherical").distance
         assert math.isfinite(dtw), "the clamp must keep finite input finite"
         assert math.isclose(dtw, expected, rel_tol=ANTIPODE_REL_TOL), (
             f"expected {expected}, got {dtw}"
         )
-        assert traj_dist_rs.hausdorff(a, b, "spherical") != F64_MAX
+        assert traj_dist_rs.hausdorff(a, b, distance_type="spherical") != F64_MAX
 
     @pytest.mark.parametrize("lon1,lat1", [(0.0, -80.0), (0.0, -87.5)])
     def test_exactly_antipodal_pair_is_a_half_circumference(self, lon1, lat1):
@@ -81,12 +80,12 @@ class TestSphericalClamp:
         b = [[180.0, -lat1], [180.0, -lat1]]
 
         assert math.isclose(
-            traj_dist_rs.sspd(a, b, "spherical"),
+            traj_dist_rs.sspd(a, b, distance_type="spherical"),
             HALF_CIRCUMFERENCE,
             rel_tol=ANTIPODE_REL_TOL,
         )
         assert math.isclose(
-            traj_dist_rs.hausdorff(a, b, "spherical"),
+            traj_dist_rs.hausdorff(a, b, distance_type="spherical"),
             HALF_CIRCUMFERENCE,
             rel_tol=ANTIPODE_REL_TOL,
         )
@@ -98,7 +97,7 @@ class TestSphericalClamp:
         a = [[0.0, -87.5], [0.0, -87.5]]
         b = [[180.0, 87.5], [180.0, 87.5]]
 
-        dtw = traj_dist_rs.dtw(a, b, "spherical").distance
+        dtw = traj_dist_rs.dtw(a, b, distance_type="spherical").distance
 
         assert math.isclose(dtw, 2 * HALF_CIRCUMFERENCE, rel_tol=ANTIPODE_REL_TOL)
 
@@ -109,53 +108,58 @@ class TestSphericalClamp:
 
         calls = {
             # The sentinel means "not computable"; this input is computable.
-            "hausdorff": lambda: traj_dist_rs.hausdorff(a, b, "spherical"),
-            "sspd": lambda: traj_dist_rs.sspd(a, b, "spherical"),
-            "dtw": lambda: traj_dist_rs.dtw(a, b, "spherical").distance,
+            "hausdorff": lambda: traj_dist_rs.hausdorff(
+                a, b, distance_type="spherical"
+            ),
+            "sspd": lambda: traj_dist_rs.sspd(a, b, distance_type="spherical"),
+            "dtw": lambda: traj_dist_rs.dtw(a, b, distance_type="spherical").distance,
             # The two ERP entry points are the only ones that take a gap point.
-            "erp_standard": lambda: (
-                traj_dist_rs.erp_standard(a, b, "spherical", [0.0, 0.0]).distance
+            "erp": lambda: (
+                traj_dist_rs.erp(a, b, distance_type="spherical", g=[0.0, 0.0]).distance
             ),
             "erp_compat_traj_dist": lambda: (
                 traj_dist_rs.erp_compat_traj_dist(
-                    a, b, "spherical", [0.0, 0.0]
+                    a, b, distance_type="spherical", g=[0.0, 0.0]
                 ).distance
             ),
         }
         for name, call in calls.items():
             value = call()
             assert not math.isnan(value), f"{name} returned NaN for finite input"
-        assert traj_dist_rs.hausdorff(a, b, "spherical") != F64_MAX
+        assert traj_dist_rs.hausdorff(a, b, distance_type="spherical") != F64_MAX
 
     def test_antipodal_points_do_not_match_at_one_metre(self):
         """A real distance near 2e7 m exceeds eps in both match predicates."""
         a = [[0.0, -87.5], [0.0, -87.5]]
         b = [[180.0, 87.5], [180.0, 87.5]]
 
-        assert traj_dist_rs.lcss(a, b, eps=1.0, dist_type="spherical").distance == 1.0
-        assert traj_dist_rs.edr(a, b, eps=1.0, dist_type="spherical").distance == 2.0
+        assert (
+            traj_dist_rs.lcss(a, b, eps=1.0, distance_type="spherical").distance == 1.0
+        )
+        assert (
+            traj_dist_rs.edr(a, b, eps=1.0, distance_type="spherical").distance == 2.0
+        )
 
     def test_batch_path_carries_the_fixed_value(self):
         """The NaN used to leak into the distance matrix itself."""
         a = [[0.0, -87.5], [0.0, -87.5]]
         b = [[180.0, 87.5], [180.0, 87.5]]
-        metric = traj_dist_rs.Metric.dtw(type_d="spherical")
+        metric = traj_dist_rs.Metric.dtw(distance_type="spherical")
 
         out = traj_dist_rs.pdist([a, b, a], metric=metric, parallel=False)
 
         assert not np.isnan(out).any(), f"NaN in pdist output: {out}"
         assert math.isclose(out[0], 2 * HALF_CIRCUMFERENCE, rel_tol=ANTIPODE_REL_TOL)
 
-    def test_non_finite_coordinates_still_follow_the_policy(self):
-        """Clamping must not swallow the documented NaN / Infinity policy."""
+    def test_clamping_does_not_hide_invalid_coordinates(self):
         good = [[0.0, 0.0], [1.0, 1.0]]
-        nan_traj = [[float("nan"), 1.0], [3.0, 4.0]]
-        inf_traj = [[float("inf"), 1.0], [3.0, 4.0]]
-
-        assert math.isnan(traj_dist_rs.dtw(nan_traj, good, "spherical").distance)
-        assert math.isnan(traj_dist_rs.sspd(nan_traj, good, "spherical"))
-        assert math.isinf(traj_dist_rs.dtw(inf_traj, good, "spherical").distance)
-        assert traj_dist_rs.hausdorff(inf_traj, good, "spherical") == math.inf
+        for bad in (float("nan"), float("inf")):
+            invalid = [[bad, 1.0], [3.0, 4.0]]
+            for fn in (traj_dist_rs.dtw, traj_dist_rs.sspd, traj_dist_rs.hausdorff):
+                with pytest.raises(
+                    traj_dist_rs.TrajDistError, match="NonFiniteCoordinate"
+                ):
+                    fn(invalid, good, distance_type="spherical")
 
 
 class TestMatrixValidation:
@@ -177,14 +181,14 @@ class TestMatrixValidation:
             ("edr_with_matrix", {"eps": 0.5}),
             ("edr_compat_traj_dist_with_matrix", {"eps": 0.5}),
             ("lcss_with_matrix", {"eps": 0.5}),
-            ("discret_frechet_with_matrix", {}),
+            ("discrete_frechet_with_matrix", {}),
         ],
     )
     def test_rejected(self, label, bad_and_match, fn, kwargs):
         bad, expected = bad_and_match
         matrix = np.array([[0.0, 1.0], [2.0, bad]])
 
-        with pytest.raises(ValueError, match=expected):
+        with pytest.raises(traj_dist_rs.TrajDistError, match=expected):
             getattr(traj_dist_rs, fn)(matrix, **kwargs)
 
     @pytest.mark.parametrize("bad", [float("nan"), float("inf"), -1.0])
@@ -193,8 +197,8 @@ class TestMatrixValidation:
         about the one that changes the number."""
         matrix = np.array([[0.0, 1.0], [2.0, bad]])
 
-        with pytest.raises(ValueError, match="invalid distance at flat index"):
-            traj_dist_rs.erp_standard_with_matrix(matrix, np.zeros(2), np.zeros(2))
+        with pytest.raises(traj_dist_rs.TrajDistError, match="flat index 3"):
+            traj_dist_rs.erp_with_matrix(matrix, np.zeros(1), np.zeros(2))
 
     def test_clean_matrix_still_works(self):
         """The scan must not reject anything it used to accept."""
@@ -205,7 +209,7 @@ class TestMatrixValidation:
     def test_index_of_the_offending_cell_is_reported(self):
         matrix = np.array([[1.0, 2.0], [3.0, float("nan")]])
 
-        with pytest.raises(ValueError, match="flat index 3"):
+        with pytest.raises(traj_dist_rs.TrajDistError, match="flat index 3"):
             traj_dist_rs.dtw_with_matrix(matrix)
 
 
@@ -219,18 +223,20 @@ class TestBatchContract:
         n = 540_000
         assert n * (n - 1) // 2 == 145_799_730_000  # cells; 1.16 TiB at 8 bytes each
         trajectories = [[[0.0, 0.0], [1.0, 1.0]]] * n
-        metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+        metric = traj_dist_rs.Metric.sspd(distance_type="euclidean")
 
-        with pytest.raises(ValueError, match="above the MAX_DP_MATRIX_BYTES limit"):
+        with pytest.raises(
+            traj_dist_rs.TrajDistError, match="above the MAX_DP_MATRIX_BYTES limit"
+        ):
             traj_dist_rs.pdist(trajectories, metric=metric, parallel=False)
 
     def test_cdist_output_is_also_pre_flighted(self):
-        metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+        metric = traj_dist_rs.Metric.sspd(distance_type="euclidean")
         one = [[0.0, 0.0], [1.0, 1.0]]
         trajectories_a = [one] * 100_000
         trajectories_b = [one] * 100_000  # 1e10 cells = 74.5 GiB
 
-        with pytest.raises(ValueError, match="cdist result"):
+        with pytest.raises(traj_dist_rs.TrajDistError, match="cdist result"):
             traj_dist_rs.cdist(
                 trajectories_a, trajectories_b, metric=metric, parallel=False
             )
@@ -243,7 +249,7 @@ class TestBatchContract:
         then fail with "'tuple' object cannot be converted to 'PyList'"."""
         t1 = [[0.0, 0.0], [1.0, 1.0]]
         t2 = [[0.0, 1.0], [1.0, 0.0]]
-        metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+        metric = traj_dist_rs.Metric.sspd(distance_type="euclidean")
         expected = traj_dist_rs.pdist([t1, t2], metric=metric)
 
         if kind == "list":
@@ -261,25 +267,25 @@ class TestBatchContract:
     def test_cdist_accepts_tuples(self):
         t1 = [[0.0, 0.0], [1.0, 1.0]]
         t2 = [[0.0, 1.0], [1.0, 0.0]]
-        metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+        metric = traj_dist_rs.Metric.sspd(distance_type="euclidean")
 
         np.testing.assert_allclose(
             traj_dist_rs.cdist((t1,), (t2,), metric=metric),
             traj_dist_rs.cdist([t1], [t2], metric=metric),
         )
 
-    def test_non_iterable_is_a_valueerror(self):
-        metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+    def test_non_iterable_is_a_typeerror(self):
+        metric = traj_dist_rs.Metric.sspd(distance_type="euclidean")
 
-        with pytest.raises(ValueError, match="iterable"):
+        with pytest.raises(TypeError, match="iterable"):
             traj_dist_rs.pdist(42, metric=metric)
 
     def test_length_checks_survive(self):
-        metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+        metric = traj_dist_rs.Metric.sspd(distance_type="euclidean")
 
-        with pytest.raises(ValueError, match="at least 2 trajectories"):
+        with pytest.raises(traj_dist_rs.TrajDistError, match="at least 2 trajectories"):
             traj_dist_rs.pdist(([[0.0, 0.0], [1.0, 1.0]],), metric=metric)
-        with pytest.raises(ValueError, match="second collection"):
+        with pytest.raises(traj_dist_rs.TrajDistError, match="second collection"):
             traj_dist_rs.cdist(([[0.0, 0.0], [1.0, 1.0]],), (), metric=metric)
 
 
@@ -290,7 +296,7 @@ class TestFrechetEps:
     Q = [[0.0, 0.0], [5.0, 10.0], [10.0, 0.0]]
 
     def test_nan_rejected(self):
-        with pytest.raises(ValueError, match="NaN"):
+        with pytest.raises(traj_dist_rs.TrajDistError, match="NaN"):
             traj_dist_rs.is_frechet_distance_at_most(self.P, self.Q, float("nan"))
 
     @pytest.mark.parametrize(
@@ -306,24 +312,24 @@ class TestFrechetEps:
 class TestDegenerateShapes:
     """The three fixes that were already in flight when rc.7 opened."""
 
-    def test_edwp_without_a_usable_segment_is_the_sentinel(self):
-        """A pair whose combined length is zero used to return 0.0, i.e.
-        "identical". EDwP scores are normalised by that combined length."""
+    def test_edwp_distinguishes_singletons_from_stationary_curves(self):
         point = [[1.0, 2.0]]
-        duplicate = [[5.0, 5.0], [5.0, 5.0]]
+        stationary = [[5.0, 5.0]] * 2
+        for left, right in ((point, point), (point, stationary)):
+            with pytest.raises(traj_dist_rs.TrajDistError, match="TooFewPoints"):
+                traj_dist_rs.edwp(left, right, distance_type="euclidean")
 
-        for left, right in ((point, point), (duplicate, duplicate), (point, duplicate)):
-            result = traj_dist_rs.edwp(left, right)
-            assert result.distance == F64_MAX, (
-                f"{left} vs {right} did not return the sentinel"
-            )
-            assert result.matrix is None
+        result = traj_dist_rs.edwp(
+            [point[0]] * 2, stationary, distance_type="euclidean", use_full_matrix=True
+        )
+        assert result.distance == 5.0
+        assert result.matrix is None
 
     def test_edwp_identical_with_segments_is_still_exactly_zero(self):
         """The guard must not catch a pair that does have usable segments."""
         traj = [[0.0, 0.0], [1.0, 1.0], [2.0, 0.0]]
 
-        assert traj_dist_rs.edwp(traj, traj).distance == 0.0
+        assert traj_dist_rs.edwp(traj, traj, distance_type="euclidean").distance == 0.0
 
     def test_spherical_hausdorff_one_point_is_a_real_distance(self):
         """A one-point trajectory used to hit the spherical sentinel: the kernel
@@ -331,49 +337,30 @@ class TestDegenerateShapes:
         a = [[0.0, 0.0]]
         b = [[1.0, 1.0]]
 
-        got = traj_dist_rs.hausdorff(a, b, "spherical")
+        got = traj_dist_rs.hausdorff(a, b, distance_type="spherical")
 
         assert got != F64_MAX
         # Not an antipodal pair, so the ordinary 1e-9 holds.
         assert math.isclose(got, haversine(0.0, 0.0, 1.0, 1.0), rel_tol=1e-9)
 
-    def test_frechet_empty_curve_outranks_non_finite_coordinates(self):
-        """Documented carve-out: frechet answers the empty-curve sentinel
-        before it examines the other curve, so empty + NaN (or empty + Inf)
-        returns f64::MAX, not NaN. Every other algorithm screens for NaN
-        first and answers NaN for the same combination."""
-        nan_traj = [[float("nan"), 1.0], [3.0, 4.0]]
-        inf_traj = [[float("inf"), 1.0], [3.0, 4.0]]
+    def test_frechet_invalid_curves_report_the_offending_side(self):
+        for bad in (float("nan"), float("inf")):
+            invalid = [[bad, 1.0], [3.0, 4.0]]
+            for left, right, issue in (
+                ([], invalid, "FirstInput.*Empty"),
+                (invalid, [], "FirstInput.*NonFiniteCoordinate"),
+                ([[0.0, 0.0]], invalid, "SecondInput.*NonFiniteCoordinate"),
+            ):
+                with pytest.raises(traj_dist_rs.TrajDistError, match=issue):
+                    traj_dist_rs.frechet(left, right)
 
-        assert traj_dist_rs.frechet([], nan_traj) == F64_MAX
-        assert traj_dist_rs.frechet(nan_traj, []) == F64_MAX
-        assert traj_dist_rs.frechet([], inf_traj) == F64_MAX
-        # The other side of the carve-out: with both curves non-empty, the
-        # NaN rule still dominates for frechet like everywhere else.
-        assert math.isnan(traj_dist_rs.frechet([[0.0, 0.0]], nan_traj))
-
-    def test_erp_g_none_resolves_per_entry_point(self):
-        """The runtime accepted ``g=None`` while the stub said it could not."""
+    def test_erp_rejects_none_gap_for_both_variants(self):
         t1 = [[0.0, 0.0], [2.0, 0.0], [2.0, 2.0]]
         t2 = [[1.0, 1.0], [3.0, 1.0]]
-        centroid = np.array(t1 + t2).mean(axis=0).tolist()
-
-        assert (
-            traj_dist_rs.erp_compat_traj_dist(t1, t2, "euclidean", None).distance
-            == traj_dist_rs.erp_compat_traj_dist(
-                t1, t2, "euclidean", [0.0, 0.0]
-            ).distance
-        )
-        assert (
-            traj_dist_rs.erp_standard(t1, t2, "euclidean", None).distance
-            == traj_dist_rs.erp_standard(t1, t2, "euclidean", centroid).distance
-        )
-        # ... and the two defaults really do differ, or the assertions above are vacuous.
-        assert (
-            traj_dist_rs.erp_standard(t1, t2, "euclidean", None).distance
-            != traj_dist_rs.erp_standard(t1, t2, "euclidean", [0.0, 0.0]).distance
-        )
+        for fn in (traj_dist_rs.erp, traj_dist_rs.erp_compat_traj_dist):
+            with pytest.raises(TypeError):
+                fn(t1, t2, g=None, distance_type="euclidean")
 
     def test_metric_erp_still_requires_g(self):
         with pytest.raises(TypeError):
-            traj_dist_rs.Metric.erp(None)
+            traj_dist_rs.Metric.erp(None, distance_type="euclidean")

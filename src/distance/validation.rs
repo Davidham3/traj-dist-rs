@@ -15,12 +15,22 @@ pub(crate) fn epsilon(eps: f64) -> Result<(), TrajDistError> {
     }
 }
 
+pub(crate) fn frechet_threshold(eps: f64) -> Result<(), TrajDistError> {
+    if eps.is_nan() {
+        Err(TrajDistError::InvalidParams("eps must not be NaN".into()))
+    } else {
+        Ok(())
+    }
+}
+
 pub(crate) fn gap_point(g: &impl AsCoord, model: DistanceType) -> Result<(), TrajDistError> {
     let (x, y) = (g.x(), g.y());
-    if !x.is_finite()
-        || !y.is_finite()
-        || (model == DistanceType::Spherical && !(-90.0..=90.0).contains(&y))
-    {
+    if !x.is_finite() || !y.is_finite() {
+        return Err(TrajDistError::InvalidParams(format!(
+            "gap point g must be finite, got [{x}, {y}]"
+        )));
+    }
+    if model == DistanceType::Spherical && !(-90.0..=90.0).contains(&y) {
         return Err(TrajDistError::InvalidParams(format!(
             "invalid gap point [{x}, {y}] for {model}"
         )));

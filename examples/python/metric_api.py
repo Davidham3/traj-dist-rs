@@ -24,14 +24,14 @@ print("\n1. Creating Metrics using Factory Methods")
 print("-" * 60)
 
 # Create Metric with Euclidean distance
-metric_sspd = traj_dist_rs.Metric.sspd(type_d="euclidean")
-print("  Metric.sspd(type_d='euclidean'): Created successfully")
+metric_sspd = traj_dist_rs.Metric.sspd(distance_type="euclidean")
+print("  Metric.sspd(distance_type='euclidean'): Created successfully")
 
-metric_dtw = traj_dist_rs.Metric.dtw(type_d="euclidean")
-print("  Metric.dtw(type_d='euclidean'): Created successfully")
+metric_dtw = traj_dist_rs.Metric.dtw(distance_type="euclidean")
+print("  Metric.dtw(distance_type='euclidean'): Created successfully")
 
-metric_hausdorff = traj_dist_rs.Metric.hausdorff(type_d="euclidean")
-print("  Metric.hausdorff(type_d='euclidean'): Created successfully")
+metric_hausdorff = traj_dist_rs.Metric.hausdorff(distance_type="euclidean")
+print("  Metric.hausdorff(distance_type='euclidean'): Created successfully")
 
 # Example 2: Creating Metrics with different distance types
 print("\n2. Metrics with Different Distance Types")
@@ -40,8 +40,8 @@ print("-" * 60)
 dist_types = ["euclidean", "spherical"]
 
 for dist_type in dist_types:
-    metric = traj_dist_rs.Metric.sspd(type_d=dist_type)
-    distance = traj_dist_rs.sspd(traj1, traj2, dist_type)
+    metric = traj_dist_rs.Metric.sspd(distance_type=dist_type)
+    distance = traj_dist_rs.sspd(traj1, traj2, distance_type=dist_type)
     print(f"  {dist_type:12s}: SSPD distance = {distance:.6f}")
 
 # Example 3: Creating Metrics with parameters
@@ -49,19 +49,23 @@ print("\n3. Metrics with Parameters")
 print("-" * 60)
 
 # LCSS with epsilon parameter
-metric_lcss = traj_dist_rs.Metric.lcss(eps=0.1, type_d="euclidean")
-result = traj_dist_rs.lcss(traj1, traj2, "euclidean", 0.1, use_full_matrix=False)
+metric_lcss = traj_dist_rs.Metric.lcss(eps=0.1, distance_type="euclidean")
+result = traj_dist_rs.lcss(
+    traj1, traj2, distance_type="euclidean", eps=0.1, use_full_matrix=False
+)
 print(f"  LCSS (epsilon=0.1): distance = {result.distance:.6f}")
 
 # EDR with epsilon parameter
-metric_edr = traj_dist_rs.Metric.edr(eps=0.2, type_d="euclidean")
-result = traj_dist_rs.edr(traj1, traj2, "euclidean", 0.2, use_full_matrix=False)
+metric_edr = traj_dist_rs.Metric.edr(eps=0.2, distance_type="euclidean")
+result = traj_dist_rs.edr(
+    traj1, traj2, distance_type="euclidean", eps=0.2, use_full_matrix=False
+)
 print(f"  EDR (epsilon=0.2): distance = {result.distance:.6f}")
 
 # ERP with gap point
-metric_erp = traj_dist_rs.Metric.erp(g=[0.0, 0.0], type_d="euclidean")
-result = traj_dist_rs.erp_standard(
-    traj1, traj2, "euclidean", [0.0, 0.0], use_full_matrix=False
+metric_erp = traj_dist_rs.Metric.erp(g=[0.0, 0.0], distance_type="euclidean")
+result = traj_dist_rs.erp(
+    traj1, traj2, distance_type="euclidean", g=[0.0, 0.0], use_full_matrix=False
 )
 print(f"  ERP (gap=[0,0]): distance = {result.distance:.6f}")
 
@@ -74,9 +78,9 @@ trajectories = [np.random.rand(10, 2) * 5 for _ in range(10)]
 
 # Compute pairwise distances using different metrics
 batch_metrics = [
-    ("SSPD", traj_dist_rs.Metric.sspd(type_d="euclidean")),
-    ("DTW", traj_dist_rs.Metric.dtw(type_d="euclidean")),
-    ("Hausdorff", traj_dist_rs.Metric.hausdorff(type_d="euclidean")),
+    ("SSPD", traj_dist_rs.Metric.sspd(distance_type="euclidean")),
+    ("DTW", traj_dist_rs.Metric.dtw(distance_type="euclidean")),
+    ("Hausdorff", traj_dist_rs.Metric.hausdorff(distance_type="euclidean")),
 ]
 
 for name, metric in batch_metrics:
@@ -90,7 +94,7 @@ print("-" * 60)
 set_a = trajectories[:5]
 set_b = trajectories[5:]
 
-metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+metric = traj_dist_rs.Metric.sspd(distance_type="euclidean")
 distance_matrix = traj_dist_rs.cdist(set_a, set_b, metric)
 
 print(f"  Distance matrix shape: {distance_matrix.shape}")
@@ -107,15 +111,17 @@ print(f"  traj2: {traj2[0]}, {traj2[1]}, {traj2[2]}, {traj2[3]}")
 print()
 
 # SSPD
-distance = traj_dist_rs.sspd(traj1, traj2, "euclidean")
+distance = traj_dist_rs.sspd(traj1, traj2, distance_type="euclidean")
 print(f"  {'SSPD':15s}: {distance:.6f}")
 
 # DTW
-result = traj_dist_rs.dtw(traj1, traj2, "euclidean", use_full_matrix=False)
+result = traj_dist_rs.dtw(
+    traj1, traj2, distance_type="euclidean", use_full_matrix=False
+)
 print(f"  {'DTW':15s}: {result.distance:.6f}")
 
 # Hausdorff
-distance = traj_dist_rs.hausdorff(traj1, traj2, "euclidean")
+distance = traj_dist_rs.hausdorff(traj1, traj2, distance_type="euclidean")
 print(f"  {'Hausdorff':15s}: {distance:.6f}")
 
 # Example 7: Using Metrics with pdist for large datasets
@@ -127,9 +133,9 @@ large_trajectories = [np.random.rand(20, 2) * 10 for _ in range(20)]
 
 # Use different metrics with pdist
 metrics = [
-    ("SSPD", traj_dist_rs.Metric.sspd(type_d="euclidean")),
-    ("DTW", traj_dist_rs.Metric.dtw(type_d="euclidean")),
-    ("LCSS", traj_dist_rs.Metric.lcss(eps=0.5, type_d="euclidean")),
+    ("SSPD", traj_dist_rs.Metric.sspd(distance_type="euclidean")),
+    ("DTW", traj_dist_rs.Metric.dtw(distance_type="euclidean")),
+    ("LCSS", traj_dist_rs.Metric.lcss(eps=0.5, distance_type="euclidean")),
 ]
 
 for name, metric in metrics:
@@ -149,7 +155,7 @@ print("-" * 60)
 set_a = large_trajectories[:10]
 set_b = large_trajectories[10:]
 
-metric = traj_dist_rs.Metric.hausdorff(type_d="euclidean")
+metric = traj_dist_rs.Metric.hausdorff(distance_type="euclidean")
 distance_matrix = traj_dist_rs.cdist(set_a, set_b, metric)
 
 print(f"  Cross-distance matrix shape: {distance_matrix.shape}")

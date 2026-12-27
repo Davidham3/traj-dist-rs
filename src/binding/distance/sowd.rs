@@ -1,5 +1,4 @@
 use crate::binding::sequence::types::PyTrajectoryType;
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 
@@ -52,12 +51,14 @@ pub fn sowd(
     t1: &Bound<'_, PyAny>,
     #[gen_stub(override_type(type_repr="typing.List[typing.List[float]] | numpy.ndarray", imports=("typing", "numpy")))]
     t2: &Bound<'_, PyAny>,
-    precision: usize,
+    precision: i64,
 ) -> PyResult<f64> {
-    crate::distance::sowd::check_precision(precision)
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
-    let traj1 = PyTrajectoryType::try_from(t1)?;
-    let traj2 = PyTrajectoryType::try_from(t2)?;
+    let precision = crate::binding::parse_precision(precision)?;
+    crate::distance::sowd::check_precision(precision)?;
+    let t1 = PyTrajectoryType::try_from(t1)?;
+    let traj1 = t1.view();
+    let t2 = PyTrajectoryType::try_from(t2)?;
+    let traj2 = t2.view();
 
     Ok(crate::sowd(&traj1, &traj2, precision)?)
 }

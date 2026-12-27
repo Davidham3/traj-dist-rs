@@ -27,7 +27,7 @@ import traj_dist_rs
 # a shape mismatch is a different ValueError, and these calls must not trip it.
 MATRIX_CALLS = {
     "dtw_with_matrix": lambda m: traj_dist_rs.dtw_with_matrix(m),
-    "discret_frechet_with_matrix": lambda m: traj_dist_rs.discret_frechet_with_matrix(
+    "discrete_frechet_with_matrix": lambda m: traj_dist_rs.discrete_frechet_with_matrix(
         m
     ),
     "lcss_with_matrix": lambda m: traj_dist_rs.lcss_with_matrix(m, 1.0),
@@ -40,7 +40,7 @@ MATRIX_CALLS = {
             m, np.zeros(m.shape[0]), np.zeros(m.shape[1])
         )
     ),
-    "erp_standard_with_matrix": lambda m: traj_dist_rs.erp_standard_with_matrix(
+    "erp_with_matrix": lambda m: traj_dist_rs.erp_with_matrix(
         m, np.zeros(m.shape[0]), np.zeros(m.shape[1])
     ),
 }
@@ -83,7 +83,9 @@ class TestDistanceMatrixMustBeCOrder:
             f"fixture {label} is not what this test claims"
         )
 
-        with pytest.raises(ValueError, match=r"must be contiguous \(C-order\)"):
+        with pytest.raises(
+            traj_dist_rs.TrajDistError, match=r"must be contiguous \(C-order\)"
+        ):
             MATRIX_CALLS[name](array)
 
     @pytest.mark.parametrize("name", sorted(MATRIX_CALLS))
@@ -123,13 +125,14 @@ class TestTrajectoryMustBeCOrder:
         )
 
         with pytest.raises(
-            ValueError, match=r"Numpy array must be contiguous \(C-order\)"
+            traj_dist_rs.TrajDistError,
+            match=r"Numpy array must be contiguous \(C-order\)",
         ):
-            fn(array, OTHER_TRAJECTORY[: len(array)], "euclidean")
+            fn(array, OTHER_TRAJECTORY[: len(array)], distance_type="euclidean")
 
     def test_single_row_trajectory_is_accepted(self):
         array = np.asfortranarray(np.array([[1.0, 2.0]]))
         assert array.flags["C_CONTIGUOUS"] and array.flags["F_CONTIGUOUS"]
 
-        result = traj_dist_rs.dtw(array, OTHER_TRAJECTORY, "euclidean")
+        result = traj_dist_rs.dtw(array, OTHER_TRAJECTORY, distance_type="euclidean")
         assert math.isfinite(result.distance) and result.distance > 0.0

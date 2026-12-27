@@ -146,7 +146,19 @@ use pyo3::prelude::*;
 #[cfg(feature = "python-binding")]
 #[doc(hidden)]
 pub fn __generate_stubs() -> pyo3_stub_gen::Result<()> {
-    crate::binding::distance::sspd::stub_info()?.generate()?;
+    let info = crate::binding::distance::sspd::stub_info()?;
+    info.generate()?;
+
+    // pyo3-stub-gen indents empty docstring lines. Normalize these on every
+    // regeneration so the checked-in stub stays byte-for-byte reproducible.
+    let path = info.python_root.join("traj_dist_rs/_lib.pyi");
+    let stub = std::fs::read_to_string(&path)?;
+    let mut normalized = String::with_capacity(stub.len());
+    for line in stub.trim_end().lines() {
+        normalized.push_str(line.trim_end());
+        normalized.push('\n');
+    }
+    std::fs::write(path, normalized)?;
     Ok(())
 }
 
@@ -156,15 +168,20 @@ pub fn __generate_stubs() -> pyo3_stub_gen::Result<()> {
 /// safe to import with the GIL switched off, so the GIL stays off and the wheel ships
 /// as a supported `cp*t` build. It covers every entry point below, not only the two
 /// batch functions that call `py.detach()`: nothing here mutates a global (the single
-/// flag is `AtomicBool`), the only `unsafe impl Send`/`Sync` is the zero-copy
-/// trajectory view, and the free-threaded suite is green with the GIL off. What the
+/// flag is `AtomicBool`), NumPy guards stay
+/// attached while detached workers borrow only the underlying slices. What the
 /// promise does not buy is isolation from the caller: a call reads input arrays in
 /// place, so writing to them from another thread mid-call changes the answer. That
 /// boundary is documented under "Free-threaded Python" in `known_limitations.md`, and
 /// `py_tests/test_free_threaded.py` keeps both halves honest.
 #[cfg(feature = "python-binding")]
 #[pymodule(gil_used = false)]
-fn _lib(_py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
+fn _lib(py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add(
+        "TrajDistError",
+        py.get_type::<crate::binding::err::TrajDistError>(),
+    )?;
+
     // Register the DpResult class
     m.add_class::<crate::binding::PyDpResult>()?;
 
@@ -205,11 +222,11 @@ fn _lib(_py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
         m
     )?)?;
     m.add_function(wrap_pyfunction!(
-        crate::binding::distance::discret_frechet::discret_frechet,
+        crate::binding::distance::discrete_frechet::discrete_frechet,
         m
     )?)?;
     m.add_function(wrap_pyfunction!(
-        crate::binding::distance::discret_frechet::discret_frechet_with_matrix,
+        crate::binding::distance::discrete_frechet::discrete_frechet_with_matrix,
         m
     )?)?;
     m.add_function(wrap_pyfunction!(
@@ -220,12 +237,9 @@ fn _lib(_py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
         crate::binding::distance::erp::erp_compat_traj_dist_with_matrix,
         m
     )?)?;
+    m.add_function(wrap_pyfunction!(crate::binding::distance::erp::erp, m)?)?;
     m.add_function(wrap_pyfunction!(
-        crate::binding::distance::erp::erp_standard,
-        m
-    )?)?;
-    m.add_function(wrap_pyfunction!(
-        crate::binding::distance::erp::erp_standard_with_matrix,
+        crate::binding::distance::erp::erp_with_matrix,
         m
     )?)?;
     m.add_function(wrap_pyfunction!(crate::binding::distance::edwp::edwp, m)?)?;

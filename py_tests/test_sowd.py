@@ -126,12 +126,12 @@ class TestSowdBatch:
 
 
 class TestSowdContract:
-    @pytest.mark.parametrize("precision", [0, 13, 99])
+    @pytest.mark.parametrize("precision", [-1, 0, 13, 99])
     def test_invalid_precision_raises(self, precision):
         t1 = PAIRS[0]["trajs"][0]
-        with pytest.raises(ValueError, match="precision"):
+        with pytest.raises(traj_dist_rs.TrajDistError, match="precision"):
             traj_dist_rs.sowd(t1, t1, precision)
-        with pytest.raises(ValueError, match="precision"):
+        with pytest.raises(traj_dist_rs.TrajDistError, match="precision"):
             traj_dist_rs.Metric.sowd(precision=precision)
 
     def test_degenerate_policy(self):
@@ -139,9 +139,13 @@ class TestSowdContract:
         nan_t = np.array([[np.nan, 0.0], [0.01, 0.01]])
         inf_t = np.array([[np.inf, 0.0], [0.01, 0.01]])
         empty = np.zeros((0, 2))
-        assert np.isnan(traj_dist_rs.sowd(nan_t, ok, 5))
-        assert traj_dist_rs.sowd(inf_t, ok, 5) == np.inf
-        assert traj_dist_rs.sowd(empty, ok, 5) == np.finfo(np.float64).max
+        for invalid, issue in (
+            (nan_t, "NonFiniteCoordinate"),
+            (inf_t, "NonFiniteCoordinate"),
+            (empty, "Empty"),
+        ):
+            with pytest.raises(traj_dist_rs.TrajDistError, match=issue):
+                traj_dist_rs.sowd(invalid, ok, 5)
 
     def test_single_point_supported(self):
         # upstream traj-dist raises IndexError here; we grid to one cell.
@@ -150,7 +154,8 @@ class TestSowdContract:
         d = traj_dist_rs.sowd(pt, line, 5)
         assert np.isfinite(d) and d >= 0.0
 
-    def test_out_of_geohash_domain_is_nan(self):
+    def test_out_of_geohash_domain_is_rejected(self):
         bad = np.array([[0.0, 95.0], [1.0, 95.0]])
         ok = PAIRS[0]["trajs"][0]
-        assert np.isnan(traj_dist_rs.sowd(bad, ok, 5))
+        with pytest.raises(traj_dist_rs.TrajDistError, match="LatitudeOutOfRange"):
+            traj_dist_rs.sowd(bad, ok, 5)

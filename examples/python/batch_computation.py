@@ -28,7 +28,7 @@ print("\n1. pdist - Pairwise Distance Matrix (Compressed)")
 print("-" * 60)
 
 # Create a Metric object for pdist
-metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+metric = traj_dist_rs.Metric.sspd(distance_type="euclidean")
 
 # Calculate pairwise distances using pdist
 # Returns compressed distance matrix (upper triangle in row-major order)
@@ -46,15 +46,18 @@ print("-" * 60)
 
 # Create metrics using factory methods
 metrics = [
-    ("SSPD", traj_dist_rs.Metric.sspd(type_d="euclidean")),
-    ("DTW", traj_dist_rs.Metric.dtw(type_d="euclidean")),
-    ("Hausdorff", traj_dist_rs.Metric.hausdorff(type_d="euclidean")),
-    ("LCSS", traj_dist_rs.Metric.lcss(eps=0.1, type_d="euclidean")),
-    ("EDR", traj_dist_rs.Metric.edr(eps=0.1, type_d="euclidean")),
-    ("ERP", traj_dist_rs.Metric.erp(g=[0.0, 0.0], type_d="euclidean")),
+    ("SSPD", traj_dist_rs.Metric.sspd(distance_type="euclidean")),
+    ("DTW", traj_dist_rs.Metric.dtw(distance_type="euclidean")),
+    ("Hausdorff", traj_dist_rs.Metric.hausdorff(distance_type="euclidean")),
+    ("LCSS", traj_dist_rs.Metric.lcss(eps=0.1, distance_type="euclidean")),
+    ("EDR", traj_dist_rs.Metric.edr(eps=0.1, distance_type="euclidean")),
+    ("ERP", traj_dist_rs.Metric.erp(g=[0.0, 0.0], distance_type="euclidean")),
     ("Frechet", traj_dist_rs.Metric.frechet()),
-    ("Discret Frechet", traj_dist_rs.Metric.discret_frechet(type_d="euclidean")),
-    ("EDwP", traj_dist_rs.Metric.edwp()),
+    (
+        "Discret Frechet",
+        traj_dist_rs.Metric.discrete_frechet(distance_type="euclidean"),
+    ),
+    ("EDwP", traj_dist_rs.Metric.edwp(distance_type="euclidean")),
 ]
 
 failures = []
@@ -78,7 +81,7 @@ traj_set_a = trajectories[:5]  # First 5 trajectories
 traj_set_b = trajectories[5:]  # Last 5 trajectories
 
 # Calculate distance matrix using cdist
-metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+metric = traj_dist_rs.Metric.sspd(distance_type="euclidean")
 distance_matrix = traj_dist_rs.cdist(traj_set_a, traj_set_b, metric)
 
 print(f"  Distance matrix shape: {distance_matrix.shape}")
@@ -119,7 +122,7 @@ geo_trajectories = [
     ),
 ]
 
-metric = traj_dist_rs.Metric.sspd(type_d="spherical")
+metric = traj_dist_rs.Metric.sspd(distance_type="spherical")
 distance_matrix = traj_dist_rs.cdist(geo_trajectories, geo_trajectories, metric)
 
 print("  Distance matrix (Haversine, in kilometers):")
@@ -133,12 +136,12 @@ print("\n5. pdist with Metric Parameters")
 print("-" * 60)
 
 # LCSS with epsilon parameter
-metric_lcss = traj_dist_rs.Metric.lcss(eps=0.1, type_d="euclidean")
+metric_lcss = traj_dist_rs.Metric.lcss(eps=0.1, distance_type="euclidean")
 distances_lcss = traj_dist_rs.pdist(trajectories, metric_lcss)
 print(f"  LCSS (epsilon=0.1): {distances_lcss.mean():.6f}")
 
 # EDR with epsilon parameter
-metric_edr = traj_dist_rs.Metric.edr(eps=0.2, type_d="euclidean")
+metric_edr = traj_dist_rs.Metric.edr(eps=0.2, distance_type="euclidean")
 distances_edr = traj_dist_rs.pdist(trajectories, metric_edr)
 print(f"  EDR (epsilon=0.2): {distances_edr.mean():.6f}")
 
@@ -148,7 +151,7 @@ print("-" * 60)
 
 # show_progress=True displays a real-time progress bar to stderr
 # Useful for large datasets where computation takes a while
-metric = traj_dist_rs.Metric.dtw(type_d="euclidean")
+metric = traj_dist_rs.Metric.dtw(distance_type="euclidean")
 distances = traj_dist_rs.pdist(trajectories, metric, parallel=True, show_progress=True)
 print(f"  Computed {len(distances)} distances with progress bar")
 

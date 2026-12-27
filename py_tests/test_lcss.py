@@ -67,7 +67,11 @@ def test_lcss_includes_equal_cost(cost, eps, expected, use_full):
     import traj_dist_rs
 
     coordinate = traj_dist_rs.lcss(
-        [[0.0, 0.0]], [[cost, 0.0]], "euclidean", eps, use_full
+        [[0.0, 0.0]],
+        [[cost, 0.0]],
+        distance_type="euclidean",
+        eps=eps,
+        use_full_matrix=use_full,
     )
     matrix = traj_dist_rs.lcss_with_matrix(np.array([[cost]]), eps, use_full)
     assert coordinate.distance == matrix.distance == expected

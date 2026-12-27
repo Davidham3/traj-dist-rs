@@ -12,7 +12,7 @@ use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 /// # Arguments
 /// * `t1` - First trajectory (list of [longitude, latitude] pairs)
 /// * `t2` - Second trajectory (list of [longitude, latitude] pairs)
-/// * `dist_type` - Distance type: "euclidean" or "spherical"
+/// * `distance_type` - Distance type: "euclidean" or "spherical"
 ///
 /// # Returns
 /// * SSPD distance as f64
@@ -23,23 +23,25 @@ use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 ///
 /// t1 = [[0.0, 0.0], [1.0, 1.0]]
 /// t2 = [[0.0, 1.0], [1.0, 0.0]]
-/// dist = traj_dist_rs.sspd(t1, t2, "euclidean")
+/// dist = traj_dist_rs.sspd(t1, t2, distance_type="euclidean")
 /// ```
 #[gen_stub_pyfunction]
-#[pyfunction]
+#[pyfunction(signature = (t1, t2, *, distance_type))]
 pub fn sspd(
     #[gen_stub(override_type(type_repr="typing.List[typing.List[float]] | numpy.ndarray", imports=("typing", "numpy")))]
     t1: &Bound<'_, PyAny>,
     #[gen_stub(override_type(type_repr="typing.List[typing.List[float]] | numpy.ndarray", imports=("typing", "numpy")))]
     t2: &Bound<'_, PyAny>,
-    dist_type: String,
+    distance_type: &str,
 ) -> PyResult<f64> {
-    // Convert Python objects to PyTrajectoryType
-    let traj1 = PyTrajectoryType::try_from(t1)?;
-    let traj2 = PyTrajectoryType::try_from(t2)?;
-
     // Parse distance type using FromStr
-    let distance_type = crate::binding::parse_distance_type(&dist_type)?;
+    let distance_type = crate::binding::parse_distance_type(distance_type)?;
+
+    // Convert Python objects to PyTrajectoryType
+    let t1 = PyTrajectoryType::try_from(t1)?;
+    let traj1 = t1.view();
+    let t2 = PyTrajectoryType::try_from(t2)?;
+    let traj2 = t2.view();
 
     // SSPD distance requires direct access to trajectory coordinates
     // to compute point-to-segment distances, so we use the CoordSequence version

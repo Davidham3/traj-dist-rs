@@ -13,7 +13,7 @@ use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 /// * `t2` - Second trajectory (list of [x, y] or [longitude, latitude] pairs)
 /// * `use_full_matrix` - If true, compute and return the full DP matrix;
 ///                        if false (default), return None for the matrix to save space
-/// * `dist_type` - Distance type: "euclidean" (default) or "spherical".
+/// * `distance_type` - Distance type: "euclidean" or "spherical".
 ///                 Spherical runs every kernel — edge lengths, point-to-point
 ///                 scores and the projection — on great-circle geometry
 ///
@@ -35,35 +35,37 @@ use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 /// t2 = [[0.1, 0.1], [1.1, 1.1], [2.1, 2.1]]
 ///
 /// # Without matrix
-/// result = traj_dist_rs.edwp(t1, t2, False)
+/// result = traj_dist_rs.edwp(t1, t2, distance_type="euclidean")
 /// print(result.distance)  # Distance value
 /// print(result.matrix)  # None
 ///
 /// # With matrix
-/// result = traj_dist_rs.edwp(t1, t2, True)
+/// result = traj_dist_rs.edwp(t1, t2, distance_type="euclidean", use_full_matrix=True)
 /// print(result.distance)  # Distance value
 /// print(result.matrix)  # numpy array
 ///
 /// # Spherical (geographic [lon, lat] input, metres)
 /// g1 = [[0.000, 0.000], [0.010, 0.005], [0.020, 0.000]]
 /// g2 = [[0.001, 0.001], [0.011, 0.006], [0.021, 0.002]]
-/// result = traj_dist_rs.edwp(g1, g2, dist_type="spherical")
+/// result = traj_dist_rs.edwp(g1, g2, distance_type="spherical")
 /// ```
 #[gen_stub_pyfunction]
-#[pyfunction(signature = (t1, t2, use_full_matrix=false, dist_type="euclidean"))]
+#[pyfunction(signature = (t1, t2, *, distance_type, use_full_matrix=false))]
 pub fn edwp<'py>(
     #[gen_stub(override_type(type_repr="typing.List[typing.List[float]] | numpy.ndarray", imports=("typing", "numpy")))]
     t1: &Bound<'py, PyAny>,
     #[gen_stub(override_type(type_repr="typing.List[typing.List[float]] | numpy.ndarray", imports=("typing", "numpy")))]
     t2: &Bound<'py, PyAny>,
+    distance_type: &str,
     use_full_matrix: bool,
-    dist_type: &str,
 ) -> PyResult<PyDpResult> {
-    let distance_type = crate::binding::parse_distance_type(dist_type)?;
+    let distance_type = crate::binding::parse_distance_type(distance_type)?;
 
     // Convert Python objects to PyTrajectoryType
-    let traj1 = PyTrajectoryType::try_from(t1)?;
-    let traj2 = PyTrajectoryType::try_from(t2)?;
+    let t1 = PyTrajectoryType::try_from(t1)?;
+    let traj1 = t1.view();
+    let t2 = PyTrajectoryType::try_from(t2)?;
+    let traj2 = t2.view();
 
     // Pre-flight the EDwP full-matrix allocation: on huge inputs it would
     // abort the process inside the allocator instead of erroring. The kernel

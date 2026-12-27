@@ -124,8 +124,14 @@ jobs:
           import traj_dist_rs
           traj1 = [[0.0, 0.0], [1.0, 1.0]]
           traj2 = [[0.1, 0.1], [1.1, 1.1]]
-          dist = traj_dist_rs.sspd(traj1, traj2, dist_type='euclidean')
+          dist = traj_dist_rs.sspd(traj1, traj2, distance_type='euclidean')
           print(f'SSPD distance: {dist}')
           assert dist > 0, 'Distance should be positive'
+          try:
+              traj_dist_rs.sspd([], traj2, distance_type='euclidean')
+          except traj_dist_rs.TrajDistError:
+              pass
+          else:
+              raise AssertionError('Empty trajectories must raise TrajDistError')
           print('Basic functionality test passed')
           "

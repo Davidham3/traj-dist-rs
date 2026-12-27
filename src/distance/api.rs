@@ -60,9 +60,7 @@ pub fn is_frechet_distance_at_most<T: CoordSequence, U: CoordSequence>(
     second: &U,
     eps: f64,
 ) -> Result<bool, TrajDistError> {
-    if eps.is_nan() {
-        return Err(TrajDistError::InvalidParams("eps must not be NaN".into()));
-    }
+    validation::frechet_threshold(eps)?;
     validation::pair(
         first,
         second,

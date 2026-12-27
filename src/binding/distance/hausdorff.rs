@@ -7,16 +7,15 @@ use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 /// # Arguments
 /// * `t1` - First trajectory (list of [longitude, latitude] pairs)
 /// * `t2` - Second trajectory (list of [longitude, latitude] pairs)
-/// * `dist_type` - Distance type: "euclidean" or "spherical"
+/// * `distance_type` - Distance type: "euclidean" or "spherical"
 ///
 /// # Returns
 /// * Hausdorff distance as f64
 ///
 /// # Notes
 /// - A one-point trajectory is measured as the distance to that point: both
-///   distance types return the real point-to-point distance rather than the
-///   f64::MAX sentinel. SSPD keeps returning the sentinel for the same input
-///   because it needs a segment on each side
+///   distance types return the real point-to-point distance. Unlike Hausdorff,
+///   SSPD requires at least two points per side.
 ///
 /// # Examples
 /// ```python
@@ -24,23 +23,25 @@ use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 ///
 /// t1 = [[0.0, 0.0], [1.0, 1.0]]
 /// t2 = [[0.0, 1.0], [1.0, 0.0]]
-/// dist = traj_dist_rs.hausdorff(t1, t2, "euclidean")
+/// dist = traj_dist_rs.hausdorff(t1, t2, distance_type="euclidean")
 /// ```
 #[gen_stub_pyfunction]
-#[pyfunction]
+#[pyfunction(signature = (t1, t2, *, distance_type))]
 pub fn hausdorff(
     #[gen_stub(override_type(type_repr="typing.List[typing.List[float]] | numpy.ndarray", imports=("typing", "numpy")))]
     t1: &Bound<'_, PyAny>,
     #[gen_stub(override_type(type_repr="typing.List[typing.List[float]] | numpy.ndarray", imports=("typing", "numpy")))]
     t2: &Bound<'_, PyAny>,
-    dist_type: String,
+    distance_type: &str,
 ) -> PyResult<f64> {
-    // Convert Python objects to PyTrajectoryType
-    let traj1 = PyTrajectoryType::try_from(t1)?;
-    let traj2 = PyTrajectoryType::try_from(t2)?;
-
     // Parse distance type using FromStr
-    let distance_type = crate::binding::parse_distance_type(&dist_type)?;
+    let distance_type = crate::binding::parse_distance_type(distance_type)?;
+
+    // Convert Python objects to PyTrajectoryType
+    let t1 = PyTrajectoryType::try_from(t1)?;
+    let traj1 = t1.view();
+    let t2 = PyTrajectoryType::try_from(t2)?;
+    let traj2 = t2.view();
 
     // Pre-flight the n x m pairwise matrix materialised by the kernel.
     crate::binding::check_matrix_allocation(

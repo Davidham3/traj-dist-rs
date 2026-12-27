@@ -10,8 +10,15 @@ These algorithms are widely used for trajectory similarity search, clustering, a
 All measures except the continuous Frechet distance support both Euclidean (Cartesian) and
 Spherical (Haversine) distance calculations. SOWD is the mirror case: Spherical-only,
 comparing trajectories on a geohash cell lattice in cell-index units.
-The underlying algorithms are implemented in Rust for optimal performance, with Python bindings
-generated using PyO3.
+The underlying algorithms are implemented in Rust, with Python bindings generated using PyO3.
+Where both distance models are available, pass ``distance_type`` explicitly by keyword.
+
+Trajectory inputs may be lists of XY pairs (copied) or aligned, C-contiguous
+NumPy arrays of shape ``(N, 2)`` and dtype ``float64`` (borrowed). The matrix
+APIs borrow C-contiguous ``float64`` cost matrices and contiguous ERP gap arrays.
+Do not modify or resize borrowed arrays or their backing storage during a call.
+Invalid data or distance configuration raises ``TrajDistError``; Python argument
+type errors remain separate.
 
 Supported Algorithms:
 - SSPD (Symmetric Segment-Path Distance) - Euclidean & Spherical
@@ -46,25 +53,25 @@ Examples:
     >>> t2 = [[0.0, 1.0], [1.0, 0.0]]
     >>>
     >>> # Calculate SSPD distance using Euclidean distance
-    >>> distance = traj_dist_rs.sspd(t1, t2, "euclidean")
+    >>> distance = traj_dist_rs.sspd(t1, t2, distance_type="euclidean")
     >>> print(f"SSPD distance: {distance}")
     >>>
     >>> # Calculate DTW distance using Spherical distance (for geographic coordinates)
-    >>> result = traj_dist_rs.dtw(t1, t2, "spherical")
+    >>> result = traj_dist_rs.dtw(t1, t2, distance_type="spherical")
     >>> print(f"DTW distance: {result.distance}")
     >>>
     >>> # Frechet distance (Euclidean only)
     >>> distance = traj_dist_rs.frechet(t1, t2)
     >>> print(f"Frechet distance: {distance}")
     >>>
-    >>> # EDwP distance (Euclidean by default; returns a DpResult like DTW does)
-    >>> result = traj_dist_rs.edwp(t1, t2)
+    >>> # EDwP distance (Euclidean here; returns a DpResult like DTW does)
+    >>> result = traj_dist_rs.edwp(t1, t2, distance_type="euclidean")
     >>> print(f"EDwP distance: {result.distance}")
     >>>
     >>> # Batch computation with Metric API
     >>> import numpy as np
     >>> trajectories = [np.array(t1), np.array(t2)]
-    >>> metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+    >>> metric = traj_dist_rs.Metric.sspd(distance_type="euclidean")
     >>> distances = traj_dist_rs.pdist(trajectories, metric=metric)
     >>> print(f"Pairwise distances: {distances}")
 """
@@ -75,9 +82,10 @@ from importlib.metadata import version
 from ._lib import (
     DpResult,
     Metric,
+    TrajDistError,
     cdist,
-    discret_frechet,
-    discret_frechet_with_matrix,
+    discrete_frechet,
+    discrete_frechet_with_matrix,
     dtw,
     dtw_with_matrix,
     edr,
@@ -85,10 +93,10 @@ from ._lib import (
     edr_compat_traj_dist_with_matrix,
     edr_with_matrix,
     edwp,
+    erp,
     erp_compat_traj_dist,
     erp_compat_traj_dist_with_matrix,
-    erp_standard,
-    erp_standard_with_matrix,
+    erp_with_matrix,
     frechet,
     hausdorff,
     is_frechet_distance_at_most,
@@ -112,12 +120,12 @@ __all__ = [
     "edr_with_matrix",
     "edr_compat_traj_dist",
     "edr_compat_traj_dist_with_matrix",
-    "discret_frechet",
-    "discret_frechet_with_matrix",
+    "discrete_frechet",
+    "discrete_frechet_with_matrix",
     "erp_compat_traj_dist",
     "erp_compat_traj_dist_with_matrix",
-    "erp_standard",
-    "erp_standard_with_matrix",
+    "erp",
+    "erp_with_matrix",
     "edwp",
     "frechet",
     "is_frechet_distance_at_most",
@@ -126,4 +134,5 @@ __all__ = [
     "cdist",
     "Metric",
     "DpResult",
+    "TrajDistError",
 ]

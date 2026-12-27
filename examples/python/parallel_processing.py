@@ -38,7 +38,7 @@ def compute_dtw_sequential(trajs):
         for j, traj2 in enumerate(trajs):
             if i < j:  # Avoid duplicates and self-comparison
                 result = traj_dist_rs.dtw(
-                    traj1, traj2, "euclidean", use_full_matrix=False
+                    traj1, traj2, distance_type="euclidean", use_full_matrix=False
                 )
                 results.append(result.distance)
     return results
@@ -49,7 +49,7 @@ def compute_dtw_parallel(trajs):
 
     def compute_pair(i, j):
         result = traj_dist_rs.dtw(
-            trajs[i], trajs[j], "euclidean", use_full_matrix=False
+            trajs[i], trajs[j], distance_type="euclidean", use_full_matrix=False
         )
         return result.distance
 
@@ -89,24 +89,32 @@ def compute_distance_pairwise(algo_name, trajs, dist_type="euclidean", **kwargs)
 
     def compute_pair(i, j):
         if algo_name == "sspd":
-            return traj_dist_rs.sspd(trajs[i], trajs[j], dist_type)
+            return traj_dist_rs.sspd(trajs[i], trajs[j], distance_type=dist_type)
         elif algo_name == "dtw":
             result = traj_dist_rs.dtw(
-                trajs[i], trajs[j], dist_type, use_full_matrix=False
+                trajs[i], trajs[j], distance_type=dist_type, use_full_matrix=False
             )
             return result.distance
         elif algo_name == "hausdorff":
-            return traj_dist_rs.hausdorff(trajs[i], trajs[j], dist_type)
+            return traj_dist_rs.hausdorff(trajs[i], trajs[j], distance_type=dist_type)
         elif algo_name == "lcss":
             eps = kwargs.get("epsilon", 0.1)
             result = traj_dist_rs.lcss(
-                trajs[i], trajs[j], dist_type, eps, use_full_matrix=False
+                trajs[i],
+                trajs[j],
+                distance_type=dist_type,
+                eps=eps,
+                use_full_matrix=False,
             )
             return result.distance
         elif algo_name == "edr":
             eps = kwargs.get("epsilon", 0.1)
             result = traj_dist_rs.edr(
-                trajs[i], trajs[j], dist_type, eps, use_full_matrix=False
+                trajs[i],
+                trajs[j],
+                distance_type=dist_type,
+                eps=eps,
+                use_full_matrix=False,
             )
             return result.distance
         else:
@@ -135,9 +143,9 @@ print("\n3. Parallel Batch Computation vs Sequential")
 print("-" * 60)
 
 # Sequential pdist
-metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+metric = traj_dist_rs.Metric.sspd(distance_type="euclidean")
 start_time = time.time()
-distances_seq = traj_dist_rs.pdist(trajectories[:20], metric)
+distances_seq = traj_dist_rs.pdist(trajectories[:20], metric, parallel=False)
 seq_time = time.time() - start_time
 print(f"  Sequential pdist (20 trajectories): {seq_time:.3f}s")
 
@@ -158,7 +166,7 @@ def compute_cross_distance(set_a, set_b, dist_type):
     """Compute distance matrix between two trajectory sets."""
 
     def compute_cell(i, j):
-        return traj_dist_rs.sspd(set_a[i], set_b[j], dist_type)
+        return traj_dist_rs.sspd(set_a[i], set_b[j], distance_type=dist_type)
 
     results = Parallel(n_jobs=-1)(
         delayed(compute_cell)(i, j)
@@ -189,7 +197,9 @@ print("-" * 60)
 
 def compute_dtw_with_matrix(i, j, trajs):
     """Compute DTW with full matrix and return DpResult."""
-    result = traj_dist_rs.dtw(trajs[i], trajs[j], "euclidean", use_full_matrix=True)
+    result = traj_dist_rs.dtw(
+        trajs[i], trajs[j], distance_type="euclidean", use_full_matrix=True
+    )
     return result
 
 

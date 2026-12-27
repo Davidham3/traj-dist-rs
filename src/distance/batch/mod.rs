@@ -10,6 +10,11 @@ pub use cdist::cdist;
 pub use metric::{DistanceAlgorithm, Metric};
 pub use pdist::pdist;
 
+#[cfg(feature = "python-binding")]
+pub(crate) use cdist::{cdist_output_len, cdist_validated};
+#[cfg(feature = "python-binding")]
+pub(crate) use pdist::{PdistLengths, pdist_output_len, pdist_validated};
+
 use super::validation;
 use crate::{CoordSequence, TrajDistError, TrajectoryLocation};
 
@@ -31,7 +36,7 @@ fn allocate_output(total: usize) -> Result<Vec<f64>, TrajDistError> {
     Ok(result)
 }
 
-fn validate_entry<T: CoordSequence>(
+pub(crate) fn validate_entry<T: CoordSequence>(
     trajectory: &T,
     metric: &Metric,
     location: TrajectoryLocation,

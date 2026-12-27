@@ -1,4 +1,4 @@
-pub mod discret_frechet;
+pub mod discrete_frechet;
 pub mod dtw;
 pub mod edr;
 pub mod edwp;

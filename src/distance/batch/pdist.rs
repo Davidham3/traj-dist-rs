@@ -26,34 +26,65 @@ pub fn pdist<T: CoordSequence + Sync>(
             "pdist requires at least two trajectories".into(),
         ));
     }
-    let total = validation::output_len(if n % 2 == 0 {
+    let total = pdist_output_len(n)?;
+    let mut lengths = PdistLengths::default();
+    for (index, trajectory) in trajectories.iter().enumerate() {
+        lengths.observe(
+            index,
+            validate_entry(trajectory, metric, TrajectoryLocation::Collection { index })?,
+        );
+    }
+    pdist_validated(trajectories, metric, options, total, lengths)
+}
+
+/// Requires at least two trajectories, checked by the caller.
+pub(crate) fn pdist_output_len(n: usize) -> Result<usize, TrajDistError> {
+    validation::output_len(if n % 2 == 0 {
         (n / 2).checked_mul(n - 1)
     } else {
         n.checked_mul((n - 1) / 2)
-    })?;
-    let mut largest = 0;
-    let mut next_largest = 0;
-    let mut max_second = 0;
-    for (index, trajectory) in trajectories.iter().enumerate() {
-        let len = validate_entry(trajectory, metric, TrajectoryLocation::Collection { index })?;
+    })
+}
+
+#[derive(Default)]
+pub(crate) struct PdistLengths {
+    largest: usize,
+    next_largest: usize,
+    max_second: usize,
+}
+
+impl PdistLengths {
+    pub(crate) fn observe(&mut self, index: usize, len: usize) {
         if index > 0 {
-            max_second = max_second.max(len);
+            self.max_second = self.max_second.max(len);
         }
-        if len >= largest {
-            next_largest = largest;
-            largest = len;
+        if len >= self.largest {
+            self.next_largest = self.largest;
+            self.largest = len;
         } else {
-            next_largest = next_largest.max(len);
+            self.next_largest = self.next_largest.max(len);
         }
     }
+}
+
+/// Internal execution: callers must check cardinality/output size and validate
+/// each trajectory in order, feeding its validated length into `lengths`.
+pub(crate) fn pdist_validated<T: CoordSequence + Sync>(
+    trajectories: &[T],
+    metric: &Metric,
+    options: BatchOptions,
+    total: usize,
+    lengths: PdistLengths,
+) -> Result<Vec<f64>, TrajDistError> {
+    let n = trajectories.len();
     // The quadratic workspaces are symmetric in storage shape, so their worst
     // case is the two largest distinct entries. Rolling kernels only allocate
     // rows for the right side, which can never be collection index 0.
     let (max_left_len, max_right_len) = match metric.algorithm() {
         crate::DistanceAlgorithm::Sspd
         | crate::DistanceAlgorithm::Hausdorff
-        | crate::DistanceAlgorithm::Frechet => (next_largest, largest),
-        _ => (1, max_second),
+        | crate::DistanceAlgorithm::Frechet => (lengths.next_largest, lengths.largest),
+        _ => (1, lengths.max_second),
     };
     validation::working_shape(
         max_left_len,

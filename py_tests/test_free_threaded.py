@@ -181,42 +181,59 @@ def trajectories():
 # Runs everywhere: the answer must not depend on how calls are interleaved.
 # ---------------------------------------------------------------------------
 
-#: name -> callable(pair of trajectories). Argument order follows the generated
-#: stubs, where ``dist_type`` precedes the algorithm-specific hyperparameters.
+#: name -> callable(pair of trajectories) with explicit geometry where required.
 SINGLE_PAIR_ALGORITHMS = [
-    ("sspd", lambda a, b: traj_dist_rs.sspd(a, b, "euclidean")),
-    ("sspd_spherical", lambda a, b: traj_dist_rs.sspd(a, b, "spherical")),
-    ("hausdorff", lambda a, b: traj_dist_rs.hausdorff(a, b, "euclidean")),
+    ("sspd", lambda a, b: traj_dist_rs.sspd(a, b, distance_type="euclidean")),
+    ("sspd_spherical", lambda a, b: traj_dist_rs.sspd(a, b, distance_type="spherical")),
+    ("hausdorff", lambda a, b: traj_dist_rs.hausdorff(a, b, distance_type="euclidean")),
     (
         "hausdorff_spherical",
-        lambda a, b: traj_dist_rs.hausdorff(a, b, "spherical"),
+        lambda a, b: traj_dist_rs.hausdorff(a, b, distance_type="spherical"),
     ),
-    ("dtw", lambda a, b: traj_dist_rs.dtw(a, b, "euclidean").distance),
+    ("dtw", lambda a, b: traj_dist_rs.dtw(a, b, distance_type="euclidean").distance),
     (
-        "discret_frechet",
-        lambda a, b: traj_dist_rs.discret_frechet(a, b, "euclidean").distance,
+        "discrete_frechet",
+        lambda a, b: (
+            traj_dist_rs.discrete_frechet(a, b, distance_type="euclidean").distance
+        ),
     ),
     (
         "discret_frechet_spherical",
-        lambda a, b: traj_dist_rs.discret_frechet(a, b, "spherical").distance,
+        lambda a, b: (
+            traj_dist_rs.discrete_frechet(a, b, distance_type="spherical").distance
+        ),
     ),
     ("frechet", lambda a, b: traj_dist_rs.frechet(a, b)),
-    ("lcss", lambda a, b: traj_dist_rs.lcss(a, b, "euclidean", 5.0).distance),
-    ("edr", lambda a, b: traj_dist_rs.edr(a, b, "euclidean", 5.0).distance),
     (
-        "erp_standard",
-        lambda a, b: traj_dist_rs.erp_standard(a, b, "euclidean", [0.0, 0.0]).distance,
+        "lcss",
+        lambda a, b: (
+            traj_dist_rs.lcss(a, b, distance_type="euclidean", eps=5.0).distance
+        ),
+    ),
+    (
+        "edr",
+        lambda a, b: (
+            traj_dist_rs.edr(a, b, distance_type="euclidean", eps=5.0).distance
+        ),
+    ),
+    (
+        "erp",
+        lambda a, b: (
+            traj_dist_rs.erp(a, b, distance_type="euclidean", g=[0.0, 0.0]).distance
+        ),
     ),
     (
         "erp_compat_traj_dist",
         lambda a, b: (
-            traj_dist_rs.erp_compat_traj_dist(a, b, "euclidean", [0.0, 0.0]).distance
+            traj_dist_rs.erp_compat_traj_dist(
+                a, b, distance_type="euclidean", g=[0.0, 0.0]
+            ).distance
         ),
     ),
-    ("edwp", lambda a, b: traj_dist_rs.edwp(a, b).distance),
+    ("edwp", lambda a, b: traj_dist_rs.edwp(a, b, distance_type="euclidean").distance),
     (
         "edwp_spherical",
-        lambda a, b: traj_dist_rs.edwp(a, b, dist_type="spherical").distance,
+        lambda a, b: traj_dist_rs.edwp(a, b, distance_type="spherical").distance,
     ),
     (
         "frechet_decision",
@@ -268,7 +285,7 @@ class TestConcurrentResultsMatchSequential:
             )
             for k in range(10)
         ]
-        call = lambda a, b: traj_dist_rs.sspd(a, b, "spherical")  # noqa: E731
+        call = lambda a, b: traj_dist_rs.sspd(a, b, distance_type="spherical")  # noqa: E731
         sequential = [call(a, b) for a, b in pairs]
         assert all(np.isfinite(d) for d in sequential), sequential
 
@@ -285,24 +302,54 @@ class TestConcurrentResultsMatchSequential:
         residual.
         """
         algos = [
-            ("sspd", lambda t: traj_dist_rs.sspd(t, t, "euclidean")),
-            ("sspd_spherical", lambda t: traj_dist_rs.sspd(t, t, "spherical")),
-            ("hausdorff", lambda t: traj_dist_rs.hausdorff(t, t, "euclidean")),
-            ("dtw", lambda t: traj_dist_rs.dtw(t, t, "euclidean").distance),
+            ("sspd", lambda t: traj_dist_rs.sspd(t, t, distance_type="euclidean")),
             (
-                "discret_frechet",
-                lambda t: traj_dist_rs.discret_frechet(t, t, "euclidean").distance,
+                "sspd_spherical",
+                lambda t: traj_dist_rs.sspd(t, t, distance_type="spherical"),
+            ),
+            (
+                "hausdorff",
+                lambda t: traj_dist_rs.hausdorff(t, t, distance_type="euclidean"),
+            ),
+            (
+                "dtw",
+                lambda t: traj_dist_rs.dtw(t, t, distance_type="euclidean").distance,
+            ),
+            (
+                "discrete_frechet",
+                lambda t: (
+                    traj_dist_rs.discrete_frechet(
+                        t, t, distance_type="euclidean"
+                    ).distance
+                ),
             ),
             (
                 "discret_frechet_spherical",
-                lambda t: traj_dist_rs.discret_frechet(t, t, "spherical").distance,
+                lambda t: (
+                    traj_dist_rs.discrete_frechet(
+                        t, t, distance_type="spherical"
+                    ).distance
+                ),
             ),
-            ("lcss", lambda t: traj_dist_rs.lcss(t, t, "euclidean", 5.0).distance),
-            ("edr", lambda t: traj_dist_rs.edr(t, t, "euclidean", 5.0).distance),
-            ("edwp", lambda t: traj_dist_rs.edwp(t, t).distance),
+            (
+                "lcss",
+                lambda t: (
+                    traj_dist_rs.lcss(t, t, distance_type="euclidean", eps=5.0).distance
+                ),
+            ),
+            (
+                "edr",
+                lambda t: (
+                    traj_dist_rs.edr(t, t, distance_type="euclidean", eps=5.0).distance
+                ),
+            ),
+            (
+                "edwp",
+                lambda t: traj_dist_rs.edwp(t, t, distance_type="euclidean").distance,
+            ),
             (
                 "edwp_spherical",
-                lambda t: traj_dist_rs.edwp(t, t, dist_type="spherical").distance,
+                lambda t: traj_dist_rs.edwp(t, t, distance_type="spherical").distance,
             ),
         ]
         jobs = [(name, fn, t) for name, fn in algos for t in trajectories]
@@ -315,7 +362,7 @@ class TestConcurrentResultsMatchSequential:
 
     def test_batch_pdist_is_reproducible_across_threads(self, trajectories):
         """Many batch calls in flight, sharing one Metric and one global Rayon pool."""
-        metric = traj_dist_rs.Metric.dtw(type_d="euclidean")
+        metric = traj_dist_rs.Metric.dtw(distance_type="euclidean")
         reference = traj_dist_rs.pdist(trajectories, metric=metric, parallel=False)
         flags = [parallel for parallel in (False, True)] * 6
 
@@ -383,15 +430,19 @@ class TestConcurrentResultsMatchSequential:
         being computed. Copy the array if it might move.
         """
         snapshots = [array.copy() for array in trajectories]
-        metric = traj_dist_rs.Metric.dtw(type_d="euclidean")
+        metric = traj_dist_rs.Metric.dtw(distance_type="euclidean")
 
         def call(_):
             traj_dist_rs.pdist(trajectories, metric=metric, parallel=True)
             traj_dist_rs.cdist(
                 trajectories[:4], trajectories[4:], metric=metric, parallel=True
             )
-            traj_dist_rs.dtw(trajectories[0], trajectories[1], "euclidean")
-            return traj_dist_rs.sspd(trajectories[2], trajectories[3], "euclidean")
+            traj_dist_rs.dtw(
+                trajectories[0], trajectories[1], distance_type="euclidean"
+            )
+            return traj_dist_rs.sspd(
+                trajectories[2], trajectories[3], distance_type="euclidean"
+            )
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
             list(pool.map(call, range(50)))
@@ -415,7 +466,7 @@ class TestSharedPyclassObjects:
     def test_dp_result_fields_survive_concurrent_reads(self):
         """``DpResult`` is read-only, but concurrent reads still have to agree."""
         a, b = make_traj(11, 60), make_traj(12, 64)
-        result = traj_dist_rs.dtw(a, b, "euclidean", use_full_matrix=True)
+        result = traj_dist_rs.dtw(a, b, distance_type="euclidean", use_full_matrix=True)
         expected_distance = result.distance
         expected_matrix = result.matrix.copy()
 
@@ -438,7 +489,7 @@ class TestSharedPyclassObjects:
         waiting for a user who mutates the array they were handed.
         """
         a, b = make_traj(13, 60), make_traj(14, 64)
-        result = traj_dist_rs.dtw(a, b, "euclidean", use_full_matrix=True)
+        result = traj_dist_rs.dtw(a, b, distance_type="euclidean", use_full_matrix=True)
         first = result.matrix
         second = result.matrix
         assert first is not second
@@ -455,15 +506,15 @@ class TestSharedPyclassObjects:
         multi-threaded inside Rust, which is the shape a user's code takes.
         """
         metrics = [
-            traj_dist_rs.Metric.sspd(type_d="euclidean"),
-            traj_dist_rs.Metric.dtw(type_d="spherical"),
-            traj_dist_rs.Metric.hausdorff(type_d="euclidean"),
-            traj_dist_rs.Metric.lcss(eps=5.0, type_d="euclidean"),
-            traj_dist_rs.Metric.edr(eps=5.0, type_d="euclidean"),
-            traj_dist_rs.Metric.erp(g=[0.0, 0.0], type_d="euclidean"),
-            traj_dist_rs.Metric.edwp(),
-            traj_dist_rs.Metric.discret_frechet(type_d="spherical"),
-            traj_dist_rs.Metric.edwp(type_d="spherical"),
+            traj_dist_rs.Metric.sspd(distance_type="euclidean"),
+            traj_dist_rs.Metric.dtw(distance_type="spherical"),
+            traj_dist_rs.Metric.hausdorff(distance_type="euclidean"),
+            traj_dist_rs.Metric.lcss(eps=5.0, distance_type="euclidean"),
+            traj_dist_rs.Metric.edr(eps=5.0, distance_type="euclidean"),
+            traj_dist_rs.Metric.erp(g=[0.0, 0.0], distance_type="euclidean"),
+            traj_dist_rs.Metric.edwp(distance_type="euclidean"),
+            traj_dist_rs.Metric.discrete_frechet(distance_type="spherical"),
+            traj_dist_rs.Metric.edwp(distance_type="spherical"),
             traj_dist_rs.Metric.frechet(),
         ]
         expected = {
@@ -497,7 +548,9 @@ class TestSharedPyclassObjects:
         """``__reduce__`` and the bincode decoder running on many threads at once."""
         a, b = make_traj(15, 60), make_traj(16, 64)
         payloads = [
-            pickle.dumps(traj_dist_rs.dtw(a, b, "euclidean", use_full_matrix=True))
+            pickle.dumps(
+                traj_dist_rs.dtw(a, b, distance_type="euclidean", use_full_matrix=True)
+            )
             for _ in range(200)
         ]
 
@@ -516,7 +569,9 @@ class TestSharedPyclassObjects:
         payload decoded 100 times in parallel must be rejected every time.
         """
         a, b = make_traj(17, 60), make_traj(18, 64)
-        handler, args, _ = traj_dist_rs.dtw(a, b, "euclidean").__reduce__()
+        handler, args, _ = traj_dist_rs.dtw(
+            a, b, distance_type="euclidean"
+        ).__reduce__()
         # getattr, not `handler.__name`: the decoder's dunder name is private-name
         # mangled inside a class body, so the attribute would not be found.
         decode_pickle = getattr(_lib, "__dp_result_from_pickle")
@@ -549,7 +604,9 @@ class TestSharedPyclassObjects:
         a, b = make_traj(19, 80), make_traj(20, 90)
 
         def build_and_read(_):
-            result = traj_dist_rs.dtw(a, b, "euclidean", use_full_matrix=True)
+            result = traj_dist_rs.dtw(
+                a, b, distance_type="euclidean", use_full_matrix=True
+            )
             return result.distance, float(np.asarray(result.matrix).sum())
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
@@ -571,7 +628,7 @@ class TestProgressAndWarningPaths:
         """``show_progress=True`` with ``parallel=True`` is the one place a Rust
         object is shared across rayon workers: ``SyncProgressRef``, which derives
         ``Sync`` rather than asserting it."""
-        metric = traj_dist_rs.Metric.dtw(type_d="euclidean")
+        metric = traj_dist_rs.Metric.dtw(distance_type="euclidean")
         reference = traj_dist_rs.pdist(trajectories, metric=metric, parallel=True)
 
         def call(parallel):
@@ -590,7 +647,7 @@ class TestProgressAndWarningPaths:
     @needs_overlap
     def test_cdist_with_progress_matches_without(self, trajectories):
         """cdist drives its progress bar per row instead of per pair."""
-        metric = traj_dist_rs.Metric.hausdorff(type_d="euclidean")
+        metric = traj_dist_rs.Metric.hausdorff(distance_type="euclidean")
         reference = traj_dist_rs.cdist(trajectories, trajectories, metric=metric)
 
         def call(parallel):
@@ -617,11 +674,15 @@ class TestProgressAndWarningPaths:
 REJECTIONS = [
     (
         "lcss_negative_eps",
-        lambda: traj_dist_rs.lcss([[0.0, 0.0]], [[1.0, 1.0]], "euclidean", -1.0),
+        lambda: traj_dist_rs.lcss(
+            [[0.0, 0.0]], [[1.0, 1.0]], distance_type="euclidean", eps=-1.0
+        ),
     ),
     (
         "edr_nan_eps",
-        lambda: traj_dist_rs.edr([[0.0, 0.0]], [[1.0, 1.0]], "euclidean", float("nan")),
+        lambda: traj_dist_rs.edr(
+            [[0.0, 0.0]], [[1.0, 1.0]], distance_type="euclidean", eps=float("nan")
+        ),
     ),
     (
         "frechet_nan_threshold",
@@ -631,11 +692,13 @@ REJECTIONS = [
     ),
     (
         "metric_erp_short_g",
-        lambda: traj_dist_rs.Metric.erp(g=[0.0], type_d="euclidean"),
+        lambda: traj_dist_rs.Metric.erp(g=[0.0], distance_type="euclidean"),
     ),
     (
         "metric_erp_nan_g",
-        lambda: traj_dist_rs.Metric.erp(g=[float("nan"), 0.0], type_d="euclidean"),
+        lambda: traj_dist_rs.Metric.erp(
+            g=[float("nan"), 0.0], distance_type="euclidean"
+        ),
     ),
 ]
 
@@ -643,19 +706,19 @@ REJECTIONS = [
 def _outcome(call):
     try:
         call()
-    except ValueError:
-        return "ValueError"
+    except traj_dist_rs.TrajDistError:
+        return "TrajDistError"
     except Exception as exc:  # pragma: no cover - would be a contract break
         return f"other:{type(exc).__name__}"
     return "no-error"
 
 
 @pytest.mark.parametrize("name,call", REJECTIONS, ids=[name for name, _ in REJECTIONS])
-def test_rejections_are_still_value_errors_under_a_thread_pool(name, call):
+def test_rejections_are_typed_under_a_thread_pool(name, call):
     with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
         outcomes = list(pool.map(lambda _: _outcome(call), range(24)))
 
-    assert outcomes == ["ValueError"] * 24, (
+    assert outcomes == ["TrajDistError"] * 24, (
         f"{name} stopped rejecting cleanly: {outcomes}"
     )
 
@@ -774,7 +837,7 @@ class TestGilContract:
         def workload():
             total = 0.0
             for _ in range(120):
-                total += traj_dist_rs.dtw(a, b, "euclidean").distance
+                total += traj_dist_rs.dtw(a, b, distance_type="euclidean").distance
             return total
 
         def run(workers):

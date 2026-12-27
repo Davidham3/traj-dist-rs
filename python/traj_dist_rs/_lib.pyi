@@ -55,75 +55,65 @@ class Metric:
     """
     def __new__(cls) -> Metric: ...
     @staticmethod
-    def sspd(type_d: builtins.str = "euclidean") -> Metric:
+    def sspd(*, distance_type: builtins.str) -> Metric:
         r"""
         Symmetric Segment-Path Distance.
         """
     @staticmethod
-    def dtw(type_d: builtins.str = "euclidean") -> Metric:
+    def dtw(*, distance_type: builtins.str) -> Metric:
         r"""
         Dynamic Time Warping.
         """
     @staticmethod
-    def hausdorff(type_d: builtins.str = "euclidean") -> Metric:
+    def hausdorff(*, distance_type: builtins.str) -> Metric:
         r"""
         Hausdorff Distance.
         """
     @staticmethod
-    def discret_frechet(type_d: builtins.str = "euclidean") -> Metric:
+    def discrete_frechet(*, distance_type: builtins.str) -> Metric:
         r"""
         Discrete Frechet Distance.
         """
     @staticmethod
-    def lcss(eps: builtins.float, type_d: builtins.str = "euclidean") -> Metric:
+    def lcss(eps: builtins.float, *, distance_type: builtins.str) -> Metric:
         r"""
-        Longest Common Subsequence.
+        Normalized Longest Common Subsequence with inclusive scalar matching.
         """
     @staticmethod
-    def edr(eps: builtins.float, type_d: builtins.str = "euclidean") -> Metric:
+    def edr(eps: builtins.float, *, distance_type: builtins.str) -> Metric:
         r"""
-        Edit Distance on Real sequence (paper-faithful: index base case,
-        `<= eps` matching; may return larger values than traj-dist).
+        Raw Edit Distance on Real sequences. Both planar axes must be within
+        `eps`; spherical mode compares Haversine metres inclusively.
         """
     @staticmethod
-    def edr_compat_traj_dist(
-        eps: builtins.float, type_d: builtins.str = "euclidean"
-    ) -> Metric:
+    def edr_compat_traj_dist(eps: builtins.float, *, distance_type: builtins.str) -> Metric:
         r"""
         EDR compatible with the original traj-dist library (zero-initialized
         boundary, strict `<` matching; can be smaller than the paper EDR).
         """
     @staticmethod
-    def erp(
-        g: typing.Sequence[builtins.float], type_d: builtins.str = "euclidean"
-    ) -> Metric:
+    def erp(g: typing.Sequence[builtins.float], *, distance_type: builtins.str) -> Metric:
         r"""
         Edit distance with Real Penalty.
 
-        `g` is required: there is no default gap point, and `None` is rejected here
-        even though the single-pair `erp_standard()` resolves `None` to the centroid
-        of both trajectories. Use `[0.0, 0.0]` to match the default of upstream
-        traj-dist's `erp()`.
+        Pass an explicit two-coordinate gap point `g`, just as for `erp`.
         """
     @staticmethod
-    def erp_compat_traj_dist(
-        g: typing.Sequence[builtins.float], type_d: builtins.str = "euclidean"
-    ) -> Metric:
+    def erp_compat_traj_dist(g: typing.Sequence[builtins.float], *, distance_type: builtins.str) -> Metric:
         r"""
         ERP compatible with the original traj-dist library (the original
         gap-penalty normalization; can differ from the standard ERP).
 
-        `g` is required: there is no default gap point. Use `[0.0, 0.0]` to match
-        the default of upstream traj-dist's `erp(g=None)` and of the single-pair
-        `erp_compat_traj_dist` function.
+        Pass an explicit gap point `g`. Use `[0.0, 0.0]` to match the default of
+        upstream traj-dist's `erp(g=None)`.
         """
     @staticmethod
-    def edwp(type_d: builtins.str = "euclidean") -> Metric:
+    def edwp(*, distance_type: builtins.str) -> Metric:
         r"""
         Edit Distance with Projections.
 
         EDwP is designed for trajectories with inconsistent sampling rates.
-        With `type_d="spherical"` every kernel of the DP — edge lengths,
+        With `distance_type="spherical"` every kernel of the DP — edge lengths,
         point-to-point scores and the point-to-segment projection — runs on
         great-circle geometry.
         """
@@ -143,13 +133,17 @@ class Metric:
         SOWD (Symmetrized One-Way Distance) on a geohash-aligned cell lattice.
 
         `precision` is the geohash precision (1..=12); distances are in
-        cell-index units, not metres. SOWD only accepts `type_d="spherical"`:
-        it grids lon/lat coordinates onto the lattice (pre-converted integer
-        cell paths are served by the Rust API, see the SOWD docs).
+        cell-index units, not metres. SOWD grids spherical lon/lat coordinates onto the lattice.
 
         With `pdist`/`cdist` the whole batch is rasterized onto one shared
         lattice, so matrix entries stay comparable across the batch.
         """
+
+class TrajDistError(builtins.ValueError):
+    r"""
+    Invalid trajectory-distance inputs or a computation that cannot return a finite distance.
+    """
+    ...
 
 def __dp_result_from_pickle(data: bytes) -> DpResult:
     r"""
@@ -163,13 +157,7 @@ def __dp_result_from_pickle(data: bytes) -> DpResult:
     trailing bytes after the value are rejected as well.
     """
 
-def cdist(
-    trajectories_a: typing.Sequence[typing.List[typing.List[float]] | numpy.ndarray],
-    trajectories_b: typing.Sequence[typing.List[typing.List[float]] | numpy.ndarray],
-    metric: Metric,
-    parallel: builtins.bool = True,
-    show_progress: builtins.bool = False,
-) -> numpy.typing.NDArray[numpy.float64]:
+def cdist(trajectories_a: typing.Iterable[typing.List[typing.List[float]] | numpy.ndarray], trajectories_b: typing.Iterable[typing.List[typing.List[float]] | numpy.ndarray], metric: Metric, *, parallel: builtins.bool = True, show_progress: builtins.bool = False) -> numpy.typing.NDArray[numpy.float64]:
     r"""
     Compute distances between two trajectory collections
 
@@ -213,7 +201,7 @@ def cdist(
     import numpy as np
 
     # Create metric configuration
-    metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+    metric = traj_dist_rs.Metric.sspd(distance_type="euclidean")
 
     # Using numpy arrays (zero-copy)
     trajectories_a = [
@@ -239,7 +227,7 @@ def cdist(
     distances = traj_dist_rs.cdist(trajectories_a, trajectories_b, metric=metric)
 
     # Using ERP with gap point parameter
-    metric_erp = traj_dist_rs.Metric.erp(g=[0.0, 1.0], type_d="euclidean")
+    metric_erp = traj_dist_rs.Metric.erp(g=[0.0, 1.0], distance_type="euclidean")
     distances = traj_dist_rs.cdist(trajectories_a, trajectories_b, metric=metric_erp)
 
     # With progress bar
@@ -247,12 +235,7 @@ def cdist(
     ```
     """
 
-def discret_frechet(
-    t1: typing.List[typing.List[float]] | numpy.ndarray,
-    t2: typing.List[typing.List[float]] | numpy.ndarray,
-    dist_type: builtins.str,
-    use_full_matrix: builtins.bool = False,
-) -> DpResult:
+def discrete_frechet(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[typing.List[float]] | numpy.ndarray, *, distance_type: builtins.str, use_full_matrix: builtins.bool = False) -> DpResult:
     r"""
     Compute the Discret Frechet distance between two trajectories
 
@@ -262,7 +245,7 @@ def discret_frechet(
     # Arguments
     * `t1` - First trajectory (list of [longitude, latitude] pairs)
     * `t2` - Second trajectory (list of [longitude, latitude] pairs)
-    * `dist_type` - Distance type: "euclidean" or "spherical" (spherical runs
+    * `distance_type` - Distance type: "euclidean" or "spherical" (spherical runs
                     the same DP over Haversine point distances)
     * `use_full_matrix` - If true, compute and return the full DP matrix;
                            if false (default), return None for the matrix to save space
@@ -278,18 +261,16 @@ def discret_frechet(
 
     t1 = [[0.0, 0.0], [1.0, 1.0]]
     t2 = [[0.0, 1.0], [1.0, 0.0]]
-    result = traj_dist_rs.discret_frechet(t1, t2, "euclidean")
+    result = traj_dist_rs.discrete_frechet(t1, t2, distance_type="euclidean")
     print(result.distance)  # Distance value
     print(result.matrix)  # None
 
-    result = traj_dist_rs.discret_frechet(t1, t2, "euclidean", True)
+    result = traj_dist_rs.discrete_frechet(t1, t2, distance_type="euclidean", True)
     print(result.matrix)  # numpy array
     ```
     """
 
-def discret_frechet_with_matrix(
-    distance_matrix: numpy.ndarray, use_full_matrix: builtins.bool = False
-) -> DpResult:
+def discrete_frechet_with_matrix(distance_matrix: numpy.ndarray, use_full_matrix: builtins.bool = False) -> DpResult:
     r"""
     Compute the Discret Frechet distance using a precomputed distance matrix
 
@@ -318,29 +299,24 @@ def discret_frechet_with_matrix(
     ])
 
     # Without matrix
-    result = traj_dist_rs.discret_frechet_with_matrix(dist_matrix)
+    result = traj_dist_rs.discrete_frechet_with_matrix(dist_matrix)
     print(result.distance)  # Distance value
     print(result.matrix)  # None
 
     # With matrix
-    result = traj_dist_rs.discret_frechet_with_matrix(dist_matrix, use_full_matrix=True)
+    result = traj_dist_rs.discrete_frechet_with_matrix(dist_matrix, use_full_matrix=True)
     print(result.matrix)  # numpy array
     ```
     """
 
-def dtw(
-    t1: typing.List[typing.List[float]] | numpy.ndarray,
-    t2: typing.List[typing.List[float]] | numpy.ndarray,
-    dist_type: builtins.str,
-    use_full_matrix: builtins.bool = False,
-) -> DpResult:
+def dtw(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[typing.List[float]] | numpy.ndarray, *, distance_type: builtins.str, use_full_matrix: builtins.bool = False) -> DpResult:
     r"""
     Compute the DTW (Dynamic Time Warping) distance between two trajectories
 
     # Arguments
     * `t1` - First trajectory (list of [longitude, latitude] pairs)
     * `t2` - Second trajectory (list of [longitude, latitude] pairs)
-    * `dist_type` - Distance type: "euclidean" or "spherical"
+    * `distance_type` - Distance type: "euclidean" or "spherical"
     * `use_full_matrix` - If true, compute and return the full DP matrix;
                            if false (default), return None for the matrix to save space
 
@@ -357,20 +333,18 @@ def dtw(
     t2 = [[0.0, 1.0], [1.0, 0.0]]
 
     # Without matrix
-    result = traj_dist_rs.dtw(t1, t2, "euclidean")
+    result = traj_dist_rs.dtw(t1, t2, distance_type="euclidean")
     print(result.distance)  # Distance value
     print(result.matrix)  # None
 
     # With matrix
-    result = traj_dist_rs.dtw(t1, t2, "euclidean", True)
+    result = traj_dist_rs.dtw(t1, t2, distance_type="euclidean", True)
     print(result.distance)  # Distance value
     print(result.matrix)  # numpy array
     ```
     """
 
-def dtw_with_matrix(
-    distance_matrix: numpy.ndarray, use_full_matrix: builtins.bool = False
-) -> DpResult:
+def dtw_with_matrix(distance_matrix: numpy.ndarray, use_full_matrix: builtins.bool = False) -> DpResult:
     r"""
     Compute the DTW (Dynamic Time Warping) distance using a precomputed distance matrix
 
@@ -417,37 +391,28 @@ def dtw_with_matrix(
     ```
     """
 
-def edr(
-    t1: typing.List[typing.List[float]] | numpy.ndarray,
-    t2: typing.List[typing.List[float]] | numpy.ndarray,
-    dist_type: builtins.str,
-    eps: builtins.float,
-    use_full_matrix: builtins.bool = False,
-) -> DpResult:
+def edr(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[typing.List[float]] | numpy.ndarray, eps: builtins.float, *, distance_type: builtins.str, use_full_matrix: builtins.bool = False) -> DpResult:
     r"""
     Compute the EDR (Edit Distance on Real sequence) distance between two trajectories
 
     EDR is a distance measure for trajectories that allows for gaps in the matching.
-    It uses a threshold `eps` to determine if two points match.
-    The distance is normalized by the maximum length of the two trajectories.
-
-    This is the paper-faithful convention (Chen et al., SIGMOD 2005, Definition 2):
-    the DP base case is `pi[i][0] = i`, `pi[0][j] = j` and points match when the
-    distance is `<= eps`. The original traj-dist library uses a different,
-    zero-initialized convention that makes skipping leading points free and can
-    return smaller values; use `edr_compat_traj_dist` to reproduce it exactly.
+    Return the raw edit count (Chen et al., SIGMOD 2005, Definitions 1–2).
+    The DP boundaries are `pi[i][0] = i` and `pi[0][j] = j`. In planar mode
+    both axis differences must be at most `eps`; spherical mode compares the
+    great-circle distance in metres to `eps` inclusively.
+    `edr_compat_traj_dist` preserves the original traj-dist convention.
 
     # Arguments
     * `t1` - First trajectory (list of [longitude, latitude] pairs)
     * `t2` - Second trajectory (list of [longitude, latitude] pairs)
-    * `dist_type` - Distance type: "euclidean" or "spherical"
+    * `distance_type` - Distance type: "euclidean" or "spherical"
     * `eps` - Epsilon threshold for matching points
     * `use_full_matrix` - If true, compute and return the full DP matrix;
                            if false (default), return None for the matrix to save space
 
     # Returns
     * A `DpResult` object with two properties:
-      - `distance`: EDR distance as f64 (normalized to [0, 1])
+      - `distance`: raw edit count as f64 (equal to the final DP cell)
       - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
 
     # Examples
@@ -456,22 +421,16 @@ def edr(
 
     t1 = [[0.0, 0.0], [1.0, 1.0]]
     t2 = [[0.0, 1.0], [1.0, 0.0]]
-    result = traj_dist_rs.edr(t1, t2, "euclidean", eps=0.5)
+    result = traj_dist_rs.edr(t1, t2, eps=0.5, distance_type="euclidean")
     print(result.distance)  # Distance value
     print(result.matrix)  # None
 
-    result = traj_dist_rs.edr(t1, t2, "euclidean", eps=0.5, use_full_matrix=True)
+    result = traj_dist_rs.edr(t1, t2, eps=0.5, distance_type="euclidean", use_full_matrix=True)
     print(result.matrix)  # numpy array
     ```
     """
 
-def edr_compat_traj_dist(
-    t1: typing.List[typing.List[float]] | numpy.ndarray,
-    t2: typing.List[typing.List[float]] | numpy.ndarray,
-    dist_type: builtins.str,
-    eps: builtins.float,
-    use_full_matrix: builtins.bool = False,
-) -> DpResult:
+def edr_compat_traj_dist(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[typing.List[float]] | numpy.ndarray, eps: builtins.float, *, distance_type: builtins.str, use_full_matrix: builtins.bool = False) -> DpResult:
     r"""
     Compute the traj-dist compatible EDR distance between two trajectories
 
@@ -483,7 +442,7 @@ def edr_compat_traj_dist(
     # Arguments
     * `t1` - First trajectory (list of [longitude, latitude] pairs)
     * `t2` - Second trajectory (list of [longitude, latitude] pairs)
-    * `dist_type` - Distance type: "euclidean" or "spherical"
+    * `distance_type` - Distance type: "euclidean" or "spherical"
     * `eps` - Epsilon threshold for matching points
     * `use_full_matrix` - If true, compute and return the full DP matrix;
                            if false (default), return None for the matrix to save space
@@ -499,16 +458,12 @@ def edr_compat_traj_dist(
 
     t1 = [[0.0, 0.0], [10.0, 0.0], [11.0, 0.0]]
     t2 = [[10.0, 0.0], [11.0, 0.0]]
-    result = traj_dist_rs.edr_compat_traj_dist(t1, t2, "euclidean", eps=0.5)
+    result = traj_dist_rs.edr_compat_traj_dist(t1, t2, eps=0.5, distance_type="euclidean")
     print(result.distance)  # 0.0: the leading point is free under this convention
     ```
     """
 
-def edr_compat_traj_dist_with_matrix(
-    distance_matrix: numpy.ndarray,
-    eps: builtins.float,
-    use_full_matrix: builtins.bool = False,
-) -> DpResult:
+def edr_compat_traj_dist_with_matrix(distance_matrix: numpy.ndarray, eps: builtins.float, use_full_matrix: builtins.bool = False) -> DpResult:
     r"""
     Compute the traj-dist compatible EDR distance using a precomputed distance matrix
 
@@ -528,16 +483,12 @@ def edr_compat_traj_dist_with_matrix(
       - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
     """
 
-def edr_with_matrix(
-    distance_matrix: numpy.ndarray,
-    eps: builtins.float,
-    use_full_matrix: builtins.bool = False,
-) -> DpResult:
+def edr_with_matrix(distance_matrix: numpy.ndarray, eps: builtins.float, use_full_matrix: builtins.bool = False) -> DpResult:
     r"""
     Compute the EDR (Edit Distance on Real sequence) distance using a precomputed distance matrix
 
-    This function allows you to use a precomputed distance matrix instead of computing
-    distances between trajectory points on the fly.
+    Cells at most `eps` match. Use `max(abs(dx), abs(dy))` to reproduce planar
+    coordinate matching, or Haversine distances in metres for spherical matching.
 
     # Arguments
     * `distance_matrix` - A 2D numpy array where `matrix[i][j]` is the distance between
@@ -548,7 +499,7 @@ def edr_with_matrix(
 
     # Returns
     * A `DpResult` object with two properties:
-      - `distance`: EDR distance as f64 (normalized to [0, 1])
+      - `distance`: raw edit count as f64 (equal to the final DP cell)
       - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
 
     # Examples
@@ -572,12 +523,7 @@ def edr_with_matrix(
     ```
     """
 
-def edwp(
-    t1: typing.List[typing.List[float]] | numpy.ndarray,
-    t2: typing.List[typing.List[float]] | numpy.ndarray,
-    use_full_matrix: builtins.bool = False,
-    dist_type: builtins.str = "euclidean",
-) -> DpResult:
+def edwp(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[typing.List[float]] | numpy.ndarray, *, distance_type: builtins.str, use_full_matrix: builtins.bool = False) -> DpResult:
     r"""
     Compute the EDwP (Edit Distance with Projections) distance between two trajectories
 
@@ -589,7 +535,7 @@ def edwp(
     * `t2` - Second trajectory (list of [x, y] or [longitude, latitude] pairs)
     * `use_full_matrix` - If true, compute and return the full DP matrix;
                            if false (default), return None for the matrix to save space
-    * `dist_type` - Distance type: "euclidean" (default) or "spherical".
+    * `distance_type` - Distance type: "euclidean" or "spherical".
                     Spherical runs every kernel — edge lengths, point-to-point
                     scores and the projection — on great-circle geometry
 
@@ -599,12 +545,9 @@ def edwp(
       - `matrix`: flat row-major numpy array of length n0*n1 if use_full_matrix=True, else None
 
     # Notes
-    - Trajectories that contribute no segment (a single point, or points that all
-      coincide with their predecessor) return the exact f64::MAX sentinel
-      (1.7976931348623157e+308) with `matrix=None`: the DP scores are normalised by
-      the combined length of both trajectories, which is zero there. This is the
-      same signal SSPD uses for "segment-based measure with no segments". The
-      spherical branch follows the same contract, measured on great-circle edges
+    - Both trajectories must contain at least two points.
+    - If both trajectories are stationary, the distance is the point distance
+      under the selected geometry and `matrix` is `None`.
 
     # Examples
     ```python
@@ -614,132 +557,23 @@ def edwp(
     t2 = [[0.1, 0.1], [1.1, 1.1], [2.1, 2.1]]
 
     # Without matrix
-    result = traj_dist_rs.edwp(t1, t2, False)
+    result = traj_dist_rs.edwp(t1, t2, distance_type="euclidean")
     print(result.distance)  # Distance value
     print(result.matrix)  # None
 
     # With matrix
-    result = traj_dist_rs.edwp(t1, t2, True)
+    result = traj_dist_rs.edwp(t1, t2, distance_type="euclidean", use_full_matrix=True)
     print(result.distance)  # Distance value
     print(result.matrix)  # numpy array
 
     # Spherical (geographic [lon, lat] input, metres)
     g1 = [[0.000, 0.000], [0.010, 0.005], [0.020, 0.000]]
     g2 = [[0.001, 0.001], [0.011, 0.006], [0.021, 0.002]]
-    result = traj_dist_rs.edwp(g1, g2, dist_type="spherical")
+    result = traj_dist_rs.edwp(g1, g2, distance_type="spherical")
     ```
     """
 
-def erp_compat_traj_dist(
-    t1: typing.List[typing.List[float]] | numpy.ndarray,
-    t2: typing.List[typing.List[float]] | numpy.ndarray,
-    dist_type: builtins.str,
-    g: typing.Optional[typing.List[float]],
-    use_full_matrix: builtins.bool = False,
-) -> DpResult:
-    r"""
-    Compute the ERP (Edit distance with Real Penalty) distance between two trajectories
-
-    This is the **traj-dist compatible** implementation that matches the (buggy) implementation
-    in traj-dist. This version should be used when compatibility with traj-dist is required.
-
-    ERP is a distance measure for trajectories that uses a gap point `g` as a penalty
-    for insertions and deletions. The distance is computed using dynamic programming.
-
-    **Note**: This implementation has a bug in the DP matrix initialization where it uses
-    the total sum of distances to g instead of cumulative sums. This matches the bug in
-    traj-dist's Python implementation.
-
-    # Arguments
-    * `t1` - First trajectory (list of [longitude, latitude] pairs)
-    * `t2` - Second trajectory (list of [longitude, latitude] pairs)
-    * `dist_type` - Distance type: "euclidean" or "spherical"
-    * `g` - Gap point for penalty (list of [longitude, latitude]). Passing `None`
-            uses the default gap point `(0.0, 0.0)`, matching upstream traj-dist's
-            `erp(g=None)`. Pass `g` explicitly for a meaningful gap penalty.
-    * `use_full_matrix` - If true, compute and return the full DP matrix;
-                           if false (default), return None for the matrix to save space
-
-    # Returns
-    * A `DpResult` object with two properties:
-      - `distance`: ERP distance as f64
-      - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
-
-    # Examples
-    ```python
-    import traj_dist_rs
-
-    t1 = [[0.0, 0.0], [1.0, 1.0]]
-    t2 = [[0.0, 1.0], [1.0, 0.0]]
-    result = traj_dist_rs.erp_compat_traj_dist(t1, t2, "euclidean", g=[0.0, 0.0])
-    print(result.distance)  # Distance value
-    print(result.matrix)  # None
-
-    result = traj_dist_rs.erp_compat_traj_dist(t1, t2, "euclidean", g=[0.0, 0.0], use_full_matrix=True)
-    print(result.matrix)  # numpy array
-    ```
-    """
-
-def erp_compat_traj_dist_with_matrix(
-    distance_matrix: numpy.ndarray,
-    seq0_gap_dists: numpy.ndarray,
-    seq1_gap_dists: numpy.ndarray,
-    use_full_matrix: builtins.bool = False,
-) -> DpResult:
-    r"""
-    Compute the ERP (Edit distance with Real Penalty) distance using a precomputed distance matrix
-
-    This is the **traj-dist compatible** implementation that matches the (buggy) implementation
-    in traj-dist. This version should be used when compatibility with traj-dist is required.
-
-    This function allows you to use a precomputed distance matrix and extra distance arrays
-    instead of computing distances on the fly.
-
-    # Arguments
-    * `distance_matrix` - A 2D numpy array where `matrix[i][j]` is the distance between
-                          point i of trajectory 1 and point j of trajectory 2
-    * `seq0_gap_dists` - A 1D numpy array where `seq0_gap_dists[i]` is the distance between
-                         point i of trajectory 1 and the gap point g
-    * `seq1_gap_dists` - A 1D numpy array where `seq1_gap_dists[j]` is the distance between
-                         point j of trajectory 2 and the gap point g
-    * `use_full_matrix` - If true, compute and return the full DP matrix;
-                           if false (default), return None for the matrix to save space
-
-    # Returns
-    * A `DpResult` object with two properties:
-      - `distance`: ERP distance as f64
-      - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
-
-    # Examples
-    ```python
-    import traj_dist_rs
-    import numpy as np
-
-    dist_matrix = np.array([
-        [1.0, 1.0],
-        [1.0, 1.0],
-    ])
-    seq0_gap_dists = np.array([1.0, 1.0])
-    seq1_gap_dists = np.array([1.0, 1.0])
-
-    # Without matrix
-    result = traj_dist_rs.erp_compat_traj_dist_with_matrix(dist_matrix, seq0_gap_dists, seq1_gap_dists)
-    print(result.distance)  # Distance value
-    print(result.matrix)  # None
-
-    # With matrix
-    result = traj_dist_rs.erp_compat_traj_dist_with_matrix(dist_matrix, seq0_gap_dists, seq1_gap_dists, use_full_matrix=True)
-    print(result.matrix)  # numpy array
-    ```
-    """
-
-def erp_standard(
-    t1: typing.List[typing.List[float]] | numpy.ndarray,
-    t2: typing.List[typing.List[float]] | numpy.ndarray,
-    dist_type: builtins.str,
-    g: typing.Optional[typing.List[float]],
-    use_full_matrix: builtins.bool = False,
-) -> DpResult:
+def erp(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[typing.List[float]] | numpy.ndarray, g: typing.Sequence[builtins.float], *, distance_type: builtins.str, use_full_matrix: builtins.bool = False) -> DpResult:
     r"""
     Compute the ERP (Edit distance with Real Penalty) distance between two trajectories
 
@@ -756,12 +590,8 @@ def erp_standard(
     # Arguments
     * `t1` - First trajectory (list of [longitude, latitude] pairs)
     * `t2` - Second trajectory (list of [longitude, latitude] pairs)
-    * `dist_type` - Distance type: "euclidean" or "spherical"
-    * `g` - Gap point for penalty (list of [longitude, latitude]). Passing `None`
-            defaults to the centroid of the two trajectories. This differs from
-            upstream traj-dist's `erp(g=None)`, which uses `(0, 0)`, and from
-            `erp_compat_traj_dist`, which also uses `(0, 0)`; pass `g`
-            explicitly when the gap point matters.
+    * `distance_type` - Distance type: "euclidean" or "spherical"
+    * `g` - Required gap point for penalty (two coordinates)
     * `use_full_matrix` - If true, compute and return the full DP matrix;
                            if false (default), return None for the matrix to save space
 
@@ -776,27 +606,63 @@ def erp_standard(
 
     t1 = [[0.0, 0.0], [1.0, 1.0]]
     t2 = [[0.0, 1.0], [1.0, 0.0]]
-    result = traj_dist_rs.erp_standard(t1, t2, "euclidean", g=[0.0, 0.0])
+    result = traj_dist_rs.erp(t1, t2, g=[0.0, 0.0], distance_type="euclidean")
     print(result.distance)  # Distance value
     print(result.matrix)  # None
 
-    result = traj_dist_rs.erp_standard(t1, t2, "euclidean", g=[0.0, 0.0], use_full_matrix=True)
+    result = traj_dist_rs.erp(t1, t2, g=[0.0, 0.0], distance_type="euclidean", use_full_matrix=True)
     print(result.matrix)  # numpy array
     ```
     """
 
-def erp_standard_with_matrix(
-    distance_matrix: numpy.ndarray,
-    seq0_gap_dists: numpy.ndarray,
-    seq1_gap_dists: numpy.ndarray,
-    use_full_matrix: builtins.bool = False,
-) -> DpResult:
+def erp_compat_traj_dist(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[typing.List[float]] | numpy.ndarray, g: typing.Sequence[builtins.float], *, distance_type: builtins.str, use_full_matrix: builtins.bool = False) -> DpResult:
+    r"""
+    Compute the ERP (Edit distance with Real Penalty) distance between two trajectories
+
+    This is the **traj-dist compatible** implementation that matches the (buggy) implementation
+    in traj-dist. This version should be used when compatibility with traj-dist is required.
+
+    ERP is a distance measure for trajectories that uses a gap point `g` as a penalty
+    for insertions and deletions. The distance is computed using dynamic programming.
+
+    **Note**: This implementation has a bug in the DP matrix initialization where it uses
+    the total sum of distances to g instead of cumulative sums. This matches the bug in
+    traj-dist's Python implementation.
+
+    # Arguments
+    * `t1` - First trajectory (list of [longitude, latitude] pairs)
+    * `t2` - Second trajectory (list of [longitude, latitude] pairs)
+    * `distance_type` - Distance type: "euclidean" or "spherical"
+    * `g` - Required gap point for penalty (two coordinates)
+    * `use_full_matrix` - If true, compute and return the full DP matrix;
+                           if false (default), return None for the matrix to save space
+
+    # Returns
+    * A `DpResult` object with two properties:
+      - `distance`: ERP distance as f64
+      - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
+
+    # Examples
+    ```python
+    import traj_dist_rs
+
+    t1 = [[0.0, 0.0], [1.0, 1.0]]
+    t2 = [[0.0, 1.0], [1.0, 0.0]]
+    result = traj_dist_rs.erp_compat_traj_dist(t1, t2, g=[0.0, 0.0], distance_type="euclidean")
+    print(result.distance)  # Distance value
+    print(result.matrix)  # None
+
+    result = traj_dist_rs.erp_compat_traj_dist(t1, t2, g=[0.0, 0.0], distance_type="euclidean", use_full_matrix=True)
+    print(result.matrix)  # numpy array
+    ```
+    """
+
+def erp_compat_traj_dist_with_matrix(distance_matrix: numpy.ndarray, first_gap_distances: numpy.ndarray, second_gap_distances: numpy.ndarray, use_full_matrix: builtins.bool = False) -> DpResult:
     r"""
     Compute the ERP (Edit distance with Real Penalty) distance using a precomputed distance matrix
 
-    This is the **standard** ERP implementation with correct cumulative initialization.
-    This version should be used for new applications where correctness is more important
-    than compatibility with traj-dist.
+    This is the **traj-dist compatible** implementation that matches the (buggy) implementation
+    in traj-dist. This version should be used when compatibility with traj-dist is required.
 
     This function allows you to use a precomputed distance matrix and extra distance arrays
     instead of computing distances on the fly.
@@ -804,9 +670,9 @@ def erp_standard_with_matrix(
     # Arguments
     * `distance_matrix` - A 2D numpy array where `matrix[i][j]` is the distance between
                           point i of trajectory 1 and point j of trajectory 2
-    * `seq0_gap_dists` - A 1D numpy array where `seq0_gap_dists[i]` is the distance between
+    * `first_gap_distances` - A 1D numpy array where `first_gap_distances[i]` is the distance between
                          point i of trajectory 1 and the gap point g
-    * `seq1_gap_dists` - A 1D numpy array where `seq1_gap_dists[j]` is the distance between
+    * `second_gap_distances` - A 1D numpy array where `second_gap_distances[j]` is the distance between
                          point j of trajectory 2 and the gap point g
     * `use_full_matrix` - If true, compute and return the full DP matrix;
                            if false (default), return None for the matrix to save space
@@ -825,24 +691,70 @@ def erp_standard_with_matrix(
         [1.0, 1.0],
         [1.0, 1.0],
     ])
-    seq0_gap_dists = np.array([1.0, 1.0])
-    seq1_gap_dists = np.array([1.0, 1.0])
+    first_gap_distances = np.array([1.0, 1.0])
+    second_gap_distances = np.array([1.0, 1.0])
 
     # Without matrix
-    result = traj_dist_rs.erp_standard_with_matrix(dist_matrix, seq0_gap_dists, seq1_gap_dists)
+    result = traj_dist_rs.erp_compat_traj_dist_with_matrix(dist_matrix, first_gap_distances, second_gap_distances)
     print(result.distance)  # Distance value
     print(result.matrix)  # None
 
     # With matrix
-    result = traj_dist_rs.erp_standard_with_matrix(dist_matrix, seq0_gap_dists, seq1_gap_dists, use_full_matrix=True)
+    result = traj_dist_rs.erp_compat_traj_dist_with_matrix(dist_matrix, first_gap_distances, second_gap_distances, use_full_matrix=True)
     print(result.matrix)  # numpy array
     ```
     """
 
-def frechet(
-    t1: typing.List[typing.List[float]] | numpy.ndarray,
-    t2: typing.List[typing.List[float]] | numpy.ndarray,
-) -> builtins.float:
+def erp_with_matrix(distance_matrix: numpy.ndarray, first_gap_distances: numpy.ndarray, second_gap_distances: numpy.ndarray, use_full_matrix: builtins.bool = False) -> DpResult:
+    r"""
+    Compute the ERP (Edit distance with Real Penalty) distance using a precomputed distance matrix
+
+    This is the **standard** ERP implementation with correct cumulative initialization.
+    This version should be used for new applications where correctness is more important
+    than compatibility with traj-dist.
+
+    This function allows you to use a precomputed distance matrix and extra distance arrays
+    instead of computing distances on the fly.
+
+    # Arguments
+    * `distance_matrix` - A 2D numpy array where `matrix[i][j]` is the distance between
+                          point i of trajectory 1 and point j of trajectory 2
+    * `first_gap_distances` - A 1D numpy array where `first_gap_distances[i]` is the distance between
+                         point i of trajectory 1 and the gap point g
+    * `second_gap_distances` - A 1D numpy array where `second_gap_distances[j]` is the distance between
+                         point j of trajectory 2 and the gap point g
+    * `use_full_matrix` - If true, compute and return the full DP matrix;
+                           if false (default), return None for the matrix to save space
+
+    # Returns
+    * A `DpResult` object with two properties:
+      - `distance`: ERP distance as f64
+      - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
+
+    # Examples
+    ```python
+    import traj_dist_rs
+    import numpy as np
+
+    dist_matrix = np.array([
+        [1.0, 1.0],
+        [1.0, 1.0],
+    ])
+    first_gap_distances = np.array([1.0, 1.0])
+    second_gap_distances = np.array([1.0, 1.0])
+
+    # Without matrix
+    result = traj_dist_rs.erp_with_matrix(dist_matrix, first_gap_distances, second_gap_distances)
+    print(result.distance)  # Distance value
+    print(result.matrix)  # None
+
+    # With matrix
+    result = traj_dist_rs.erp_with_matrix(dist_matrix, first_gap_distances, second_gap_distances, use_full_matrix=True)
+    print(result.matrix)  # numpy array
+    ```
+    """
+
+def frechet(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[typing.List[float]] | numpy.ndarray) -> builtins.float:
     r"""
     Compute the exact continuous Frechet distance between two trajectories
 
@@ -873,8 +785,7 @@ def frechet(
 
     # Notes
     - Frechet distance only supports Euclidean distance (not spherical distance)
-    - Empty trajectories return the f64::MAX sentinel (1.7976931348623157e+308),
-      consistently with the other algorithms
+    - Empty trajectories and non-finite coordinates raise a validation error
     - A one-point trajectory is measured exactly: its distance to a curve is
       the farthest distance from that point to the curve
     - Time complexity O(n*m*log(1/tol)) per distance (~50 decision calls),
@@ -892,27 +803,22 @@ def frechet(
     ```
     """
 
-def hausdorff(
-    t1: typing.List[typing.List[float]] | numpy.ndarray,
-    t2: typing.List[typing.List[float]] | numpy.ndarray,
-    dist_type: builtins.str,
-) -> builtins.float:
+def hausdorff(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[typing.List[float]] | numpy.ndarray, *, distance_type: builtins.str) -> builtins.float:
     r"""
     Compute the Hausdorff distance between two trajectories
 
     # Arguments
     * `t1` - First trajectory (list of [longitude, latitude] pairs)
     * `t2` - Second trajectory (list of [longitude, latitude] pairs)
-    * `dist_type` - Distance type: "euclidean" or "spherical"
+    * `distance_type` - Distance type: "euclidean" or "spherical"
 
     # Returns
     * Hausdorff distance as f64
 
     # Notes
     - A one-point trajectory is measured as the distance to that point: both
-      distance types return the real point-to-point distance rather than the
-      f64::MAX sentinel. SSPD keeps returning the sentinel for the same input
-      because it needs a segment on each side
+      distance types return the real point-to-point distance. Unlike Hausdorff,
+      SSPD requires at least two points per side.
 
     # Examples
     ```python
@@ -920,15 +826,11 @@ def hausdorff(
 
     t1 = [[0.0, 0.0], [1.0, 1.0]]
     t2 = [[0.0, 1.0], [1.0, 0.0]]
-    dist = traj_dist_rs.hausdorff(t1, t2, "euclidean")
+    dist = traj_dist_rs.hausdorff(t1, t2, distance_type="euclidean")
     ```
     """
 
-def is_frechet_distance_at_most(
-    t1: typing.List[typing.List[float]] | numpy.ndarray,
-    t2: typing.List[typing.List[float]] | numpy.ndarray,
-    eps: builtins.float,
-) -> builtins.bool:
+def is_frechet_distance_at_most(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[typing.List[float]] | numpy.ndarray, eps: builtins.float) -> builtins.bool:
     r"""
     Decide whether the continuous Frechet distance is at most `eps`
 
@@ -959,23 +861,17 @@ def is_frechet_distance_at_most(
     ```
     """
 
-def lcss(
-    t1: typing.List[typing.List[float]] | numpy.ndarray,
-    t2: typing.List[typing.List[float]] | numpy.ndarray,
-    dist_type: builtins.str,
-    eps: builtins.float,
-    use_full_matrix: builtins.bool = False,
-) -> DpResult:
+def lcss(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[typing.List[float]] | numpy.ndarray, eps: builtins.float, *, distance_type: builtins.str, use_full_matrix: builtins.bool = False) -> DpResult:
     r"""
     Compute the LCSS (Longest Common Subsequence) distance between two trajectories
 
     The LCSS distance is calculated as 1 - (length of longest common subsequence) / min(len(t0), len(t1))
-    where two points are considered matching if their distance is less than eps.
+    where two points match when their distance is at most `eps`.
 
     # Arguments
     * `t1` - First trajectory (list of [longitude, latitude] pairs)
     * `t2` - Second trajectory (list of [longitude, latitude] pairs)
-    * `dist_type` - Distance type: "euclidean" or "spherical"
+    * `distance_type` - Distance type: "euclidean" or "spherical"
     * `eps` - Epsilon threshold for matching points
     * `use_full_matrix` - If true, compute and return the full DP matrix;
                            if false (default), return None for the matrix to save space
@@ -991,20 +887,16 @@ def lcss(
 
     t1 = [[0.0, 0.0], [1.0, 1.0]]
     t2 = [[0.0, 1.0], [1.0, 0.0]]
-    result = traj_dist_rs.lcss(t1, t2, "euclidean", eps=0.5)
+    result = traj_dist_rs.lcss(t1, t2, eps=0.5, distance_type="euclidean")
     print(result.distance)  # Distance value
     print(result.matrix)  # None
 
-    result = traj_dist_rs.lcss(t1, t2, "euclidean", eps=0.5, use_full_matrix=True)
+    result = traj_dist_rs.lcss(t1, t2, eps=0.5, distance_type="euclidean", use_full_matrix=True)
     print(result.matrix)  # numpy array
     ```
     """
 
-def lcss_with_matrix(
-    distance_matrix: numpy.ndarray,
-    eps: builtins.float,
-    use_full_matrix: builtins.bool = False,
-) -> DpResult:
+def lcss_with_matrix(distance_matrix: numpy.ndarray, eps: builtins.float, use_full_matrix: builtins.bool = False) -> DpResult:
     r"""
     Compute the LCSS (Longest Common Subsequence) distance using a precomputed distance matrix
 
@@ -1044,12 +936,7 @@ def lcss_with_matrix(
     ```
     """
 
-def pdist(
-    trajectories: typing.Sequence[typing.List[typing.List[float]] | numpy.ndarray],
-    metric: Metric,
-    parallel: builtins.bool = True,
-    show_progress: builtins.bool = False,
-) -> numpy.typing.NDArray[numpy.float64]:
+def pdist(trajectories: typing.Iterable[typing.List[typing.List[float]] | numpy.ndarray], metric: Metric, *, parallel: builtins.bool = True, show_progress: builtins.bool = False) -> numpy.typing.NDArray[numpy.float64]:
     r"""
     Compute pairwise distances between trajectories
 
@@ -1090,7 +977,7 @@ def pdist(
     import numpy as np
 
     # Create metric configuration
-    metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+    metric = traj_dist_rs.Metric.sspd(distance_type="euclidean")
 
     # Using numpy arrays (zero-copy)
     trajectories = [
@@ -1109,7 +996,7 @@ def pdist(
     distances = traj_dist_rs.pdist(trajectories, metric=metric)
 
     # Using LCSS with epsilon parameter
-    metric_lcss = traj_dist_rs.Metric.lcss(eps=5.0, type_d="euclidean")
+    metric_lcss = traj_dist_rs.Metric.lcss(eps=5.0, distance_type="euclidean")
     distances = traj_dist_rs.pdist(trajectories, metric=metric_lcss)
 
     # With progress bar
@@ -1117,11 +1004,7 @@ def pdist(
     ```
     """
 
-def sowd(
-    t1: typing.List[typing.List[float]] | numpy.ndarray,
-    t2: typing.List[typing.List[float]] | numpy.ndarray,
-    precision: builtins.int = 7,
-) -> builtins.float:
+def sowd(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[typing.List[float]] | numpy.ndarray, precision: builtins.int = 7) -> builtins.float:
     r"""
     Compute the SOWD (Symmetrized One-Way Distance) between two trajectories
 
@@ -1143,11 +1026,9 @@ def sowd(
     * `precision` - Geohash precision (1..=12); larger cells = coarser grid
 
     # Returns
-    * SOWD distance as f64 (cell-index units). Degenerate inputs follow this
-      library's unified policy: any NaN coordinate -> NaN, any infinite
-      coordinate -> Infinity, an empty trajectory -> the maximum float;
-      finite coordinates outside the geohash domain (|lat| > 90 or
-      |lon| > 180) -> NaN.
+    * SOWD distance as f64 (cell-index units).
+    * Empty input, non-finite coordinates, or coordinates outside the geohash
+      domain (|lat| > 90 or |lon| > 180) raise a validation error.
 
     # Notes
     * `pdist` / `cdist` with `Metric.sowd()` rasterize the whole batch onto
@@ -1169,11 +1050,7 @@ def sowd(
     ```
     """
 
-def sspd(
-    t1: typing.List[typing.List[float]] | numpy.ndarray,
-    t2: typing.List[typing.List[float]] | numpy.ndarray,
-    dist_type: builtins.str,
-) -> builtins.float:
+def sspd(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[typing.List[float]] | numpy.ndarray, *, distance_type: builtins.str) -> builtins.float:
     r"""
     Compute the SSPD distance between two trajectories
 
@@ -1185,7 +1062,7 @@ def sspd(
     # Arguments
     * `t1` - First trajectory (list of [longitude, latitude] pairs)
     * `t2` - Second trajectory (list of [longitude, latitude] pairs)
-    * `dist_type` - Distance type: "euclidean" or "spherical"
+    * `distance_type` - Distance type: "euclidean" or "spherical"
 
     # Returns
     * SSPD distance as f64
@@ -1196,6 +1073,6 @@ def sspd(
 
     t1 = [[0.0, 0.0], [1.0, 1.0]]
     t2 = [[0.0, 1.0], [1.0, 0.0]]
-    dist = traj_dist_rs.sspd(t1, t2, "euclidean")
+    dist = traj_dist_rs.sspd(t1, t2, distance_type="euclidean")
     ```
     """

@@ -15,10 +15,8 @@ import traj_dist_rs._lib as traj_dist_rs
 from pydantic import ValidationError
 from schemas import Metainfo
 
-# Degenerate-input sentinel: the Rust side returns f64::MAX ("no similarity"),
-# i.e. the largest IEEE-754 binary64 value. sys.float_info.max is that exact
-# value on every platform CPython runs on (Python floats are binary64), so the
-# comparison is bit-exact and platform-independent.
+# The former invalid-input sentinel, retained in numerical regressions that
+# distinguish a real finite distance from the old failure value.
 F64_MAX = sys.float_info.max
 
 
@@ -213,7 +211,10 @@ class BaseDistanceTest(ABC):
         try:
             import traj_dist_rs._lib as traj_dist_rs
 
-            return getattr(traj_dist_rs, self.function_name)
+            name = {"discret_frechet": "discrete_frechet"}.get(
+                self.function_name, self.function_name
+            )
+            return getattr(traj_dist_rs, name)
         except ImportError:
             # Policy: fail loudly, never skip (see conftest.py):
             # a skip would silently shrink the correctness net.
@@ -249,7 +250,9 @@ class BaseDistanceTest(ABC):
 
         # Special handling for DTW algorithm, it has use_full_matrix parameter but no hyperparameters
         if self.algorithm_name == "dtw":
-            result = func(traj1, traj2, distance_type, use_full_matrix=False)
+            result = func(
+                traj1, traj2, distance_type=distance_type, use_full_matrix=False
+            )
             # DTW now returns DpResult object
             if hasattr(result, "distance"):
                 return result.distance
@@ -263,7 +266,7 @@ class BaseDistanceTest(ABC):
             result = func(
                 traj1,
                 traj2,
-                distance_type,
+                distance_type=distance_type,
                 eps=hyperparameter_value,
                 use_full_matrix=False,
             )
@@ -283,15 +286,15 @@ class BaseDistanceTest(ABC):
                 result = traj_dist_rs.erp_compat_traj_dist(
                     traj1,
                     traj2,
-                    distance_type,
+                    distance_type=distance_type,
                     g=hyperparameter_value,
                     use_full_matrix=False,
                 )
-            elif func_name == "erp_standard":
-                result = traj_dist_rs.erp_standard(
+            elif func_name == "erp":
+                result = traj_dist_rs.erp(
                     traj1,
                     traj2,
-                    distance_type,
+                    distance_type=distance_type,
                     g=hyperparameter_value,
                     use_full_matrix=False,
                 )
@@ -299,7 +302,7 @@ class BaseDistanceTest(ABC):
                 result = func(
                     traj1,
                     traj2,
-                    distance_type,
+                    distance_type=distance_type,
                     g=hyperparameter_value,
                     use_full_matrix=False,
                 )
@@ -309,10 +312,11 @@ class BaseDistanceTest(ABC):
             return result
 
         # EDwP special handling: the reference samples only cover the Euclidean
-        # branch (no external spherical baseline), so the golden-comparison path
-        # never forwards distance_type here.
+        # branch (no external spherical baseline).
         if self.algorithm_name == "edwp":
-            result = func(traj1, traj2, use_full_matrix=False)
+            result = func(
+                traj1, traj2, distance_type=distance_type, use_full_matrix=False
+            )
             if hasattr(result, "distance"):
                 return result.distance
             return result
@@ -326,14 +330,16 @@ class BaseDistanceTest(ABC):
 
         # Special handling for Discret Frechet algorithm, it has use_full_matrix parameter but no hyperparameters
         if self.algorithm_name == "discret_frechet":
-            result = func(traj1, traj2, distance_type, use_full_matrix=False)
+            result = func(
+                traj1, traj2, distance_type=distance_type, use_full_matrix=False
+            )
             # Discret Frechet now returns DpResult object
             if hasattr(result, "distance"):
                 return result.distance
             return result
 
         if not config["has_hyperparameters"]:
-            result = func(traj1, traj2, distance_type)
+            result = func(traj1, traj2, distance_type=distance_type)
             # Check if DpResult object is returned
             if hasattr(result, "distance"):
                 return result.distance
@@ -356,15 +362,17 @@ class BaseDistanceTest(ABC):
             param_name = config["hyperparameter_name"]
             if param_name == "g" and isinstance(hyperparameter_value, list):
                 # ERP's g parameter is a list
-                result = func(traj1, traj2, distance_type, g=hyperparameter_value)
+                result = func(
+                    traj1, traj2, distance_type=distance_type, g=hyperparameter_value
+                )
             elif param_name == "precision":
                 # SOWD's precision parameter
-                result = func(
-                    traj1, traj2, distance_type, precision=hyperparameter_value
-                )
+                result = func(traj1, traj2, precision=hyperparameter_value)
             else:
                 # LCSS and EDR's eps parameter
-                result = func(traj1, traj2, distance_type, eps=hyperparameter_value)
+                result = func(
+                    traj1, traj2, distance_type=distance_type, eps=hyperparameter_value
+                )
 
             # Check if DpResult object is returned
             if hasattr(result, "distance"):
@@ -536,28 +544,14 @@ class BaseDistanceTest(ABC):
 
         traj2 = []
 
-        distance = self._call_distance_function(
-            traj1, traj2, distance_type, hyperparameter_value
-        )
-
-        # Handle DpResult return type
-        if hasattr(distance, "distance"):
-            distance = distance.distance
-
-        # For LCSS and EDR, empty trajectory should return 1.0
-        if self.algorithm_name in ["lcss", "edr"]:
-            assert distance == 1.0, (
-                f"{self.algorithm_name.upper()} empty trajectory should return 1.0, actual: {distance}"
-            )
-        else:
-            # Other algorithms return the exact f64::MAX sentinel (rc.6: the
-            # assertion used to accept inf or anything above 1e100, which hid
-            # the f64::MAX / 2 leak)
-            assert distance == F64_MAX, (
-                f"{self.algorithm_name.upper()} empty trajectory distance should "
-                f"be the exact f64::MAX sentinel\n"
-                f"Actual distance: {distance}"
-            )
+        for left, right, location in (
+            (traj1, traj2, "SecondInput"),
+            (traj2, traj1, "FirstInput"),
+        ):
+            with pytest.raises(traj_dist_rs.TrajDistError, match=f"{location}.*Empty"):
+                self._call_distance_function(
+                    left, right, distance_type, hyperparameter_value
+                )
 
     def _check_single_point(
         self,
@@ -569,7 +563,7 @@ class BaseDistanceTest(ABC):
         Check single point trajectory
 
         Note: Algorithms that measure segments (SSPD) have no segments to
-        measure for a one-point trajectory and return the f64::MAX sentinel;
+        measure for a one-point trajectory and reject it;
         the other algorithms return the exact value.
 
         Args:
@@ -590,6 +584,13 @@ class BaseDistanceTest(ABC):
             traj1 = [[0.0, 0.0]]
             traj2 = [[1.0, 1.0]]
 
+        if self.algorithm_name == "sspd":
+            with pytest.raises(traj_dist_rs.TrajDistError, match="TooFewPoints"):
+                self._call_distance_function(
+                    traj1, traj2, distance_type, hyperparameter_value
+                )
+            return
+
         distance = self._call_distance_function(
             traj1, traj2, distance_type, hyperparameter_value
         )
@@ -598,16 +599,8 @@ class BaseDistanceTest(ABC):
         if hasattr(distance, "distance"):
             distance = distance.distance
 
-        # SSPD single point trajectory has no segments: exact f64::MAX
-        # sentinel (rc.6; previously it leaked f64::MAX/2 or inf)
-        if self.algorithm_name == "sspd":
-            assert distance == F64_MAX, (
-                f"{self.algorithm_name.upper()} single point trajectory distance "
-                f"should be the exact f64::MAX sentinel\n"
-                f"Actual distance: {distance}"
-            )
-        # LCSS and EDR single point trajectories don't match, return 1.0
-        elif self.algorithm_name in ["lcss", "edr"]:
+        # LCSS and EDR use their matching predicates.
+        if self.algorithm_name in ["lcss", "edr"]:
             if (
                 hyperparameter_value is None
                 or isinstance(hyperparameter_value, (int, float))
@@ -646,7 +639,7 @@ class BaseDistanceTest(ABC):
         traj1 = [[0.0, 0.0], [1.0, 1.0]]
         traj2 = [[0.0, 1.0], [1.0, 0.0]]
 
-        with pytest.raises(ValueError, match="Invalid distance type"):
+        with pytest.raises(traj_dist_rs.TrajDistError, match="Invalid distance type"):
             self._call_distance_function(traj1, traj2, "invalid")
 
     def _check_valid_distance_types(self):
@@ -666,11 +659,11 @@ class BaseDistanceTest(ABC):
     def _check_invalid_trajectory_format(self):
         """Check that invalid trajectory format should raise exception"""
         # Test non-list input
-        with pytest.raises(ValueError):
+        with pytest.raises(TypeError):
             self._call_distance_function("not a list", [[0.0, 1.0]], "euclidean")
 
         # Test point coordinates not having 2 elements
-        with pytest.raises(ValueError):
+        with pytest.raises(traj_dist_rs.TrajDistError):
             self._call_distance_function([[0.0, 1.0, 2.0]], [[0.0, 1.0]], "euclidean")
 
 

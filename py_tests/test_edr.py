@@ -137,7 +137,7 @@ class TestEDRCompatTrajDistEuclidean(DistanceTestWithHyperparameters):
             else kwargs.get("eps", 1e-6)
         )
         return traj_dist_rs.edr_compat_traj_dist(
-            traj1, traj2, dist_type, eps=eps, use_full_matrix=False
+            traj1, traj2, distance_type=dist_type, eps=eps, use_full_matrix=False
         ).distance
 
     def test_edr_compat_euclidean_accuracy(self, all_metainfo, data_dir):
@@ -183,7 +183,7 @@ class TestEDRCompatTrajDistSpherical(DistanceTestWithHyperparameters):
             else kwargs.get("eps", 1e-6)
         )
         return traj_dist_rs.edr_compat_traj_dist(
-            traj1, traj2, dist_type, eps=eps, use_full_matrix=False
+            traj1, traj2, distance_type=dist_type, eps=eps, use_full_matrix=False
         ).distance
 
     def test_edr_compat_spherical_accuracy(self, all_metainfo, data_dir):
@@ -217,7 +217,12 @@ class TestEDRDualConvention:
 
         a = [[0.0, 0.0], [10.0, 0.0]]
         b = [[0.8, 0.8], [11.0, 0.0]]
-        assert traj_dist_rs.edr(a, b, "euclidean", 1.0, use_full).distance == 0.0
+        assert (
+            traj_dist_rs.edr(
+                a, b, distance_type="euclidean", eps=1.0, use_full_matrix=use_full
+            ).distance
+            == 0.0
+        )
         assert (
             traj_dist_rs.edr_with_matrix(
                 np.array([[0.8, 11.0], [9.2, 1.0]]), 1.0, use_full
@@ -227,7 +232,11 @@ class TestEDRDualConvention:
         costs = np.linalg.norm(np.array(a)[:, None] - np.array(b)[None, :], axis=2)
         assert traj_dist_rs.edr_with_matrix(costs, 1.0, use_full).distance == 1.0
         raw = traj_dist_rs.edr(
-            a, [[100.0, 0.0], [110.0, 0.0]], "euclidean", 1.0, use_full
+            a,
+            [[100.0, 0.0], [110.0, 0.0]],
+            distance_type="euclidean",
+            eps=1.0,
+            use_full_matrix=use_full,
         )
         assert raw.distance == 2.0
         if use_full:
@@ -238,9 +247,9 @@ class TestEDRDualConvention:
         t0 = [[0.0, 0.0], [10.0, 0.0], [11.0, 0.0], [12.0, 0.0]]
         t1 = [[10.0, 0.0], [11.0, 0.0], [12.0, 0.0]]
 
-        paper = traj_dist_rs.edr(t0, t1, "euclidean", eps=0.5).distance
+        paper = traj_dist_rs.edr(t0, t1, distance_type="euclidean", eps=0.5).distance
         compat = traj_dist_rs.edr_compat_traj_dist(
-            t0, t1, "euclidean", eps=0.5
+            t0, t1, distance_type="euclidean", eps=0.5
         ).distance
 
         assert paper == 1.0, f"paper EDR = {paper}, expected one deletion"
@@ -251,9 +260,9 @@ class TestEDRDualConvention:
         t0 = [[0.0, 0.0], [1.0, 0.0]]
         t1 = [[0.0, 0.0], [2.0, 0.0]]
 
-        paper = traj_dist_rs.edr(t0, t1, "euclidean", eps=1.0).distance
+        paper = traj_dist_rs.edr(t0, t1, distance_type="euclidean", eps=1.0).distance
         compat = traj_dist_rs.edr_compat_traj_dist(
-            t0, t1, "euclidean", eps=1.0
+            t0, t1, distance_type="euclidean", eps=1.0
         ).distance
 
         assert abs(paper) < 1e-12, f"paper EDR at boundary = {paper}, expected 0.0"
@@ -276,7 +285,7 @@ class TestEDRDualConvention:
         for eps in (0.5, 3.0, 7.0):
             for use_full in (False, True):
                 paper_traj = traj_dist_rs.edr(
-                    t0, t1, "euclidean", eps=eps, use_full_matrix=use_full
+                    t0, t1, distance_type="euclidean", eps=eps, use_full_matrix=use_full
                 )
                 paper_mat = traj_dist_rs.edr_with_matrix(
                     max_axis_costs, eps=eps, use_full_matrix=use_full
@@ -284,7 +293,7 @@ class TestEDRDualConvention:
                 assert abs(paper_traj.distance - paper_mat.distance) < 1e-12
 
                 compat_traj = traj_dist_rs.edr_compat_traj_dist(
-                    t0, t1, "euclidean", eps=eps, use_full_matrix=use_full
+                    t0, t1, distance_type="euclidean", eps=eps, use_full_matrix=use_full
                 )
                 compat_mat = traj_dist_rs.edr_compat_traj_dist_with_matrix(
                     euclidean_costs, eps=eps, use_full_matrix=use_full
@@ -299,18 +308,20 @@ class TestEDRDualConvention:
             [[10.0, 0.0], [11.0, 0.0], [12.0, 0.0]],
             [[5.0, 5.0], [6.0, 6.0]],
         ]
-        paper_metric = traj_dist_rs.Metric.edr(eps=0.5, type_d="euclidean")
+        paper_metric = traj_dist_rs.Metric.edr(eps=0.5, distance_type="euclidean")
         compat_metric = traj_dist_rs.Metric.edr_compat_traj_dist(
-            eps=0.5, type_d="euclidean"
+            eps=0.5, distance_type="euclidean"
         )
 
         d_paper = traj_dist_rs.pdist(trajs, metric=paper_metric)
         d_compat = traj_dist_rs.pdist(trajs, metric=compat_metric)
 
         # compressed index of (0, 1) in a 3-element pdist is position 0
-        paper_pair = traj_dist_rs.edr(trajs[0], trajs[1], "euclidean", eps=0.5).distance
+        paper_pair = traj_dist_rs.edr(
+            trajs[0], trajs[1], distance_type="euclidean", eps=0.5
+        ).distance
         compat_pair = traj_dist_rs.edr_compat_traj_dist(
-            trajs[0], trajs[1], "euclidean", eps=0.5
+            trajs[0], trajs[1], distance_type="euclidean", eps=0.5
         ).distance
         assert abs(d_paper[0] - paper_pair) < 1e-12
         assert abs(d_compat[0] - compat_pair) < 1e-12

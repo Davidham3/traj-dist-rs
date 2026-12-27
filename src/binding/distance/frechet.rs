@@ -55,8 +55,10 @@ pub fn frechet(
     #[gen_stub(override_type(type_repr="typing.List[typing.List[float]] | numpy.ndarray", imports=("typing", "numpy")))]
     t2: &Bound<'_, PyAny>,
 ) -> PyResult<f64> {
-    let traj1 = PyTrajectoryType::try_from(t1)?;
-    let traj2 = PyTrajectoryType::try_from(t2)?;
+    let t1 = PyTrajectoryType::try_from(t1)?;
+    let traj1 = t1.view();
+    let t2 = PyTrajectoryType::try_from(t2)?;
+    let traj2 = t2.view();
 
     Ok(crate::frechet(&traj1, &traj2)?)
 }
@@ -97,8 +99,11 @@ pub fn is_frechet_distance_at_most(
     t2: &Bound<'_, PyAny>,
     eps: f64,
 ) -> PyResult<bool> {
-    let traj1 = PyTrajectoryType::try_from(t1)?;
-    let traj2 = PyTrajectoryType::try_from(t2)?;
+    crate::distance::validation::frechet_threshold(eps)?;
+    let t1 = PyTrajectoryType::try_from(t1)?;
+    let traj1 = t1.view();
+    let t2 = PyTrajectoryType::try_from(t2)?;
+    let traj2 = t2.view();
     Ok(crate::is_frechet_distance_at_most(&traj1, &traj2, eps)?)
 }
 

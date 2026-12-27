@@ -7,7 +7,6 @@ Tests distance calculation functionality using precomputed distance matrices
 import numpy as np
 import pytest
 import traj_dist_rs
-from test_framework import F64_MAX
 
 
 class TestDTWWithMatrix:
@@ -19,7 +18,7 @@ class TestDTWWithMatrix:
         t2 = [[0.0, 1.0], [1.0, 0.0]]
 
         # Calculate using standard interface
-        result_standard = traj_dist_rs.dtw(t1, t2, "euclidean")
+        result_standard = traj_dist_rs.dtw(t1, t2, distance_type="euclidean")
 
         # Manually precompute distance matrix
         dist_matrix = np.zeros((2, 2))
@@ -65,7 +64,7 @@ class TestDTWWithMatrix:
         t2 = [[0.0, 1.0], [1.0, 0.0], [2.0, 3.0]]
 
         # Use standard interface
-        result_standard = traj_dist_rs.dtw(t1, t2, "euclidean")
+        result_standard = traj_dist_rs.dtw(t1, t2, distance_type="euclidean")
 
         # Precompute distance matrix
         dist_matrix = np.zeros((3, 3))
@@ -91,7 +90,7 @@ class TestLCSSWithMatrix:
         t2 = [[0.0, 1.0], [1.0, 0.0]]
 
         # Calculate using standard interface
-        result_standard = traj_dist_rs.lcss(t1, t2, "euclidean", eps=0.5)
+        result_standard = traj_dist_rs.lcss(t1, t2, distance_type="euclidean", eps=0.5)
 
         # Manually precompute distance matrix
         dist_matrix = np.zeros((2, 2))
@@ -143,7 +142,7 @@ class TestEDRWithMatrix:
         t2 = [[0.0, 1.0], [1.0, 0.0]]
 
         # Calculate using standard interface
-        result_standard = traj_dist_rs.edr(t1, t2, "euclidean", eps=0.5)
+        result_standard = traj_dist_rs.edr(t1, t2, distance_type="euclidean", eps=0.5)
 
         # Manually precompute distance matrix
         dist_matrix = np.zeros((2, 2))
@@ -195,7 +194,9 @@ class TestDiscretFrechetWithMatrix:
         t2 = [[0.0, 1.0], [1.0, 0.0]]
 
         # Calculate using standard interface
-        result_standard = traj_dist_rs.discret_frechet(t1, t2, "euclidean")
+        result_standard = traj_dist_rs.discrete_frechet(
+            t1, t2, distance_type="euclidean"
+        )
 
         # Manually precompute distance matrix
         dist_matrix = np.zeros((2, 2))
@@ -206,7 +207,7 @@ class TestDiscretFrechetWithMatrix:
                 dist_matrix[i][j] = np.sqrt(dx * dx + dy * dy)
 
         # Calculate using precomputed matrix
-        result_matrix = traj_dist_rs.discret_frechet_with_matrix(dist_matrix)
+        result_matrix = traj_dist_rs.discrete_frechet_with_matrix(dist_matrix)
 
         # Results from both methods should be consistent
         assert abs(result_standard.distance - result_matrix.distance) < 1e-10
@@ -221,13 +222,13 @@ class TestDiscretFrechetWithMatrix:
         )
 
         # Don't return full matrix
-        result_no_matrix = traj_dist_rs.discret_frechet_with_matrix(
+        result_no_matrix = traj_dist_rs.discrete_frechet_with_matrix(
             dist_matrix, use_full_matrix=False
         )
         assert result_no_matrix.matrix is None
 
         # Return full matrix
-        result_with_matrix = traj_dist_rs.discret_frechet_with_matrix(
+        result_with_matrix = traj_dist_rs.discrete_frechet_with_matrix(
             dist_matrix, use_full_matrix=True
         )
         assert result_with_matrix.matrix is not None
@@ -246,7 +247,7 @@ class TestERPStandardWithMatrix:
         g = [0.0, 0.0]
 
         # Calculate using standard interface
-        result_standard = traj_dist_rs.erp_standard(t1, t2, "euclidean", g)
+        result_standard = traj_dist_rs.erp(t1, t2, distance_type="euclidean", g=g)
 
         # Manually precompute distance matrix
         dist_matrix = np.zeros((2, 2))
@@ -270,7 +271,7 @@ class TestERPStandardWithMatrix:
             seq1_gap_dists[j] = np.sqrt(dx * dx + dy * dy)
 
         # Calculate using precomputed matrix
-        result_matrix = traj_dist_rs.erp_standard_with_matrix(
+        result_matrix = traj_dist_rs.erp_with_matrix(
             dist_matrix, seq0_gap_dists, seq1_gap_dists
         )
 
@@ -289,13 +290,13 @@ class TestERPStandardWithMatrix:
         seq1_gap_dists = np.array([1.0, 1.0])
 
         # Don't return full matrix
-        result_no_matrix = traj_dist_rs.erp_standard_with_matrix(
+        result_no_matrix = traj_dist_rs.erp_with_matrix(
             dist_matrix, seq0_gap_dists, seq1_gap_dists, use_full_matrix=False
         )
         assert result_no_matrix.matrix is None
 
         # Return full matrix
-        result_with_matrix = traj_dist_rs.erp_standard_with_matrix(
+        result_with_matrix = traj_dist_rs.erp_with_matrix(
             dist_matrix, seq0_gap_dists, seq1_gap_dists, use_full_matrix=True
         )
         assert result_with_matrix.matrix is not None
@@ -314,7 +315,9 @@ class TestERPCompatWithMatrix:
         g = [0.0, 0.0]
 
         # Calculate using standard interface
-        result_standard = traj_dist_rs.erp_compat_traj_dist(t1, t2, "euclidean", g)
+        result_standard = traj_dist_rs.erp_compat_traj_dist(
+            t1, t2, distance_type="euclidean", g=g
+        )
 
         # Manually precompute distance matrix
         dist_matrix = np.zeros((2, 2))
@@ -378,18 +381,23 @@ class TestMatrixValidation:
     def test_invalid_matrix_shape(self):
         """Test invalid matrix shape"""
         # 1D array should fail
-        with pytest.raises(ValueError, match="must be a 2D numpy array"):
+        with pytest.raises(
+            traj_dist_rs.TrajDistError, match="must be a 2D NumPy array"
+        ):
             traj_dist_rs.dtw_with_matrix(np.array([1.0, 2.0, 3.0]))
 
         # 3D array should fail
-        with pytest.raises(ValueError, match="must be a 2D numpy array"):
+        with pytest.raises(
+            traj_dist_rs.TrajDistError, match="must be a 2D NumPy array"
+        ):
             traj_dist_rs.dtw_with_matrix(np.array([[[1.0]]]))
 
     def test_invalid_matrix_dtype(self):
         """Test invalid matrix data type"""
         # Integer array should fail
         with pytest.raises(
-            ValueError, match="must be a 2D numpy array of float64 values"
+            traj_dist_rs.TrajDistError,
+            match="must be a 2D NumPy array of float64 values",
         ):
             traj_dist_rs.dtw_with_matrix(np.array([[1, 2], [3, 4]]))
 
@@ -400,13 +408,11 @@ class TestEmptyMatrix:
     def test_dtw_empty_matrix(self):
         """Test empty matrix"""
         dist_matrix = np.zeros((0, 2))
-        result = traj_dist_rs.dtw_with_matrix(dist_matrix)
-        # Empty trajectory should return f64::MAX
-        assert result.distance == F64_MAX
+        with pytest.raises(traj_dist_rs.TrajDistError):
+            traj_dist_rs.dtw_with_matrix(dist_matrix)
 
     def test_dtw_matrix_with_empty_row(self):
         """Test matrix with empty row"""
         dist_matrix = np.zeros((2, 0))
-        result = traj_dist_rs.dtw_with_matrix(dist_matrix)
-        # Empty trajectory should return f64::MAX
-        assert result.distance == F64_MAX
+        with pytest.raises(traj_dist_rs.TrajDistError):
+            traj_dist_rs.dtw_with_matrix(dist_matrix)

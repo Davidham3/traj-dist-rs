@@ -105,8 +105,8 @@ class TestHausdorffSpherical(BaseDistanceTest):
     )
     def test_hausdorff_single_point_branches_agree(self, traj1, traj2, expect_positive):
         """Euclidean and spherical branches must agree on one-point inputs"""
-        euclidean = traj_dist_rs.hausdorff(traj1, traj2, "euclidean")
-        spherical = traj_dist_rs.hausdorff(traj1, traj2, "spherical")
+        euclidean = traj_dist_rs.hausdorff(traj1, traj2, distance_type="euclidean")
+        spherical = traj_dist_rs.hausdorff(traj1, traj2, distance_type="spherical")
 
         assert euclidean != F64_MAX, "euclidean single point should not be the sentinel"
         assert spherical != F64_MAX, (
@@ -119,7 +119,7 @@ class TestHausdorffSpherical(BaseDistanceTest):
     def test_hausdorff_spherical_single_point_is_great_circle(self):
         """The spherical single-point value is the great-circle distance"""
         p1, p2 = [-122.39548, 37.77668], [-122.39539, 37.77644]
-        distance = traj_dist_rs.hausdorff([p1], [p2], "spherical")
+        distance = traj_dist_rs.hausdorff([p1], [p2], distance_type="spherical")
 
         # Haversine with the radius this library uses (R = 6378137.0 m)
         r = 6378137.0

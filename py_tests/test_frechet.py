@@ -16,7 +16,7 @@ import math
 
 import pytest
 import traj_dist_rs
-from test_framework import F64_MAX, BaseDistanceTest
+from test_framework import BaseDistanceTest
 
 # Legacy buggy kernel returned 8.94427190999916 here; exact value is 10.0
 COUNTEREXAMPLE_P = [[0.0, 0.0], [10.0, 0.0]]
@@ -59,8 +59,8 @@ class TestFrechetExactFixtures(BaseDistanceTest):
         """Test Frechet with empty trajectories"""
         empty = []
         traj = [[0.0, 0.0], [1.0, 1.0]]
-        dist = traj_dist_rs.frechet(empty, traj)
-        assert dist == F64_MAX
+        with pytest.raises(traj_dist_rs.TrajDistError, match="FirstInput.*Empty"):
+            traj_dist_rs.frechet(empty, traj)
 
     def test_frechet_single_point(self):
         """One-point curves are exact: the point leashes the whole curve"""
@@ -123,7 +123,7 @@ class TestFrechetDecisionPredicate(BaseDistanceTest):
 
     def test_predicate_degenerate_curves(self):
         """Empty curves raise ValueError; one-point curves are decided"""
-        with pytest.raises(ValueError):
+        with pytest.raises(traj_dist_rs.TrajDistError):
             traj_dist_rs.is_frechet_distance_at_most([], [[0.0, 0.0], [1.0, 1.0]], 1.0)
         single = [[0.0, 0.0]]
         traj = [[0.0, 0.0], [1.0, 1.0]]
@@ -133,7 +133,7 @@ class TestFrechetDecisionPredicate(BaseDistanceTest):
         )
         # 1.0.0-rc.7: a NaN threshold used to answer False, indistinguishable from
         # a real "not within eps". It is now rejected, like eps is in lcss/edr.
-        with pytest.raises(ValueError, match="NaN"):
+        with pytest.raises(traj_dist_rs.TrajDistError, match="NaN"):
             traj_dist_rs.is_frechet_distance_at_most(single, traj, float("nan"))
         assert traj_dist_rs.is_frechet_distance_at_most(single, traj, float("inf"))
 
@@ -204,7 +204,9 @@ class TestFrechetProperties(BaseDistanceTest):
             )
         for traj1, traj2 in fixtures:
             cont_dist = traj_dist_rs.frechet(traj1, traj2)
-            disc_dist = traj_dist_rs.discret_frechet(traj1, traj2, "euclidean").distance
+            disc_dist = traj_dist_rs.discrete_frechet(
+                traj1, traj2, distance_type="euclidean"
+            ).distance
             assert cont_dist <= disc_dist + 1e-9, (
                 f"Continuous Frechet ({cont_dist}) > Discrete Frechet ({disc_dist})"
             )

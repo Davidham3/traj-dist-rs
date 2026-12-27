@@ -1,9 +1,13 @@
 //! Python bindings for batch computation functions (New elegant design)
 
-use crate::binding::sequence::types::PyTrajectoryType;
-use crate::{DistanceAlgorithm, DistanceType, Metric};
+use crate::binding::err::TrajDistError;
+use crate::binding::sequence::batch::BatchTrajectories;
+use crate::distance::batch::{
+    PdistLengths, cdist_output_len, cdist_validated, pdist_output_len, pdist_validated,
+    validate_entry,
+};
+use crate::{DistanceAlgorithm, DistanceType, Metric, TrajectoryLocation};
 use numpy::{PyArray1, PyArray2};
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3_stub_gen::{
     define_stub_info_gatherer, derive::gen_stub_pyclass, derive::gen_stub_pyfunction,
@@ -38,7 +42,7 @@ impl PyMetric {
     #[new]
     #[pyo3(signature = ())]
     fn new() -> PyResult<Self> {
-        Err(PyValueError::new_err(
+        Err(TrajDistError::new_err(
             "Metric objects cannot be created directly. Use a factory method like Metric.sspd() or Metric.lcss().",
         ))
     }
@@ -47,103 +51,100 @@ impl PyMetric {
 
     /// Symmetric Segment-Path Distance.
     #[staticmethod]
-    #[pyo3(signature = (type_d = "euclidean"))]
-    fn sspd(type_d: &str) -> PyResult<Self> {
-        let calculator = build_calculator(DistanceAlgorithm::Sspd, type_d)?;
+    #[pyo3(signature = (*, distance_type))]
+    fn sspd(distance_type: &str) -> PyResult<Self> {
+        let calculator = build_calculator(DistanceAlgorithm::Sspd, distance_type)?;
         Ok(Self { inner: calculator })
     }
 
     /// Dynamic Time Warping.
     #[staticmethod]
-    #[pyo3(signature = (type_d = "euclidean"))]
-    fn dtw(type_d: &str) -> PyResult<Self> {
-        let calculator = build_calculator(DistanceAlgorithm::Dtw, type_d)?;
+    #[pyo3(signature = (*, distance_type))]
+    fn dtw(distance_type: &str) -> PyResult<Self> {
+        let calculator = build_calculator(DistanceAlgorithm::Dtw, distance_type)?;
         Ok(Self { inner: calculator })
     }
 
     /// Hausdorff Distance.
     #[staticmethod]
-    #[pyo3(signature = (type_d = "euclidean"))]
-    fn hausdorff(type_d: &str) -> PyResult<Self> {
-        let calculator = build_calculator(DistanceAlgorithm::Hausdorff, type_d)?;
+    #[pyo3(signature = (*, distance_type))]
+    fn hausdorff(distance_type: &str) -> PyResult<Self> {
+        let calculator = build_calculator(DistanceAlgorithm::Hausdorff, distance_type)?;
         Ok(Self { inner: calculator })
     }
 
     /// Discrete Frechet Distance.
     #[staticmethod]
-    #[pyo3(signature = (type_d = "euclidean"))]
-    fn discret_frechet(type_d: &str) -> PyResult<Self> {
-        let calculator = build_calculator(DistanceAlgorithm::DiscreteFrechet, type_d)?;
+    #[pyo3(signature = (*, distance_type))]
+    fn discrete_frechet(distance_type: &str) -> PyResult<Self> {
+        let calculator = build_calculator(DistanceAlgorithm::DiscreteFrechet, distance_type)?;
         Ok(Self { inner: calculator })
     }
 
     /// Normalized Longest Common Subsequence with inclusive scalar matching.
     #[staticmethod]
-    #[pyo3(signature = (eps, type_d = "euclidean"))]
-    fn lcss(eps: f64, type_d: &str) -> PyResult<Self> {
-        let calculator = build_calculator(DistanceAlgorithm::Lcss { eps }, type_d)?;
+    #[pyo3(signature = (eps, *, distance_type))]
+    fn lcss(eps: f64, distance_type: &str) -> PyResult<Self> {
+        let calculator = build_calculator(DistanceAlgorithm::Lcss { eps }, distance_type)?;
         Ok(Self { inner: calculator })
     }
 
     /// Raw Edit Distance on Real sequences. Both planar axes must be within
     /// `eps`; spherical mode compares Haversine metres inclusively.
     #[staticmethod]
-    #[pyo3(signature = (eps, type_d = "euclidean"))]
-    fn edr(eps: f64, type_d: &str) -> PyResult<Self> {
-        let calculator = build_calculator(DistanceAlgorithm::Edr { eps }, type_d)?;
+    #[pyo3(signature = (eps, *, distance_type))]
+    fn edr(eps: f64, distance_type: &str) -> PyResult<Self> {
+        let calculator = build_calculator(DistanceAlgorithm::Edr { eps }, distance_type)?;
         Ok(Self { inner: calculator })
     }
 
     /// EDR compatible with the original traj-dist library (zero-initialized
     /// boundary, strict `<` matching; can be smaller than the paper EDR).
     #[staticmethod]
-    #[pyo3(signature = (eps, type_d = "euclidean"))]
-    fn edr_compat_traj_dist(eps: f64, type_d: &str) -> PyResult<Self> {
-        let calculator = build_calculator(DistanceAlgorithm::EdrCompatTrajDist { eps }, type_d)?;
+    #[pyo3(signature = (eps, *, distance_type))]
+    fn edr_compat_traj_dist(eps: f64, distance_type: &str) -> PyResult<Self> {
+        let calculator =
+            build_calculator(DistanceAlgorithm::EdrCompatTrajDist { eps }, distance_type)?;
         Ok(Self { inner: calculator })
     }
 
     /// Edit distance with Real Penalty.
     ///
-    /// `g` is required: there is no default gap point, and `None` is rejected here
-    /// even though the single-pair `erp_standard()` resolves `None` to the centroid
-    /// of both trajectories. Use `[0.0, 0.0]` to match the default of upstream
-    /// traj-dist's `erp()`.
+    /// Pass an explicit two-coordinate gap point `g`, just as for `erp`.
     #[staticmethod]
-    #[pyo3(signature = (g, type_d = "euclidean"))]
-    fn erp(g: Vec<f64>, type_d: &str) -> PyResult<Self> {
-        crate::binding::check_gap_point(&g)?;
-        let algorithm = DistanceAlgorithm::Erp { g: [g[0], g[1]] };
-        let calculator = build_calculator(algorithm, type_d)?;
+    #[pyo3(signature = (g, *, distance_type))]
+    fn erp(g: Vec<f64>, distance_type: &str) -> PyResult<Self> {
+        let g = crate::binding::parse_gap_point(&g)?;
+        let algorithm = DistanceAlgorithm::Erp { g };
+        let calculator = build_calculator(algorithm, distance_type)?;
         Ok(Self { inner: calculator })
     }
 
     /// ERP compatible with the original traj-dist library (the original
     /// gap-penalty normalization; can differ from the standard ERP).
     ///
-    /// `g` is required: there is no default gap point. Use `[0.0, 0.0]` to match
-    /// the default of upstream traj-dist's `erp(g=None)` and of the single-pair
-    /// `erp_compat_traj_dist` function.
+    /// Pass an explicit gap point `g`. Use `[0.0, 0.0]` to match the default of
+    /// upstream traj-dist's `erp(g=None)`.
     #[staticmethod]
-    #[pyo3(signature = (g, type_d = "euclidean"))]
-    fn erp_compat_traj_dist(g: Vec<f64>, type_d: &str) -> PyResult<Self> {
-        crate::binding::check_gap_point(&g)?;
-        let algorithm = DistanceAlgorithm::ErpCompatTrajDist { g: [g[0], g[1]] };
-        let calculator = build_calculator(algorithm, type_d)?;
+    #[pyo3(signature = (g, *, distance_type))]
+    fn erp_compat_traj_dist(g: Vec<f64>, distance_type: &str) -> PyResult<Self> {
+        let g = crate::binding::parse_gap_point(&g)?;
+        let algorithm = DistanceAlgorithm::ErpCompatTrajDist { g };
+        let calculator = build_calculator(algorithm, distance_type)?;
         Ok(Self { inner: calculator })
     }
 
     /// Edit Distance with Projections.
     ///
     /// EDwP is designed for trajectories with inconsistent sampling rates.
-    /// With `type_d="spherical"` every kernel of the DP — edge lengths,
+    /// With `distance_type="spherical"` every kernel of the DP — edge lengths,
     /// point-to-point scores and the point-to-segment projection — runs on
     /// great-circle geometry.
     #[staticmethod]
-    #[pyo3(signature = (type_d = "euclidean"))]
-    fn edwp(type_d: &str) -> PyResult<Self> {
+    #[pyo3(signature = (*, distance_type))]
+    fn edwp(distance_type: &str) -> PyResult<Self> {
         let algorithm = DistanceAlgorithm::Edwp;
-        let calculator = build_calculator(algorithm, type_d)?;
+        let calculator = build_calculator(algorithm, distance_type)?;
         Ok(Self { inner: calculator })
     }
 
@@ -159,36 +160,33 @@ impl PyMetric {
         let algorithm = DistanceAlgorithm::Frechet;
         let distance_type = DistanceType::Euclidean;
         Ok(Self {
-            inner: Metric::new(algorithm, distance_type)
-                .map_err(|e| PyValueError::new_err(e.to_string()))?,
+            inner: Metric::new(algorithm, distance_type)?,
         })
     }
 
     /// SOWD (Symmetrized One-Way Distance) on a geohash-aligned cell lattice.
     ///
     /// `precision` is the geohash precision (1..=12); distances are in
-    /// cell-index units, not metres. SOWD only accepts `type_d="spherical"`:
-    /// it grids lon/lat coordinates onto the lattice (pre-converted integer
-    /// cell paths are served by the Rust API, see the SOWD docs).
+    /// cell-index units, not metres. SOWD grids spherical lon/lat coordinates onto the lattice.
     ///
     /// With `pdist`/`cdist` the whole batch is rasterized onto one shared
     /// lattice, so matrix entries stay comparable across the batch.
     #[staticmethod]
     #[pyo3(signature = (precision = 7))]
-    fn sowd(precision: usize) -> PyResult<Self> {
+    fn sowd(precision: i64) -> PyResult<Self> {
+        let precision = crate::binding::parse_precision(precision)?;
         let algorithm = DistanceAlgorithm::Sowd { precision };
         let distance_type = DistanceType::Spherical;
         Ok(Self {
-            inner: Metric::new(algorithm, distance_type)
-                .map_err(|e| PyValueError::new_err(e.to_string()))?,
+            inner: Metric::new(algorithm, distance_type)?,
         })
     }
 }
 
 // Helper function to keep factory method code clean
-fn build_calculator(algorithm: DistanceAlgorithm, type_d: &str) -> PyResult<Metric> {
-    let distance_type = crate::binding::parse_distance_type(type_d)?;
-    Metric::new(algorithm, distance_type).map_err(|e| PyValueError::new_err(e.to_string()))
+fn build_calculator(algorithm: DistanceAlgorithm, distance_type: &str) -> PyResult<Metric> {
+    let distance_type = crate::binding::parse_distance_type(distance_type)?;
+    Ok(Metric::new(algorithm, distance_type)?)
 }
 
 // ===================================================================================
@@ -197,23 +195,13 @@ fn build_calculator(algorithm: DistanceAlgorithm, type_d: &str) -> PyResult<Metr
 
 /// Collect an arbitrary iterable of trajectories into a `Vec` of items.
 ///
-/// Both batch functions advertise `trajectories` as a `typing.Sequence` in the
-/// generated stub, while the implementation used to require an actual `list`: a
-/// tuple, a generator or a row-yielding array passed type checking and then
-/// raised `TypeError: ... cannot be converted to 'PyList'`. Iterating whatever
-/// `iter()` accepts keeps the runtime at least as permissive as the annotation.
+/// Collect once so cardinality and output allocation can be checked before
+/// conversion, without requiring the input iterable to be repeatable.
 #[cfg(feature = "python-binding")]
 fn collect_trajectory_items<'py>(
     trajectories: &Bound<'py, PyAny>,
 ) -> PyResult<Vec<Bound<'py, PyAny>>> {
-    trajectories
-        .try_iter()
-        .map_err(|_| {
-            PyValueError::new_err(
-                "trajectories must be an iterable of trajectories (list, tuple, generator, ...)",
-            )
-        })?
-        .collect::<Result<Vec<_>, _>>()
+    trajectories.try_iter()?.collect::<Result<Vec<_>, _>>()
 }
 
 /// Compute pairwise distances between trajectories
@@ -255,7 +243,7 @@ fn collect_trajectory_items<'py>(
 /// import numpy as np
 ///
 /// # Create metric configuration
-/// metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+/// metric = traj_dist_rs.Metric.sspd(distance_type="euclidean")
 ///
 /// # Using numpy arrays (zero-copy)
 /// trajectories = [
@@ -274,7 +262,7 @@ fn collect_trajectory_items<'py>(
 /// distances = traj_dist_rs.pdist(trajectories, metric=metric)
 ///
 /// # Using LCSS with epsilon parameter
-/// metric_lcss = traj_dist_rs.Metric.lcss(eps=5.0, type_d="euclidean")
+/// metric_lcss = traj_dist_rs.Metric.lcss(eps=5.0, distance_type="euclidean")
 /// distances = traj_dist_rs.pdist(trajectories, metric=metric_lcss)
 ///
 /// # With progress bar
@@ -282,10 +270,10 @@ fn collect_trajectory_items<'py>(
 /// ```
 #[cfg(feature = "python-binding")]
 #[gen_stub_pyfunction]
-#[pyfunction(signature = (trajectories, metric, parallel=true, show_progress=false))]
+#[pyfunction(signature = (trajectories, metric, *, parallel=true, show_progress=false))]
 pub fn pdist<'py>(
     py: Python<'py>,
-    #[gen_stub(override_type(type_repr="typing.Sequence[typing.List[typing.List[float]] | numpy.ndarray]", imports=("typing", "numpy")))]
+    #[gen_stub(override_type(type_repr="typing.Iterable[typing.List[typing.List[float]] | numpy.ndarray]", imports=("typing", "numpy")))]
     trajectories: &Bound<'py, PyAny>,
     metric: &PyMetric,
     parallel: bool,
@@ -294,7 +282,7 @@ pub fn pdist<'py>(
     let items = collect_trajectory_items(trajectories)?;
 
     if items.len() < 2 {
-        return Err(PyValueError::new_err(
+        return Err(TrajDistError::new_err(
             "pdist requires at least 2 trajectories",
         ));
     }
@@ -302,32 +290,38 @@ pub fn pdist<'py>(
     // Pre-flight the output buffer before converting anything: it is the largest
     // allocation a batch call makes and the only one not guarded by the DP budget,
     // and an allocation failure aborts the process rather than raising.
-    let cells = items.len().saturating_mul(items.len().saturating_sub(1)) / 2;
-    crate::binding::check_batch_output("pdist result", cells)?;
+    let total = pdist_output_len(items.len())?;
+    crate::binding::check_batch_output("pdist result", total)?;
 
-    // Convert each trajectory to PyTrajectoryType
-    let trajectories: Vec<PyTrajectoryType> = items
-        .iter()
-        .map(|t| {
-            PyTrajectoryType::try_from(t)
-                .map_err(|e| PyValueError::new_err(format!("Failed to convert trajectory: {}", e)))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+    let mut batch = BatchTrajectories::default();
+    let mut lengths = PdistLengths::default();
+    for (index, item) in items.iter().enumerate() {
+        let trajectory = batch.push(item)?;
+        lengths.observe(
+            index,
+            validate_entry(
+                &trajectory,
+                &metric.inner,
+                TrajectoryLocation::Collection { index },
+            )?,
+        );
+    }
+    let trajectories: Vec<_> = batch.views().collect();
 
-    // Release the GIL so Rust can freely use Rayon parallelism and indicatif progress output
+    // The arena retains the Python guards; detached workers see only slices.
     let metric_inner = metric.inner;
-    let distances = py
-        .detach(|| {
-            crate::pdist(
-                &trajectories,
-                &metric_inner,
-                crate::BatchOptions {
-                    parallel,
-                    show_progress,
-                },
-            )
-        })
-        .map_err(|e| PyValueError::new_err(format!("Failed to compute distances: {}", e)))?;
+    let distances = py.detach(|| {
+        pdist_validated(
+            &trajectories,
+            &metric_inner,
+            crate::BatchOptions {
+                parallel,
+                show_progress,
+            },
+            total,
+            lengths,
+        )
+    })?;
 
     let array = PyArray1::from_vec(py, distances);
     Ok(array.unbind())
@@ -375,7 +369,7 @@ pub fn pdist<'py>(
 /// import numpy as np
 ///
 /// # Create metric configuration
-/// metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+/// metric = traj_dist_rs.Metric.sspd(distance_type="euclidean")
 ///
 /// # Using numpy arrays (zero-copy)
 /// trajectories_a = [
@@ -401,7 +395,7 @@ pub fn pdist<'py>(
 /// distances = traj_dist_rs.cdist(trajectories_a, trajectories_b, metric=metric)
 ///
 /// # Using ERP with gap point parameter
-/// metric_erp = traj_dist_rs.Metric.erp(g=[0.0, 1.0], type_d="euclidean")
+/// metric_erp = traj_dist_rs.Metric.erp(g=[0.0, 1.0], distance_type="euclidean")
 /// distances = traj_dist_rs.cdist(trajectories_a, trajectories_b, metric=metric_erp)
 ///
 /// # With progress bar
@@ -409,12 +403,12 @@ pub fn pdist<'py>(
 /// ```
 #[cfg(feature = "python-binding")]
 #[gen_stub_pyfunction]
-#[pyfunction(signature = (trajectories_a, trajectories_b, metric, parallel=true, show_progress=false))]
+#[pyfunction(signature = (trajectories_a, trajectories_b, metric, *, parallel=true, show_progress=false))]
 pub fn cdist<'py>(
     py: Python<'py>,
-    #[gen_stub(override_type(type_repr="typing.Sequence[typing.List[typing.List[float]] | numpy.ndarray]", imports=("typing", "numpy")))]
+    #[gen_stub(override_type(type_repr="typing.Iterable[typing.List[typing.List[float]] | numpy.ndarray]", imports=("typing", "numpy")))]
     trajectories_a: &Bound<'py, PyAny>,
-    #[gen_stub(override_type(type_repr="typing.Sequence[typing.List[typing.List[float]] | numpy.ndarray]", imports=("typing", "numpy")))]
+    #[gen_stub(override_type(type_repr="typing.Iterable[typing.List[typing.List[float]] | numpy.ndarray]", imports=("typing", "numpy")))]
     trajectories_b: &Bound<'py, PyAny>,
     metric: &PyMetric,
     parallel: bool,
@@ -424,67 +418,65 @@ pub fn cdist<'py>(
     let items_b = collect_trajectory_items(trajectories_b)?;
 
     if items_a.is_empty() {
-        return Err(PyValueError::new_err(
+        return Err(TrajDistError::new_err(
             "cdist requires at least 1 trajectory in the first collection",
         ));
     }
 
     if items_b.is_empty() {
-        return Err(PyValueError::new_err(
+        return Err(TrajDistError::new_err(
             "cdist requires at least 1 trajectory in the second collection",
         ));
     }
 
     // Pre-flight the output buffer before converting anything (see the note in `pdist`).
-    let cells = items_a.len().saturating_mul(items_b.len());
-    crate::binding::check_batch_output("cdist result", cells)?;
+    let total = cdist_output_len(items_a.len(), items_b.len())?;
+    crate::binding::check_batch_output("cdist result", total)?;
 
-    // Convert each trajectory to PyTrajectoryType
-    let trajectories_a: Vec<PyTrajectoryType> = items_a
-        .iter()
-        .map(|t| {
-            PyTrajectoryType::try_from(t).map_err(|e| {
-                PyValueError::new_err(format!(
-                    "Failed to convert trajectory in first collection: {}",
-                    e
-                ))
-            })
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+    // One arena for both collections: shared owners need only one guard even
+    // when the same backing ndarray supplies rows to both sides of the call.
+    let mut batch = BatchTrajectories::default();
+    let mut max_a = 0;
+    let mut max_b = 0;
+    for (index, item) in items_a.iter().enumerate() {
+        let trajectory = batch.push(item)?;
+        max_a = max_a.max(validate_entry(
+            &trajectory,
+            &metric.inner,
+            TrajectoryLocation::CdistFirst { index },
+        )?);
+    }
+    for (index, item) in items_b.iter().enumerate() {
+        let trajectory = batch.push(item)?;
+        max_b = max_b.max(validate_entry(
+            &trajectory,
+            &metric.inner,
+            TrajectoryLocation::CdistSecond { index },
+        )?);
+    }
+    let trajectories: Vec<_> = batch.views().collect();
+    let (trajectories_a, trajectories_b) = trajectories.split_at(items_a.len());
 
-    let trajectories_b: Vec<PyTrajectoryType> = items_b
-        .iter()
-        .map(|t| {
-            PyTrajectoryType::try_from(t).map_err(|e| {
-                PyValueError::new_err(format!(
-                    "Failed to convert trajectory in second collection: {}",
-                    e
-                ))
-            })
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-
-    // Release the GIL so Rust can freely use Rayon parallelism and indicatif progress output
     let metric_inner = metric.inner;
     let n_b = trajectories_b.len();
-    let distances = py
-        .detach(|| {
-            crate::cdist(
-                &trajectories_a,
-                &trajectories_b,
-                &metric_inner,
-                crate::BatchOptions {
-                    parallel,
-                    show_progress,
-                },
-            )
-        })
-        .map_err(|e| PyValueError::new_err(format!("Failed to compute distances: {}", e)))?;
+    let distances = py.detach(|| {
+        cdist_validated(
+            trajectories_a,
+            trajectories_b,
+            &metric_inner,
+            crate::BatchOptions {
+                parallel,
+                show_progress,
+            },
+            total,
+            (max_a, max_b),
+        )
+    })?;
 
     // Convert Vec<f64> to Vec<Vec<f64>> for PyArray2::from_vec2
     let distances_2d: Vec<Vec<f64>> = distances.chunks(n_b).map(|row| row.to_vec()).collect();
     let array = PyArray2::from_vec2(py, &distances_2d)
-        .map_err(|e| PyValueError::new_err(format!("Failed to create 2D array: {}", e)))?;
+        .map_err(|e| TrajDistError::new_err(format!("Failed to create 2D array: {}", e)))?;
 
     Ok(array.unbind())
 }

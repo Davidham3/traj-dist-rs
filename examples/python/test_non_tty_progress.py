@@ -20,7 +20,7 @@ def main():
     np.random.seed(42)
     trajectories = [np.random.rand(200, 2) for _ in range(1000)]
 
-    metric = traj_dist_rs.Metric.dtw(type_d="euclidean")
+    metric = traj_dist_rs.Metric.dtw(distance_type="euclidean")
 
     print("Starting DTW computation...", file=sys.stderr)
     start_time = time.time()

@@ -25,8 +25,7 @@ pub fn cdist<T: CoordSequence + Sync>(
             "cdist requires at least one trajectory per collection".into(),
         ));
     }
-    let width = second.len();
-    let total = validation::output_len(first.len().checked_mul(width))?;
+    let total = cdist_output_len(first.len(), second.len())?;
     let mut max_first = 0;
     let mut max_second = 0;
     for (index, trajectory) in first.iter().enumerate() {
@@ -43,9 +42,34 @@ pub fn cdist<T: CoordSequence + Sync>(
             TrajectoryLocation::CdistSecond { index },
         )?);
     }
+    cdist_validated(
+        first,
+        second,
+        metric,
+        options,
+        total,
+        (max_first, max_second),
+    )
+}
+
+pub(crate) fn cdist_output_len(rows: usize, cols: usize) -> Result<usize, TrajDistError> {
+    validation::output_len(rows.checked_mul(cols))
+}
+
+/// Internal execution: callers must check cardinality/output size and validate
+/// both collections in order, passing the maximum validated length of each.
+pub(crate) fn cdist_validated<T: CoordSequence + Sync>(
+    first: &[T],
+    second: &[T],
+    metric: &Metric,
+    options: BatchOptions,
+    total: usize,
+    max_lengths: (usize, usize),
+) -> Result<Vec<f64>, TrajDistError> {
+    let width = second.len();
     validation::working_shape(
-        max_first,
-        max_second,
+        max_lengths.0,
+        max_lengths.1,
         metric.algorithm(),
         DpOutput::DistanceOnly,
     )?;

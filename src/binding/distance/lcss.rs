@@ -12,7 +12,7 @@ use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 /// # Arguments
 /// * `t1` - First trajectory (list of [longitude, latitude] pairs)
 /// * `t2` - Second trajectory (list of [longitude, latitude] pairs)
-/// * `dist_type` - Distance type: "euclidean" or "spherical"
+/// * `distance_type` - Distance type: "euclidean" or "spherical"
 /// * `eps` - Epsilon threshold for matching points
 /// * `use_full_matrix` - If true, compute and return the full DP matrix;
 ///                        if false (default), return None for the matrix to save space
@@ -28,34 +28,36 @@ use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 ///
 /// t1 = [[0.0, 0.0], [1.0, 1.0]]
 /// t2 = [[0.0, 1.0], [1.0, 0.0]]
-/// result = traj_dist_rs.lcss(t1, t2, "euclidean", eps=0.5)
+/// result = traj_dist_rs.lcss(t1, t2, eps=0.5, distance_type="euclidean")
 /// print(result.distance)  # Distance value
 /// print(result.matrix)  # None
 ///
-/// result = traj_dist_rs.lcss(t1, t2, "euclidean", eps=0.5, use_full_matrix=True)
+/// result = traj_dist_rs.lcss(t1, t2, eps=0.5, distance_type="euclidean", use_full_matrix=True)
 /// print(result.matrix)  # numpy array
 /// ```
 #[gen_stub_pyfunction]
-#[pyfunction(signature = (t1, t2, dist_type, eps, use_full_matrix=false))]
+#[pyfunction(signature = (t1, t2, eps, *, distance_type, use_full_matrix=false))]
 pub fn lcss(
     #[gen_stub(override_type(type_repr="typing.List[typing.List[float]] | numpy.ndarray", imports=("typing", "numpy")))]
     t1: &Bound<'_, PyAny>,
     #[gen_stub(override_type(type_repr="typing.List[typing.List[float]] | numpy.ndarray", imports=("typing", "numpy")))]
     t2: &Bound<'_, PyAny>,
-    dist_type: String,
     eps: f64,
+    distance_type: &str,
     use_full_matrix: bool,
 ) -> PyResult<PyDpResult> {
-    // Convert Python objects to PyTrajectoryType
-    let traj1 = PyTrajectoryType::try_from(t1)?;
-    let traj2 = PyTrajectoryType::try_from(t2)?;
-
     // Reject NaN / negative / infinite thresholds at the boundary: they
     // silently degenerate the DP instead of erroring.
     crate::binding::check_eps(eps)?;
 
     // Parse distance type using FromStr
-    let distance_type = crate::binding::parse_distance_type(&dist_type)?;
+    let distance_type = crate::binding::parse_distance_type(distance_type)?;
+
+    // Convert Python objects to PyTrajectoryType
+    let t1 = PyTrajectoryType::try_from(t1)?;
+    let traj1 = t1.view();
+    let t2 = PyTrajectoryType::try_from(t2)?;
+    let traj2 = t2.view();
 
     // Pre-flight the DP matrix allocation: huge full-matrix requests would
     // abort the process inside the allocator instead of erroring. LCSS keeps

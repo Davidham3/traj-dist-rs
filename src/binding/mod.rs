@@ -6,7 +6,12 @@ pub mod sequence;
 
 pub mod err;
 
-use numpy::PyArray1;
+use err::TrajDistError;
+use numpy::{
+    Ix2, PyArray, PyArray1, PyArrayMethods, PyReadonlyArray, PyReadonlyArray1, PyUntypedArray,
+    PyUntypedArrayMethods, ndarray::Dimension,
+};
+use pyo3::exceptions::PyTypeError;
 
 use pyo3::prelude::*;
 
@@ -19,7 +24,7 @@ pub(crate) fn parse_distance_type(
     use std::str::FromStr;
 
     crate::distance::distance_type::DistanceType::from_str(s).map_err(|_| {
-        pyo3::exceptions::PyValueError::new_err(format!(
+        TrajDistError::new_err(format!(
             "Invalid distance type '{s}'. Expected 'euclidean' or 'spherical'"
         ))
     })
@@ -28,19 +33,29 @@ pub(crate) fn parse_distance_type(
 /// Validate the `eps` matching threshold of the LCSS / EDR family.
 ///
 /// NaN silently disables every match (distance degenerates), a negative or
-/// infinite threshold is meaningless; reject with ValueError at the boundary.
+/// infinite threshold is meaningless; reject with TrajDistError at the boundary.
 pub(crate) fn check_eps(eps: f64) -> PyResult<()> {
     if !eps.is_finite() {
-        return Err(pyo3::exceptions::PyValueError::new_err(format!(
+        return Err(TrajDistError::new_err(format!(
             "eps must be finite, got {eps}"
         )));
     }
     if eps < 0.0 {
-        return Err(pyo3::exceptions::PyValueError::new_err(format!(
+        return Err(TrajDistError::new_err(format!(
             "eps must be non-negative, got {eps}"
         )));
     }
     Ok(())
+}
+
+/// Do not let a negative precision turn into PyO3's unsigned-conversion error.
+pub(crate) fn parse_precision(precision: i64) -> PyResult<usize> {
+    usize::try_from(precision).map_err(|_| {
+        TrajDistError::new_err(format!(
+            "precision must be between 1 and {}, got {precision}",
+            crate::distance::sowd::MAX_PRECISION
+        ))
+    })
 }
 
 /// Upper bound on the `f64` payload of the DP matrices one call may allocate:
@@ -49,7 +64,7 @@ pub(crate) fn check_eps(eps: f64) -> PyResult<()> {
 /// DP kernels allocate the flattened `(n0+1) x (n1+1)` matrices up front; on
 /// huge inputs that allocation aborts the process inside the allocator
 /// (SIGABRT, not a Python exception). The Python bindings pre-flight against
-/// this cap and raise `ValueError` instead. Rust callers keep full control of
+/// this cap and raise `TrajDistError` instead. Rust callers keep full control of
 /// their memory.
 ///
 /// The bound is deliberately a budget rather than exact accounting: it is
@@ -66,7 +81,7 @@ pub(crate) fn check_matrix_allocation(rows: usize, cols: usize) -> PyResult<()> 
         .saturating_mul(cols)
         .saturating_mul(std::mem::size_of::<f64>());
     if bytes > MAX_DP_MATRIX_BYTES {
-        return Err(pyo3::exceptions::PyValueError::new_err(format!(
+        return Err(TrajDistError::new_err(format!(
             "DP matrix of {rows} x {cols} f64 would need {} bytes, above the {} \
              byte limit; split the computation or compute distances in chunks",
             bytes, MAX_DP_MATRIX_BYTES
@@ -85,22 +100,14 @@ pub(crate) fn check_dp_budget(len0: usize, len1: usize, use_full_matrix: bool) -
     Ok(())
 }
 
-/// Validate an ERP gap point: exactly two finite coordinates. Negative
-/// coordinates are legal (they are plain coordinates, e.g. longitudes).
-pub(crate) fn check_gap_point(g: &[f64]) -> PyResult<()> {
-    if g.len() != 2 {
-        return Err(pyo3::exceptions::PyValueError::new_err(format!(
+/// Convert the Python sequence's shape; numeric validation belongs to the core.
+pub(crate) fn parse_gap_point(g: &[f64]) -> PyResult<[f64; 2]> {
+    g.try_into().map_err(|_| {
+        TrajDistError::new_err(format!(
             "gap point g must have exactly 2 coordinates, got {}",
             g.len()
-        )));
-    }
-    if !g[0].is_finite() || !g[1].is_finite() {
-        return Err(pyo3::exceptions::PyValueError::new_err(format!(
-            "gap point g must be finite, got [{}, {}]",
-            g[0], g[1]
-        )));
-    }
-    Ok(())
+        ))
+    })
 }
 
 /// Pre-flight for the *output* buffer of a batch call (`pdist` / `cdist`).
@@ -115,7 +122,7 @@ pub(crate) fn check_gap_point(g: &[f64]) -> PyResult<()> {
 pub(crate) fn check_batch_output(what: &str, cells: usize) -> PyResult<()> {
     let bytes = cells.saturating_mul(std::mem::size_of::<f64>());
     if bytes > MAX_DP_MATRIX_BYTES {
-        return Err(pyo3::exceptions::PyValueError::new_err(format!(
+        return Err(TrajDistError::new_err(format!(
             "{what} of {cells} f64 distances would need {bytes} bytes, above the \
              MAX_DP_MATRIX_BYTES limit of {MAX_DP_MATRIX_BYTES} bytes; split the collection \
              into chunks"
@@ -124,62 +131,64 @@ pub(crate) fn check_batch_output(what: &str, cells: usize) -> PyResult<()> {
     Ok(())
 }
 
-/// Validate a caller-supplied distance matrix and hand its cells to `f` as a
-/// flat C-order slice, without a raw pointer anywhere.
-///
-/// This is the `shape -> C-order -> data` sequence the seven `*_with_matrix`
-/// entry points used to repeat by hand, in the same order:
-/// 1. the object must be a 2-D `float64` ndarray (the `downcast` message);
-/// 2. `shape.len()` must be 2 (dead for `PyArray2` - `downcast` already rejects
-///    another ndim - but kept because it is the message the old code had);
-/// 3. the buffer must be in C order, i.e. `ArrayView::as_slice` must be `Some`.
-///
-/// `as_slice` gates on the very predicate the hand-rolled checks used
-/// (`is_standard_layout`), returns the same pointer over the same number of
-/// elements, and only ever yields `Option`, so both error messages stay ours.
-///
-/// The slice is *passed to* `f` rather than returned: ndarray's `as_slice`
-/// borrows the view, the view borrows the read-only guard created here, so a
-/// returned slice would need a lifetime extension (see `TrajectoryRef`).
-///
-/// The shorter-looking `PyReadonlyArray::as_slice` is not a substitute: it gates
-/// on `is_contiguous()` (C **or** F order) and would silently accept a
-/// Fortran-ordered matrix, reading it in memory order and returning a wrong
-/// number instead of the `ValueError` this produces.
-/// `py_tests/test_c_order_contract.py` is the pin for that difference.
-///
-/// `#[inline]` keeps codegen equivalent to the straight-line code it replaced.
+/// Keep the NumPy read guard alive for the entire lifetime of a native slice.
+/// An ndarray with the wrong dtype, shape, or storage is invalid data; a
+/// non-ndarray is an ordinary Python argument type error.
+fn readonly_f64_array<'py, D: Dimension>(
+    label: &str,
+    value: &Bound<'py, PyAny>,
+) -> PyResult<PyReadonlyArray<'py, f64, D>> {
+    aligned_f64_array::<D>(label, value)?
+        .try_readonly()
+        .map_err(|err| TrajDistError::new_err(format!("cannot borrow {label}: {err}")))
+}
+
+fn aligned_f64_array<'py, 'a, D: Dimension>(
+    label: &str,
+    value: &'a Bound<'py, PyAny>,
+) -> PyResult<&'a Bound<'py, PyArray<f64, D>>> {
+    let array = value.cast::<PyArray<f64, D>>().map_err(|_| {
+        if value.is_instance_of::<PyUntypedArray>() {
+            let ndim = D::NDIM.map_or_else(String::new, |n| format!("{n}D "));
+            TrajDistError::new_err(format!(
+                "{label} must be a {ndim}NumPy array of float64 values"
+            ))
+        } else {
+            PyTypeError::new_err(format!("{label} must be a NumPy array"))
+        }
+    })?;
+    if !array.data().is_aligned() {
+        return Err(TrajDistError::new_err(format!(
+            "{label} must contain aligned float64 values"
+        )));
+    }
+    Ok(array)
+}
+
+fn gap_slice<'a>(label: &str, array: &'a PyReadonlyArray1<'_, f64>) -> PyResult<&'a [f64]> {
+    array
+        .as_slice()
+        .map_err(|_| TrajDistError::new_err(format!("{label} must be contiguous")))
+}
+
+/// Borrow C-order cells under their NumPy read guard. An F-order flat slice
+/// has the wrong cell order even though its underlying storage is contiguous.
 #[inline]
 pub(crate) fn with_flat_cells<R>(
     label: &str,
     distance_matrix: &Bound<'_, PyAny>,
     f: impl FnOnce(&[f64], &[usize]) -> PyResult<R>,
 ) -> PyResult<R> {
-    use numpy::{PyArray2, PyArrayMethods, PyUntypedArrayMethods};
-
-    let array = distance_matrix.downcast::<PyArray2<f64>>().map_err(|_| {
-        pyo3::exceptions::PyValueError::new_err(format!(
-            "{label} must be a 2D numpy array of float64 values"
-        ))
-    })?;
-
-    let readonly_array = array.readonly();
-    let shape = readonly_array.shape();
-    if shape.len() != 2 {
-        return Err(pyo3::exceptions::PyValueError::new_err(format!(
-            "{label} must be a 2D array, got shape {:?}",
-            shape
+    let array = readonly_f64_array::<Ix2>(label, distance_matrix)?;
+    if !array.is_c_contiguous() {
+        return Err(TrajDistError::new_err(format!(
+            "{label} must be contiguous (C-order)"
         )));
     }
-
-    // Borrowing the view into a local is required: `as_slice` borrows it, so
-    // calling it straight on the temporary is an E0716.
-    let view = readonly_array.as_array();
-    let cells = view.as_slice().ok_or_else(|| {
-        pyo3::exceptions::PyValueError::new_err(format!("{label} must be contiguous (C-order)"))
-    })?;
-
-    f(cells, shape)
+    let cells = array
+        .as_slice()
+        .map_err(|_| TrajDistError::new_err(format!("{label} must be contiguous (C-order)")))?;
+    f(cells, array.shape())
 }
 
 /// Python wrapper for the Rust DpResult struct
