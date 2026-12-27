@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - Unreleased
+
+### Breaking changes
+
+- Rust imports move to the crate root; `prelude` and deep public paths are removed. Use `BatchOptions` and `DpOutput` instead of boolean switches in Rust, `DiscreteFrechet` / `discrete_frechet` with the corrected spelling, and `erp` for standard ERP. Single-pair operations can borrow different coordinate representations on either side.
+- Distance calls return checked results. Rust exposes structured `TrajDistError` with trajectory locations and issues; Python raises `TrajDistError`, a `ValueError` subclass. Invalid input no longer returns NaN, infinity, a maximum-float sentinel or an empty batch. The returned scalar is finite on success; DP table cells need not be.
+- Python functions and `Metric` factories with two distance models require keyword-only `distance_type`. Coordinate ERP requires an explicit gap point; `erp_standard` and `erp_standard_with_matrix` become `erp` and `erp_with_matrix`.
+- Public calculators, lazy custom costs, and manual SOWD raster/grid operations are removed. For supported DP measures use checked, borrowed row-major cost slices in Rust or the existing Python matrix operations. Batch SOWD still uses a shared lattice; it need not match pairwise SOWD.
+- Rust defaults to no optional features. Enable `serialize` explicitly for bincode on `DpResult`; Python still enables it and retains its pickle format.
+
+### Numerical changes
+
+- Standard EDR returns raw edit counts and uses inclusive matching: per-axis for planar coordinates, Haversine metres for spherical coordinates. Use max-axis costs for planar precomputed parity. Named upstream compatibility retains strict scalar matching, zero DP borders, and normalization.
+- LCSS matches inclusively on the supplied geometry's point distance, including equality and zero threshold; its normalized output is unchanged. Standard ERP keeps cumulative gap costs. When both EDwP trajectories are stationary (and each meets minimum length), EDwP returns the distance between their positions, without a DP table.
+- Spherical SSPD, Hausdorff and EDwP use signed projection on nonambiguous minor arcs; this corrects short endpoint classification, projections near the arc-plane normal, and some long-arc complementary-foot cases. Ambiguous arcs retain the legacy handling.
+- The continuous Fréchet threshold call checks mandatory links and uses sufficient geometric bounds at exceptional floating-point scales. If the bounds cannot decide, it returns `UncertainFrechetDecision` (Python `TrajDistError`). The scalar solver is not a certificate for that predicate.
+
+### Documentation
+
+- See [Upgrading from 1.x](mk_docs/docs/migrating_from_1_x.md) for porting examples, [Algorithm Coverage](mk_docs/docs/algorithm_coverage.md) for definitions and test evidence, and [Known Limitations](mk_docs/docs/known_limitations.md) for the error and precision contract.
+- Existing benchmark snapshots describe v1.3.0 only. No 2.0 performance claim is made.
+
+---
+
 ## [1.3.0] - 2026-12-24
 
 ### Added
@@ -1145,9 +1169,8 @@ numerical baseline captured before the change.
   runtime does not measure the same computation and a speedup against it is
   meaningless. The report now carries an explanatory exclusion note instead
 - EDR and ERP are benchmarked on the Rust side via `edr_compat_traj_dist` /
-  `erp_compat_traj_dist`, matching the convention the Cython baseline implements
-  (the paper-convention `edr`/`erp_standard` run the identical DP with identical
-  runtime, so their speedups are unchanged)
+  `erp_compat_traj_dist`, matching the convention the Cython baseline implements.
+  These timings are for the compatibility variants only.
 - All other algorithm comparisons are unaffected by rc.6 changes (the SSPD
   spherical semantics fix halves values but not runtimes)
 

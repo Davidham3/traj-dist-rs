@@ -1,127 +1,34 @@
 # Architecture
 
-This page maps the pure-Rust algorithms, the coordinate abstraction, and the
-optional Python bindings. The module files behind the public paths are an
-implementation detail.
-
 ## Source layout
 
-```text
-traj-dist-rs/src/
-├── lib.rs            # modules, re-exports, prelude, PARALLEL_ENABLED, pyo3 _lib
-├── err.rs            # TrajDistError
-├── traits/           # mod.rs re-exports; coord.rs AsCoord/CoordSequence + standard impls
-│   └── soa.rs        # borrowed SoA views: SoACoord, SoACoords (new, from_ranges)
-├── distance/         # pure algorithms, no Python dependency
-│   ├── mod.rs        # DpResult + algorithm modules
-│   ├── base.rs       # DistanceCalculator, TrajectoryCalculator, PrecomputedDistanceCalculator
-│   ├── scratch.rs    # reusable Scratch buffers for Metric::distance_with_scratch
-│   ├── geohash.rs    # small in-tree geohash codec used by SOWD
-│   ├── distance_type.rs  euclidean.rs  spherical.rs  utils.rs
-│   ├── sspd.rs dtw.rs hausdorff.rs lcss.rs edr.rs erp.rs
-│   ├── discret_frechet.rs frechet.rs edwp.rs sowd.rs
-│   └── batch/        # mod.rs re-exports; pdist.rs / cdist.rs; metric.rs DistanceAlgorithm+Metric
-│                     # cells.rs SOWD batch pre-gridding; progress.rs progress + parallel warning
-├── binding/          # behind `python-binding`: mod.rs (validation, parse_distance_type),
-│                     # err.rs (PyValueError), batch.rs (PyMetric, pdist/cdist),
-│                     # distance/ (per-algorithm wrappers), sequence/ (list/NumPy conversion)
-└── bin/stub_gen.rs   # generates python/traj_dist_rs/_lib.pyi
-```
+- `src/lib.rs` exports the Rust API from the crate root. `src/err.rs` defines the structured errors.
+- `src/traits/` defines the XY point and sequence traits and `SoACoords`, a borrowed columnar view.
+- `src/distance/` contains geometry, validation, single-pair and cost-matrix entry points, dynamic-programming kernels, private calculators and reusable `Scratch` storage. `src/distance/batch/` implements `Metric`, collection validation, scheduling and SOWD lattice preparation.
+- `src/binding/` parses Python inputs, maps errors and wraps the checked core. `python/traj_dist_rs` re-exports the extension and ships generated type stubs.
 
-## Crate root (`lib.rs`)
+## Coordinate abstraction
 
-`lib.rs` declares the public modules (`distance`, `err`, `traits`) plus the
-private `binding` module behind `python-binding`. It re-exports the single-pair
-entry points, batch API, calculator types, `DpResult`, `DistanceType`,
-`TrajDistError`, `AsCoord` / `CoordSequence`, and `SoACoord` / `SoACoords` at the
-crate root and in `traj_dist_rs::prelude`.
+Implement `AsCoord` for XY access and `CoordSequence` for trajectory indexing, or pass built-in arrays, slices and vectors. `SoACoords::new` borrows two same-length `&[f64]` slices; `SoACoords::from_ranges` partitions shared columns with validated offsets without copying individual points. Single-pair APIs accept different coordinate representations on the two sides; collection APIs still use a single element type. [Known Limitations](known_limitations.md) describes the view and trait preconditions. The library does not own CRS, extraction of geometry, null handling, Z/M interpretation or row-error policy.
 
-`PARALLEL_ENABLED` is a `const bool` from `cfg!(feature = "parallel")`. Pass it
-as the `parallel` argument of `pdist` / `cdist` so a build without the feature
-degrades to sequential computation (a one-time stderr warning is emitted when
-`parallel = true` is requested without it). With `python-binding`, `lib.rs`
-registers the PyO3 extension module `traj_dist_rs._lib` with
-`#[pymodule(gil_used = false)]`, promising a free-threaded interpreter that
-import is safe with the GIL off — hence the supported `cp*t` wheels.
+## Distance core
 
-## Coordinate abstraction (`traits/`)
+Use immutable `Metric` for scalar work and reuse mutable `Scratch` per worker. `Scratch` shares no results across calls; it retains intermediate capacity until `shrink()`. Use named coordinate calls for optional DP tables and `*_from_cost_matrix` for supported measures on borrowed row-major costs. The calculator, geometry cache and grid machinery are private. Callers can supply materialized custom costs, not lazy callbacks.
 
-Algorithms are generic over `CoordSequence` and read points through
-`AsCoord::x()` / `AsCoord::y()`. `coord.rs` implements `AsCoord` for `[f64; 2]`
-(lifted through references) and `CoordSequence` for `[T]`, `[T; N]`, `Vec<T>`,
-and `&T` where `T: CoordSequence`.
+The core validates configuration before computation. Batch validates each trajectory once before the pair loop and returns no partial output on error. `pdist` writes condensed `i < j` order; `cdist` writes flat row-major order. With `parallel`, disjoint portions of the output are processed by Rayon; the optional `progress` feature renders to stderr. `BatchOptions` defaults to serial and silent. `PARALLEL_ENABLED` reports whether the build supports parallel batch calls.
 
-`soa.rs` provides the borrowed struct-of-arrays view for columnar geometry
-(Arrow / GeoArrow, and therefore GeoPolars), which keeps line vertices in one
-flat `x` and one flat `y` buffer. `SoACoords::new(x, y)` borrows a single line
-from two equal-length slices; `SoACoords::from_ranges(x, y, offsets)` returns
-a `Vec` of views, where line `i` spans `offsets[i]..offsets[i + 1]`.
-Repeated offsets produce empty views. The buffers can have an unused prefix
-or suffix, but consecutive ranges cannot skip points between rows. The `Vec`
-allocates space for the views, not the coordinates. Each view implements
-`CoordSequence` with `SoACoord` as its coordinate type, so every algorithm
-and `pdist` / `cdist` accept it directly, including under `parallel`.
+## Python bindings
 
-## Distance core (`distance/`)
-
-The module has no Python dependency and compiles in a default Rust build. Each
-algorithm lives in its own file. `euclidean.rs` and `spherical.rs` hold the
-shared point / point-to-segment kernels (spherical is the Haversine /
-great-circle kernel, `R = 6378137.0` m); `utils.rs` has cross-algorithm helpers;
-`distance_type.rs` defines `DistanceType`.
-
-`base.rs` contains the DP plumbing: `DistanceCalculator` (per-cell distance
-interface), `TrajectoryCalculator` (cell distances on demand from two coordinate
-sequences), `PrecomputedDistanceCalculator` (caller-supplied distance matrix,
-with optional gap-distance vectors for ERP), and the shared degenerate-input
-guard (`NaN` dominates, infinities yield `Infinity`).
-
-`batch/` builds on `Metric` (algorithm + hyperparameters) and `DistanceType`:
-
-- `metric.rs`: `DistanceAlgorithm` and `Metric`; `Metric::new` validates
-  algorithm/distance-type combinations and hyperparameters up front,
-  `Metric::distance` dispatches a single pair, and
-  `Metric::distance_with_scratch` threads a caller-owned `Scratch` through the
-  same algorithms.
-- `scratch.rs`: public `Scratch` (`new`, `shrink`, private buffers) holding
-  intermediate DP rows, point tables, segment lengths, spherical caches, and
-  EDwP/Fréchet/SOWD temporaries. Buffers grow on demand and retain high-water
-  capacity; every call resets logical contents. `Scratch` is `Send` but not
-  `Sync` (one per worker thread), while `Metric` stays `Sync`. See the
-  [Scratch benchmark](scratch_benchmark.md) for row-loop reuse measurements.
-- `cells.rs`: SOWD's batch pre-step, rasterizing the whole batch once onto one
-  shared geohash lattice so matrix entries stay comparable.
-- `progress.rs`: `indicatif` reporting (terminal bar or periodic non-TTY
-  logging) and the "parallel ignored" warning.
-- `pdist.rs` / `cdist.rs`: the condensed `n * (n - 1) / 2` vector and the flat
-  `n_a * n_b` matrix; both use Rayon's global pool when `parallel` is requested
-  and the feature is enabled.
-- `mod.rs`: re-exports the public batch surface.
-
-## Python bindings (`binding/`)
-
-Compiled only with `python-binding`, which also enables `progress`, PyO3, NumPy
-and the stub generator. `distance/<algorithm>.rs` holds the `#[pyfunction]`
-wrappers and `*_with_matrix` entry points; `sequence/` converts Python input
-(NumPy arrays become a borrowed `TrajectoryRef`, lists become owned
-`[f64; 2]` vectors); `batch.rs` exposes the `Metric` class (factory methods
-only) and `pdist` / `cdist`, releasing the GIL around the Rust batch calls;
-`err.rs` maps `TrajDistError` to `PyValueError`; and `mod.rs` holds shared
-boundary helpers — `eps`, gap point, distance matrix and allocation-budget
-validation, `DpResult` / pickle support, and `parse_distance_type`.
+Python borrows supported C-contiguous `float64` arrays; lists are converted to owned Rust data. The bindings check shapes, allocation sizes and Python array borrows, and release the GIL around computation. Do not mutate borrowed buffers during calls. Python `cdist` exposes a two-dimensional NumPy output; DP tables are still flat. See the [Python guide](usage_for_python.ipynb).
 
 ## Feature flags
 
-| Feature | Effect |
-|---------|--------|
-| `serialize` (default) | Enables `bincode::Encode` / `bincode::Decode` for `DpResult`; required by Python pickle support |
-| `python-binding` | Compiles `binding/`, enables PyO3 / NumPy / stub generation, implies `progress` and `serialize` |
-| `parallel` | Enables Rayon-based `pdist` / `cdist`; sets `PARALLEL_ENABLED` |
-| `progress` | Enables `indicatif` progress reporting for batch calls |
+| Cargo feature | What it enables |
+|---|---|
+| none (default) | Checked 2D Rust core without Rayon, PyO3 or bincode |
+| `serialize` | Existing bincode `Encode`/`Decode` on `DpResult` |
+| `parallel` | Rayon batch execution; without it, a requested parallel run warns and runs sequentially |
+| `progress` | Batch progress display |
+| `python-binding` | Python extension (also enables `progress` and `serialize`); wheels additionally enable `parallel` |
 
-With default features the crate enables `serialize`; with
-`default-features = false` it is a pure Rust library depending only on
-`thiserror`, with sequential batch computation. The `parallel` and
-`show_progress` arguments are accepted on every build; without the matching
-feature they are ignored. The geohash codec used by SOWD is in-tree, so neither
-SOWD nor any other algorithm needs an extra dependency.
+[Algorithm Coverage](algorithm_coverage.md) describes the mathematical behavior; [Upgrading from 1.x](migrating_from_1_x.md) covers the changes to public paths and extension points.

@@ -1,8 +1,8 @@
-# Performance Benchmark Report
+# Performance Benchmark Report (v1.3.0 only)
 
 Benchmarks are summarized using the **median runtime**.
 
-> **Provenance.** Measured with `traj-dist-rs 1.3.0`. Regenerate with `scripts/benchmark/run_benchmark.sh`; a release that changed hot paths without regenerating this report leaves the numbers below describing the earlier version. All three implementations are measured in the same run on the same machine, so compare speedup ratios within one report rather than absolute milliseconds across machines or power profiles.
+> **Provenance.** Historical measurements of `traj-dist-rs 1.3.0`, not 2.0. The figures and tables are unchanged. Follow the [v1.3.0 reproduction guide](benchmark_guide.md) from a v1.3.0 checkout; the Python benchmark adapters have not been migrated to 2.0. Compare ratios within this run rather than absolute times across machines or power profiles.
 
 ## TL;DR
 
@@ -18,7 +18,7 @@ Algorithms covered:
 
 - DISCRET_FRECHET
 - DTW
-- EDR (measured via `edr_compat_traj_dist`, the convention implemented by the Cython baseline; the paper-convention `edr` runs the identical DP with identical runtime)
+- EDR (measured via `edr_compat_traj_dist`, the convention implemented by the Cython baseline; standard EDR was not measured in this external comparison)
 - EDWP (Euclidean; no Cython implementation, Python baseline from [TrajCL](https://github.com/changyanchuan/TrajCL))
 - ERP
 - HAUSDORFF
@@ -33,8 +33,8 @@ Excluded: **continuous FRECHET**. Since 1.0.0-rc.6 the upstream traj-dist
 kernel is known to be a defective approximation (e.g. it returns
 8.94427190999916 instead of the exact 10.0 for `[[0,0],[10,0]]` vs
 `[[0,0],[5,10],[10,0]]`), so its runtime does not measure the same
-computation; `traj-dist-rs` computes the exact value instead (exact
-decision predicate bisected to machine precision, O(n*m*log(1/tol))).
+computation. `traj-dist-rs` uses a floating-point free-space solver; see the
+[current numerical limits](known_limitations.md#the-continuous-frechet-kernel).
 See the CHANGELOG for details.
 
 Distance types:

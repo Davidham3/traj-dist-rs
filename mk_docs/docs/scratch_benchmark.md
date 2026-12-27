@@ -1,4 +1,4 @@
-# Scratch Row-Loop Benchmark
+# Scratch Row-Loop Benchmark (v1.3.0 only)
 
 > **Provenance.** Measured with `traj-dist-rs 1.3.0` at commit `3c129a3` on 2026-12-24.
 > Command: `cargo bench --bench row_loop` on an Intel Core Ultra 9 285H, Linux, rustc 1.98.1

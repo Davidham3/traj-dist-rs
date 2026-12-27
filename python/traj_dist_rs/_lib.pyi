@@ -86,20 +86,26 @@ class Metric:
         `eps`; spherical mode compares Haversine metres inclusively.
         """
     @staticmethod
-    def edr_compat_traj_dist(eps: builtins.float, *, distance_type: builtins.str) -> Metric:
+    def edr_compat_traj_dist(
+        eps: builtins.float, *, distance_type: builtins.str
+    ) -> Metric:
         r"""
         EDR compatible with the original traj-dist library (zero-initialized
         boundary, strict `<` matching; can be smaller than the paper EDR).
         """
     @staticmethod
-    def erp(g: typing.Sequence[builtins.float], *, distance_type: builtins.str) -> Metric:
+    def erp(
+        g: typing.Sequence[builtins.float], *, distance_type: builtins.str
+    ) -> Metric:
         r"""
         Edit distance with Real Penalty.
 
         Pass an explicit two-coordinate gap point `g`, just as for `erp`.
         """
     @staticmethod
-    def erp_compat_traj_dist(g: typing.Sequence[builtins.float], *, distance_type: builtins.str) -> Metric:
+    def erp_compat_traj_dist(
+        g: typing.Sequence[builtins.float], *, distance_type: builtins.str
+    ) -> Metric:
         r"""
         ERP compatible with the original traj-dist library (the original
         gap-penalty normalization; can differ from the standard ERP).
@@ -143,6 +149,7 @@ class TrajDistError(builtins.ValueError):
     r"""
     Invalid trajectory-distance inputs or a computation that cannot return a finite distance.
     """
+
     ...
 
 def __dp_result_from_pickle(data: bytes) -> DpResult:
@@ -157,7 +164,14 @@ def __dp_result_from_pickle(data: bytes) -> DpResult:
     trailing bytes after the value are rejected as well.
     """
 
-def cdist(trajectories_a: typing.Iterable[typing.List[typing.List[float]] | numpy.ndarray], trajectories_b: typing.Iterable[typing.List[typing.List[float]] | numpy.ndarray], metric: Metric, *, parallel: builtins.bool = True, show_progress: builtins.bool = False) -> numpy.typing.NDArray[numpy.float64]:
+def cdist(
+    trajectories_a: typing.Iterable[typing.List[typing.List[float]] | numpy.ndarray],
+    trajectories_b: typing.Iterable[typing.List[typing.List[float]] | numpy.ndarray],
+    metric: Metric,
+    *,
+    parallel: builtins.bool = True,
+    show_progress: builtins.bool = False,
+) -> numpy.typing.NDArray[numpy.float64]:
     r"""
     Compute distances between two trajectory collections
 
@@ -235,7 +249,13 @@ def cdist(trajectories_a: typing.Iterable[typing.List[typing.List[float]] | nump
     ```
     """
 
-def discrete_frechet(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[typing.List[float]] | numpy.ndarray, *, distance_type: builtins.str, use_full_matrix: builtins.bool = False) -> DpResult:
+def discrete_frechet(
+    t1: typing.List[typing.List[float]] | numpy.ndarray,
+    t2: typing.List[typing.List[float]] | numpy.ndarray,
+    *,
+    distance_type: builtins.str,
+    use_full_matrix: builtins.bool = False,
+) -> DpResult:
     r"""
     Compute the Discret Frechet distance between two trajectories
 
@@ -270,7 +290,9 @@ def discrete_frechet(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: ty
     ```
     """
 
-def discrete_frechet_with_matrix(distance_matrix: numpy.ndarray, use_full_matrix: builtins.bool = False) -> DpResult:
+def discrete_frechet_with_matrix(
+    distance_matrix: numpy.ndarray, use_full_matrix: builtins.bool = False
+) -> DpResult:
     r"""
     Compute the Discret Frechet distance using a precomputed distance matrix
 
@@ -309,7 +331,13 @@ def discrete_frechet_with_matrix(distance_matrix: numpy.ndarray, use_full_matrix
     ```
     """
 
-def dtw(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[typing.List[float]] | numpy.ndarray, *, distance_type: builtins.str, use_full_matrix: builtins.bool = False) -> DpResult:
+def dtw(
+    t1: typing.List[typing.List[float]] | numpy.ndarray,
+    t2: typing.List[typing.List[float]] | numpy.ndarray,
+    *,
+    distance_type: builtins.str,
+    use_full_matrix: builtins.bool = False,
+) -> DpResult:
     r"""
     Compute the DTW (Dynamic Time Warping) distance between two trajectories
 
@@ -344,7 +372,9 @@ def dtw(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[typ
     ```
     """
 
-def dtw_with_matrix(distance_matrix: numpy.ndarray, use_full_matrix: builtins.bool = False) -> DpResult:
+def dtw_with_matrix(
+    distance_matrix: numpy.ndarray, use_full_matrix: builtins.bool = False
+) -> DpResult:
     r"""
     Compute the DTW (Dynamic Time Warping) distance using a precomputed distance matrix
 
@@ -391,7 +421,14 @@ def dtw_with_matrix(distance_matrix: numpy.ndarray, use_full_matrix: builtins.bo
     ```
     """
 
-def edr(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[typing.List[float]] | numpy.ndarray, eps: builtins.float, *, distance_type: builtins.str, use_full_matrix: builtins.bool = False) -> DpResult:
+def edr(
+    t1: typing.List[typing.List[float]] | numpy.ndarray,
+    t2: typing.List[typing.List[float]] | numpy.ndarray,
+    eps: builtins.float,
+    *,
+    distance_type: builtins.str,
+    use_full_matrix: builtins.bool = False,
+) -> DpResult:
     r"""
     Compute the EDR (Edit Distance on Real sequence) distance between two trajectories
 
@@ -430,7 +467,14 @@ def edr(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[typ
     ```
     """
 
-def edr_compat_traj_dist(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[typing.List[float]] | numpy.ndarray, eps: builtins.float, *, distance_type: builtins.str, use_full_matrix: builtins.bool = False) -> DpResult:
+def edr_compat_traj_dist(
+    t1: typing.List[typing.List[float]] | numpy.ndarray,
+    t2: typing.List[typing.List[float]] | numpy.ndarray,
+    eps: builtins.float,
+    *,
+    distance_type: builtins.str,
+    use_full_matrix: builtins.bool = False,
+) -> DpResult:
     r"""
     Compute the traj-dist compatible EDR distance between two trajectories
 
@@ -463,7 +507,11 @@ def edr_compat_traj_dist(t1: typing.List[typing.List[float]] | numpy.ndarray, t2
     ```
     """
 
-def edr_compat_traj_dist_with_matrix(distance_matrix: numpy.ndarray, eps: builtins.float, use_full_matrix: builtins.bool = False) -> DpResult:
+def edr_compat_traj_dist_with_matrix(
+    distance_matrix: numpy.ndarray,
+    eps: builtins.float,
+    use_full_matrix: builtins.bool = False,
+) -> DpResult:
     r"""
     Compute the traj-dist compatible EDR distance using a precomputed distance matrix
 
@@ -483,7 +531,11 @@ def edr_compat_traj_dist_with_matrix(distance_matrix: numpy.ndarray, eps: builti
       - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
     """
 
-def edr_with_matrix(distance_matrix: numpy.ndarray, eps: builtins.float, use_full_matrix: builtins.bool = False) -> DpResult:
+def edr_with_matrix(
+    distance_matrix: numpy.ndarray,
+    eps: builtins.float,
+    use_full_matrix: builtins.bool = False,
+) -> DpResult:
     r"""
     Compute the EDR (Edit Distance on Real sequence) distance using a precomputed distance matrix
 
@@ -523,7 +575,13 @@ def edr_with_matrix(distance_matrix: numpy.ndarray, eps: builtins.float, use_ful
     ```
     """
 
-def edwp(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[typing.List[float]] | numpy.ndarray, *, distance_type: builtins.str, use_full_matrix: builtins.bool = False) -> DpResult:
+def edwp(
+    t1: typing.List[typing.List[float]] | numpy.ndarray,
+    t2: typing.List[typing.List[float]] | numpy.ndarray,
+    *,
+    distance_type: builtins.str,
+    use_full_matrix: builtins.bool = False,
+) -> DpResult:
     r"""
     Compute the EDwP (Edit Distance with Projections) distance between two trajectories
 
@@ -573,7 +631,14 @@ def edwp(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[ty
     ```
     """
 
-def erp(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[typing.List[float]] | numpy.ndarray, g: typing.Sequence[builtins.float], *, distance_type: builtins.str, use_full_matrix: builtins.bool = False) -> DpResult:
+def erp(
+    t1: typing.List[typing.List[float]] | numpy.ndarray,
+    t2: typing.List[typing.List[float]] | numpy.ndarray,
+    g: typing.Sequence[builtins.float],
+    *,
+    distance_type: builtins.str,
+    use_full_matrix: builtins.bool = False,
+) -> DpResult:
     r"""
     Compute the ERP (Edit distance with Real Penalty) distance between two trajectories
 
@@ -615,7 +680,14 @@ def erp(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[typ
     ```
     """
 
-def erp_compat_traj_dist(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[typing.List[float]] | numpy.ndarray, g: typing.Sequence[builtins.float], *, distance_type: builtins.str, use_full_matrix: builtins.bool = False) -> DpResult:
+def erp_compat_traj_dist(
+    t1: typing.List[typing.List[float]] | numpy.ndarray,
+    t2: typing.List[typing.List[float]] | numpy.ndarray,
+    g: typing.Sequence[builtins.float],
+    *,
+    distance_type: builtins.str,
+    use_full_matrix: builtins.bool = False,
+) -> DpResult:
     r"""
     Compute the ERP (Edit distance with Real Penalty) distance between two trajectories
 
@@ -657,7 +729,12 @@ def erp_compat_traj_dist(t1: typing.List[typing.List[float]] | numpy.ndarray, t2
     ```
     """
 
-def erp_compat_traj_dist_with_matrix(distance_matrix: numpy.ndarray, first_gap_distances: numpy.ndarray, second_gap_distances: numpy.ndarray, use_full_matrix: builtins.bool = False) -> DpResult:
+def erp_compat_traj_dist_with_matrix(
+    distance_matrix: numpy.ndarray,
+    first_gap_distances: numpy.ndarray,
+    second_gap_distances: numpy.ndarray,
+    use_full_matrix: builtins.bool = False,
+) -> DpResult:
     r"""
     Compute the ERP (Edit distance with Real Penalty) distance using a precomputed distance matrix
 
@@ -705,7 +782,12 @@ def erp_compat_traj_dist_with_matrix(distance_matrix: numpy.ndarray, first_gap_d
     ```
     """
 
-def erp_with_matrix(distance_matrix: numpy.ndarray, first_gap_distances: numpy.ndarray, second_gap_distances: numpy.ndarray, use_full_matrix: builtins.bool = False) -> DpResult:
+def erp_with_matrix(
+    distance_matrix: numpy.ndarray,
+    first_gap_distances: numpy.ndarray,
+    second_gap_distances: numpy.ndarray,
+    use_full_matrix: builtins.bool = False,
+) -> DpResult:
     r"""
     Compute the ERP (Edit distance with Real Penalty) distance using a precomputed distance matrix
 
@@ -804,7 +886,12 @@ def frechet(
     ```
     """
 
-def hausdorff(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[typing.List[float]] | numpy.ndarray, *, distance_type: builtins.str) -> builtins.float:
+def hausdorff(
+    t1: typing.List[typing.List[float]] | numpy.ndarray,
+    t2: typing.List[typing.List[float]] | numpy.ndarray,
+    *,
+    distance_type: builtins.str,
+) -> builtins.float:
     r"""
     Compute the Hausdorff distance between two trajectories
 
@@ -866,7 +953,14 @@ def is_frechet_distance_at_most(
     ```
     """
 
-def lcss(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[typing.List[float]] | numpy.ndarray, eps: builtins.float, *, distance_type: builtins.str, use_full_matrix: builtins.bool = False) -> DpResult:
+def lcss(
+    t1: typing.List[typing.List[float]] | numpy.ndarray,
+    t2: typing.List[typing.List[float]] | numpy.ndarray,
+    eps: builtins.float,
+    *,
+    distance_type: builtins.str,
+    use_full_matrix: builtins.bool = False,
+) -> DpResult:
     r"""
     Compute the LCSS (Longest Common Subsequence) distance between two trajectories
 
@@ -901,7 +995,11 @@ def lcss(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[ty
     ```
     """
 
-def lcss_with_matrix(distance_matrix: numpy.ndarray, eps: builtins.float, use_full_matrix: builtins.bool = False) -> DpResult:
+def lcss_with_matrix(
+    distance_matrix: numpy.ndarray,
+    eps: builtins.float,
+    use_full_matrix: builtins.bool = False,
+) -> DpResult:
     r"""
     Compute the LCSS (Longest Common Subsequence) distance using a precomputed distance matrix
 
@@ -941,7 +1039,13 @@ def lcss_with_matrix(distance_matrix: numpy.ndarray, eps: builtins.float, use_fu
     ```
     """
 
-def pdist(trajectories: typing.Iterable[typing.List[typing.List[float]] | numpy.ndarray], metric: Metric, *, parallel: builtins.bool = True, show_progress: builtins.bool = False) -> numpy.typing.NDArray[numpy.float64]:
+def pdist(
+    trajectories: typing.Iterable[typing.List[typing.List[float]] | numpy.ndarray],
+    metric: Metric,
+    *,
+    parallel: builtins.bool = True,
+    show_progress: builtins.bool = False,
+) -> numpy.typing.NDArray[numpy.float64]:
     r"""
     Compute pairwise distances between trajectories
 
@@ -1009,7 +1113,11 @@ def pdist(trajectories: typing.Iterable[typing.List[typing.List[float]] | numpy.
     ```
     """
 
-def sowd(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[typing.List[float]] | numpy.ndarray, precision: builtins.int = 7) -> builtins.float:
+def sowd(
+    t1: typing.List[typing.List[float]] | numpy.ndarray,
+    t2: typing.List[typing.List[float]] | numpy.ndarray,
+    precision: builtins.int = 7,
+) -> builtins.float:
     r"""
     Compute the SOWD (Symmetrized One-Way Distance) between two trajectories
 
@@ -1055,7 +1163,12 @@ def sowd(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[ty
     ```
     """
 
-def sspd(t1: typing.List[typing.List[float]] | numpy.ndarray, t2: typing.List[typing.List[float]] | numpy.ndarray, *, distance_type: builtins.str) -> builtins.float:
+def sspd(
+    t1: typing.List[typing.List[float]] | numpy.ndarray,
+    t2: typing.List[typing.List[float]] | numpy.ndarray,
+    *,
+    distance_type: builtins.str,
+) -> builtins.float:
     r"""
     Compute the SSPD distance between two trajectories
 

@@ -1,6 +1,6 @@
-# Benchmark Reproduction Guide
+# Benchmark Reproduction Guide (v1.3.0 only)
 
-This document provides complete steps for reproducing benchmark experiments. Anyone can follow this guide to easily run performance tests.
+This guide reproduces the historical [external report](performance.md) and [Scratch report](scratch_benchmark.md) using a **v1.3.0 checkout**, not 2.0. The external Python adapters still use 1.x signatures and are not safe to run as a 2.0 comparison. These instructions do not establish performance or numerical equivalence for 2.0.
 
 ## 0. Prerequisites
 
@@ -66,7 +66,7 @@ git clone https://github.com/Davidham3/traj-dist.git
 
 ```bash
 cd /path/to/traj-dist-dev
-git clone https://github.com/Davidham3/traj-dist-rs.git
+git clone --branch v1.3.0 https://github.com/Davidham3/traj-dist-rs.git
 ```
 
 Ensure both repositories are in the same level directory:
@@ -111,13 +111,14 @@ Navigate to the traj-dist-rs directory and install the Rust development environm
 
 ```bash
 cd traj-dist-rs
-uv sync --dev --all-extras
+uv sync --locked --dev --all-extras --no-install-project
+source .venv/bin/activate
 maturin develop --release
 ```
 
 **Explanation**:
 
-- `uv sync --dev --all-extras`: Install all development dependencies
+- `uv sync --locked --dev --all-extras --no-install-project`: Install the locked development and documentation dependencies without building the project yet
 - `maturin develop --release`: Build and install Python bindings in release mode (for best performance)
 
 **Expected time**: 3-5 minutes (first run requires compiling Rust code)
@@ -270,15 +271,14 @@ baseline implements only its Euclidean variant (this library has accepted
 
 EDR and ERP are benchmarked on the Rust side via `edr_compat_traj_dist` /
 `erp_compat_traj_dist`, so both sides compute the same convention as the Cython
-baseline (the paper-convention `edr` / `erp_standard` run the identical DP with
-identical runtime).
+baseline. The standard variants were not timed in this external comparison.
 
 **Excluded: Frechet Distance (Continuous).** Since 1.0.0-rc.6 the upstream
 traj-dist kernel is known to be a defective approximation (e.g. it returns
 8.94427190999916 instead of the exact 10.0 for `[[0,0],[10,0]]` vs
 `[[0,0],[5,10],[10,0]]`), so its runtime does not measure the same computation.
-`traj-dist-rs` computes the exact value instead (exact decision predicate
-bisected to machine precision, O(n*m*log(1/tol))); see the CHANGELOG.
+`traj-dist-rs` uses a floating-point free-space solver. See
+[Known Limitations](known_limitations.md#the-continuous-frechet-kernel) for the current precision contract.
 
 Algorithm 8 (EDwP) is benchmarked on Euclidean distance only: the Python baseline from [TrajCL](https://github.com/changyanchuan/TrajCL) is Euclidean-only, so that is the branch the speedup numbers cover (the spherical branch added in 1.1.0 has no benchmark counterpart). EDwP is benchmarked as Rust vs Python; there is no Cython implementation available for EDwP.
 
