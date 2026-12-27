@@ -16,12 +16,14 @@
 //!
 //! - [`edr`]: paper-faithful EDR (Chen et al., SIGMOD 2005, Definition 2).
 //!   The DP base case is `pi[i][0] = i`, `pi[0][j] = j` (dropping leading
-//!   points costs one edit each), points match when `dist <= eps`, and the
-//!   raw edit count is normalized by `max(n, m)`.
+//!   points costs one edit each) and the raw edit count is returned. Planar
+//!   coordinates match when both axis differences are `<= eps` (Definition 1).
+//!   Spherical coordinates compare Haversine metres, and matrix inputs compare
+//!   the supplied scalar costs, inclusively.
 //! - [`edr_compat_traj_dist`]: bug-for-bug compatible with the original
 //!   traj-dist library: the first row and column are initialized to 0
-//!   (skipping leading points is free) and points match with strict `<`.
-//!   Values may be smaller than the paper-faithful EDR.
+//!   (skipping leading points is free), points match with strict scalar `<`,
+//!   and the edit count is normalized by `max(n, m)`.
 //!
 //! ## Complexity
 //!
@@ -35,9 +37,9 @@ use crate::distance::distance_type::DistanceType;
 use crate::distance::scratch::{Scratch, f64_rows_pair, trajectory_calculator};
 use crate::traits::{AsCoord, CoordSequence};
 
-/// Base-case convention of the EDR dynamic program.
+/// Matching, boundary, and output convention of the EDR dynamic program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum BaseInit {
+enum Convention {
     /// traj-dist compatible: first row and column are all 0, so skipping
     /// leading points of a trajectory is free.
     Zero,
@@ -45,11 +47,25 @@ enum BaseInit {
     Index,
 }
 
+impl Convention {
+    #[inline]
+    fn subcost(self, calculator: &impl DistanceCalculator, i: usize, j: usize, eps: f64) -> f64 {
+        let matched = match self {
+            Self::Index => calculator.edr_match(i, j, eps),
+            Self::Zero => calculator.dis_between(i, j) < eps,
+        };
+        if matched { 0.0 } else { 1.0 }
+    }
+
+    fn distance(self, raw: f64, n: usize, m: usize) -> f64 {
+        match self {
+            Self::Index => raw,
+            Self::Zero => raw / n.max(m) as f64,
+        }
+    }
+}
+
 /// Shared EDR dynamic program behind the two public conventions.
-///
-/// * `base` - boundary initialization convention (see [`BaseInit`]).
-/// * `match_lte` - match predicate: `dist <= eps` (paper Definition 1)
-///   or `dist < eps` (traj-dist compatible).
 // The DP addresses the flat row-major matrix via row offsets, so iterator
 // rewriting of the column loop would be less readable than the index loop.
 #[allow(clippy::needless_range_loop)]
@@ -57,22 +73,15 @@ fn edr_dp<D: DistanceCalculator>(
     calculator: &D,
     eps: f64,
     use_full_matrix: bool,
-    base: BaseInit,
-    match_lte: bool,
+    base: Convention,
 ) -> crate::distance::DpResult {
     let n0 = calculator.len_seq1();
     let n1 = calculator.len_seq2();
 
-    let max_len = n0.max(n1);
-    let subcost = |dist: f64| -> f64 {
-        let matched = if match_lte { dist <= eps } else { dist < eps };
-        if matched { 0.0 } else { 1.0 }
-    };
-
     if use_full_matrix {
         let width = n1 + 1;
         let mut c = vec![0.0; (n0 + 1) * width];
-        if base == BaseInit::Index {
+        if base == Convention::Index {
             for i in 1..=n0 {
                 c[i * width] = i as f64;
             }
@@ -86,8 +95,7 @@ fn edr_dp<D: DistanceCalculator>(
             let prev_row_offset = (i - 1) * width;
 
             for j in 1..=n1 {
-                let dist = calculator.dis_between(i - 1, j - 1);
-                let subcost = subcost(dist);
+                let subcost = base.subcost(calculator, i - 1, j - 1, eps);
 
                 // 1. Insert: c[i][j-1] + 1
                 // 2. Delete: c[i-1][j] + 1
@@ -100,7 +108,7 @@ fn edr_dp<D: DistanceCalculator>(
             }
         }
 
-        let distance = c[n0 * width + n1] / max_len as f64;
+        let distance = base.distance(c[n0 * width + n1], n0, n1);
         crate::distance::DpResult::with_matrix(distance, c)
     } else {
         // Optimized version: use only 2 rows
@@ -110,7 +118,6 @@ fn edr_dp<D: DistanceCalculator>(
             calculator,
             eps,
             base,
-            match_lte,
             &mut prev_row,
             &mut curr_row,
         ))
@@ -120,20 +127,14 @@ fn edr_dp<D: DistanceCalculator>(
 fn edr_rolling_core<'a, D: DistanceCalculator>(
     calculator: &D,
     eps: f64,
-    base: BaseInit,
-    match_lte: bool,
+    base: Convention,
     mut prev_row: &'a mut [f64],
     mut curr_row: &'a mut [f64],
 ) -> f64 {
     let n0 = calculator.len_seq1();
     let n1 = calculator.len_seq2();
-    let max_len = n0.max(n1);
-    let subcost = |dist: f64| -> f64 {
-        let matched = if match_lte { dist <= eps } else { dist < eps };
-        if matched { 0.0 } else { 1.0 }
-    };
 
-    if base == BaseInit::Index {
+    if base == Convention::Index {
         for (j, slot) in prev_row.iter_mut().enumerate() {
             *slot = j as f64;
         }
@@ -143,14 +144,13 @@ fn edr_rolling_core<'a, D: DistanceCalculator>(
     curr_row.fill(0.0);
 
     for i in 1..=n0 {
-        curr_row[0] = if base == BaseInit::Index {
+        curr_row[0] = if base == Convention::Index {
             i as f64
         } else {
             0.0
         };
         for j in 1..=n1 {
-            let dist = calculator.dis_between(i - 1, j - 1);
-            let subcost = subcost(dist);
+            let subcost = base.subcost(calculator, i - 1, j - 1, eps);
 
             let insert_cost: f64 = curr_row[j - 1] + 1.0;
             let delete_cost: f64 = prev_row[j] + 1.0;
@@ -161,7 +161,7 @@ fn edr_rolling_core<'a, D: DistanceCalculator>(
         std::mem::swap(&mut prev_row, &mut curr_row);
     }
 
-    prev_row[n1] / max_len as f64
+    base.distance(prev_row[n1], n0, n1)
 }
 
 fn edr_dp_with_scratch<T: CoordSequence, U: CoordSequence>(
@@ -169,8 +169,7 @@ fn edr_dp_with_scratch<T: CoordSequence, U: CoordSequence>(
     traj2: &U,
     distance_type: DistanceType,
     eps: f64,
-    base: BaseInit,
-    match_lte: bool,
+    base: Convention,
     scratch: &mut Scratch,
 ) -> crate::distance::DpResult
 where
@@ -185,14 +184,7 @@ where
     let calculator = trajectory_calculator(traj1, traj2, distance_type, cache1, cache2);
     let width = calculator.len_seq2() + 1;
     let (prev_row, curr_row) = f64_rows_pair(dp_rows, width);
-    crate::distance::DpResult::new(edr_rolling_core(
-        &calculator,
-        eps,
-        base,
-        match_lte,
-        prev_row,
-        curr_row,
-    ))
+    crate::distance::DpResult::new(edr_rolling_core(&calculator, eps, base, prev_row, curr_row))
 }
 
 pub(crate) fn edr_with_scratch<T: CoordSequence, U: CoordSequence>(
@@ -205,15 +197,7 @@ pub(crate) fn edr_with_scratch<T: CoordSequence, U: CoordSequence>(
 where
     T::Coord: AsCoord,
 {
-    edr_dp_with_scratch(
-        traj1,
-        traj2,
-        distance_type,
-        eps,
-        BaseInit::Index,
-        true,
-        scratch,
-    )
+    edr_dp_with_scratch(traj1, traj2, distance_type, eps, Convention::Index, scratch)
 }
 
 pub(crate) fn edr_compat_traj_dist_with_scratch<T: CoordSequence, U: CoordSequence>(
@@ -226,15 +210,7 @@ pub(crate) fn edr_compat_traj_dist_with_scratch<T: CoordSequence, U: CoordSequen
 where
     T::Coord: AsCoord,
 {
-    edr_dp_with_scratch(
-        traj1,
-        traj2,
-        distance_type,
-        eps,
-        BaseInit::Zero,
-        false,
-        scratch,
-    )
+    edr_dp_with_scratch(traj1, traj2, distance_type, eps, Convention::Zero, scratch)
 }
 
 pub(crate) fn edr<D: DistanceCalculator>(
@@ -242,7 +218,7 @@ pub(crate) fn edr<D: DistanceCalculator>(
     eps: f64,
     use_full_matrix: bool,
 ) -> crate::distance::DpResult {
-    edr_dp(calculator, eps, use_full_matrix, BaseInit::Index, true)
+    edr_dp(calculator, eps, use_full_matrix, Convention::Index)
 }
 
 pub(crate) fn edr_compat_traj_dist<D: DistanceCalculator>(
@@ -250,7 +226,7 @@ pub(crate) fn edr_compat_traj_dist<D: DistanceCalculator>(
     eps: f64,
     use_full_matrix: bool,
 ) -> crate::distance::DpResult {
-    edr_dp(calculator, eps, use_full_matrix, BaseInit::Zero, false)
+    edr_dp(calculator, eps, use_full_matrix, Convention::Zero)
 }
 
 #[cfg(test)]
@@ -264,7 +240,7 @@ mod tests {
     #[test]
     fn test_edr_paper_prefix_counts_prefix_removal() {
         // Definition 2 base case (pi[i][0]=i, pi[0][j]=j): dropping the leading
-        // point of t0 costs one substitution -> raw 1, normalized 1/4 = 0.25.
+        // point of t0 costs one deletion.
         // (traj-dist's zero initialization made this free: 0.0.)
         let t0: Vec<[f64; 2]> = vec![[0.0, 0.0], [10.0, 0.0], [11.0, 0.0], [12.0, 0.0]];
         let t1: Vec<[f64; 2]> = vec![[10.0, 0.0], [11.0, 0.0], [12.0, 0.0]];
@@ -272,16 +248,8 @@ mod tests {
 
         let full = edr(&calculator, 0.5, true);
         let rolling = edr(&calculator, 0.5, false);
-        assert!(
-            (full.distance - 0.25).abs() < 1e-12,
-            "paper EDR (full) = {}, expected 0.25",
-            full.distance
-        );
-        assert!(
-            (rolling.distance - 0.25).abs() < 1e-12,
-            "paper EDR (rolling) = {}, expected 0.25",
-            rolling.distance
-        );
+        assert_eq!(full.distance, 1.0);
+        assert_eq!(rolling.distance, 1.0);
     }
 
     #[test]
@@ -357,7 +325,7 @@ mod tests {
         let calculator = TrajectoryCalculator::new(&t0, &t1, DistanceType::Euclidean);
         let result = edr(&calculator, eps, false);
         println!("EDR Euclidean distance: {}", result.distance);
-        assert!(result.distance >= 0.0 && result.distance <= 1.0);
+        assert_eq!(result.distance, 2.0);
     }
 
     #[test]
@@ -401,7 +369,7 @@ mod tests {
         let calculator = TrajectoryCalculator::new(&t0, &t1, DistanceType::Spherical);
         let result = edr(&calculator, eps, false);
         println!("EDR Spherical distance: {}", result.distance);
-        assert!(result.distance >= 0.0 && result.distance <= 1.0);
+        assert_eq!(result.distance, 2.0);
     }
 
     #[test]
@@ -448,8 +416,8 @@ mod tests {
         let euclidean_result = edr(&euclidean_calc, eps, false);
         let spherical_result = edr(&spherical_calc, eps, false);
 
-        assert!(euclidean_result.distance >= 0.0 && euclidean_result.distance <= 1.0);
-        assert!(spherical_result.distance >= 0.0 && spherical_result.distance <= 1.0);
+        assert_eq!(euclidean_result.distance, 0.0);
+        assert_eq!(spherical_result.distance, 2.0);
     }
 
     #[test]
@@ -493,6 +461,6 @@ mod tests {
             result.distance
         );
 
-        assert!(result.distance >= 0.0 && result.distance <= 1.0);
+        assert_eq!(result.distance, 2.0);
     }
 }

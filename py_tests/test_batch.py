@@ -5,6 +5,35 @@ import pytest
 import traj_dist_rs
 
 
+@pytest.mark.parametrize("parallel", [False, True])
+@pytest.mark.parametrize(
+    "model, a, b, eps, raw_edr",
+    [
+        ("euclidean", [[0.0, 0.0], [10.0, 0.0]], [[0.8, 0.8], [11.0, 0.0]], 1.0, 0.0),
+        (
+            "spherical",
+            [[0.0, 0.0], [0.01, 0.0]],
+            [[0.001, 0.0], [0.013, 0.0]],
+            120.0,
+            1.0,
+        ),
+    ],
+)
+def test_edr_lcss_batch_thresholds(parallel, model, a, b, eps, raw_edr):
+    for factory, expected in [
+        (traj_dist_rs.Metric.edr, raw_edr),
+        (traj_dist_rs.Metric.lcss, 0.5),
+    ]:
+        metric = factory(eps=eps, type_d=model)
+        np.testing.assert_array_equal(
+            traj_dist_rs.pdist([a, b], metric, parallel=parallel), [expected]
+        )
+        np.testing.assert_array_equal(
+            traj_dist_rs.cdist([a, b], [a, b], metric, parallel=parallel),
+            [[0.0, expected], [expected, 0.0]],
+        )
+
+
 class TestMetricFactory:
     """Test Metric factory methods"""
 
@@ -197,7 +226,7 @@ class TestPdist:
         distances = traj_dist_rs.pdist(trajectories, metric=metric)
         assert len(distances) == 1
         assert np.all(np.isfinite(distances))
-        assert 0 <= distances[0] <= 1  # EDR should be between 0 and 1
+        assert distances[0] == 2.0  # two substitutions, not normalized
 
     def test_pdist_with_erp(self):
         """Test pdist with ERP algorithm"""
@@ -354,7 +383,7 @@ class TestCdist:
         distances = traj_dist_rs.cdist(trajectories_a, trajectories_b, metric=metric)
         assert distances.shape == (1, 1)
         assert np.all(np.isfinite(distances))
-        assert 0 <= distances[0, 0] <= 1  # EDR should be between 0 and 1
+        assert distances[0, 0] == 2.0  # two substitutions, not normalized
 
     def test_cdist_with_erp(self):
         """Test cdist with ERP algorithm"""

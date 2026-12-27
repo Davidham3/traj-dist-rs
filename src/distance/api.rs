@@ -157,11 +157,14 @@ coordinate_and_cost!(
     discrete_frechet, discrete_frechet_from_cost_matrix, DistanceAlgorithm::DiscreteFrechet, super::discrete_frechet::discrete_frechet
 );
 coordinate_and_cost!(
-    /// Normalized Longest Common Subsequence distance. The DP table stores match counts.
+    /// Normalized Longest Common Subsequence distance (`cost <= eps`). The DP table stores match counts.
     lcss, lcss_from_cost_matrix, DistanceAlgorithm::Lcss { eps }, super::lcss::lcss, eps
 );
 coordinate_and_cost!(
-    /// Edit Distance on Real sequences.
+    /// Raw Edit Distance on Real sequences (equal to the final DP cell).
+    /// Both axes must be within `eps` for planar coordinates; spherical uses
+    /// Haversine metres. Matrix input matches scalar costs `<= eps`; supply
+    /// `max(abs(dx), abs(dy))` cells for planar coordinate equivalence.
     edr, edr_from_cost_matrix, DistanceAlgorithm::Edr { eps }, super::edr::edr, eps
 );
 coordinate_and_cost!(

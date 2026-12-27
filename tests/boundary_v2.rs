@@ -95,12 +95,25 @@ fn bad_gap_data_is_rejected() {
 
 #[test]
 fn stationary_edwp_has_no_table() {
-    let out = edwp(&[FIRST[0]; 3], &[[3.0, 4.0]; 2], Euclidean, WithMatrix).unwrap();
-    assert_eq!(out.distance, 5.0);
-    assert!(out.matrix.is_none());
-    let out = edwp(&[FIRST[0]; 2], &[[0.0, 1.0]; 2], Spherical, WithMatrix).unwrap();
-    assert!((111_000.0..112_000.0).contains(&out.distance));
-    assert!(out.matrix.is_none());
+    let a = [FIRST[0]; 3];
+    let mut scratch = Scratch::new();
+    for (model, b, expected) in [
+        (Euclidean, [[3., 4.]; 2], 5.0),
+        (Spherical, [[0., 1.]; 2], 6_378_137.0 * 1.0_f64.to_radians()),
+    ] {
+        let check = |actual: f64| assert!((actual - expected).abs() < 1e-9);
+        for output in [DistanceOnly, WithMatrix] {
+            let out = edwp(&a, &b, model, output).unwrap();
+            check(out.distance);
+            assert!(out.matrix.is_none());
+        }
+        let metric = Metric::new(DistanceAlgorithm::Edwp, model).unwrap();
+        check(metric.distance(&a, &b).unwrap());
+        check(metric.distance_with_scratch(&mut scratch, &a, &b).unwrap());
+        let batch = vec![a.to_vec(), b.to_vec()];
+        check(pdist(&batch, &metric, BatchOptions::default()).unwrap()[0]);
+        check(cdist(&batch[..1], &batch[1..], &metric, BatchOptions::default()).unwrap()[0]);
+    }
 }
 
 #[test]

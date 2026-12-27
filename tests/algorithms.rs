@@ -863,11 +863,8 @@ fn test_edr_dual_convention_pairwise_vs_batch() {
 
     // Conventions diverge: dropping the leading point costs one edit (paper)
     // versus being free (traj-dist compat).
-    assert!(
-        (paper_pair - 0.25).abs() < 1e-12,
-        "paper EDR prefix = {}, expected 0.25",
-        paper_pair
-    );
+    assert_eq!(paper_pair, 1.0, "one deletion, not normalized");
+
     assert!(
         compat_pair.abs() < 1e-12,
         "compat EDR prefix = {}, expected 0.0",
@@ -925,6 +922,72 @@ fn test_edr_dual_convention_pairwise_vs_batch() {
             (d_compat[idx] - q).abs() < 1e-12,
             "compat batch/pairwise mismatch"
         );
+    }
+}
+
+#[test]
+fn edr_planar_matches_both_axes_at_inclusive_eps() {
+    for output in [
+        traj_dist_rs::DpOutput::DistanceOnly,
+        traj_dist_rs::DpOutput::WithMatrix,
+    ] {
+        let a = [[0.0, 0.0]];
+        for b in [[[0.8, 0.8]], [[1.0, 0.0]], [[0.0, -1.0]]] {
+            assert_eq!(
+                edr(&a, &b, 1.0, DistanceType::Euclidean, output)
+                    .unwrap()
+                    .distance,
+                0.0
+            );
+        }
+        for b in [[[1.01, 0.0]], [[0.0, -1.01]]] {
+            assert_eq!(
+                edr(&a, &b, 1.0, DistanceType::Euclidean, output)
+                    .unwrap()
+                    .distance,
+                1.0
+            );
+        }
+    }
+}
+
+#[test]
+fn lcss_planar_uses_inclusive_radial_threshold() {
+    let a = [[0.0, 0.0]];
+    for output in [
+        traj_dist_rs::DpOutput::DistanceOnly,
+        traj_dist_rs::DpOutput::WithMatrix,
+    ] {
+        for (b, eps, expected) in [
+            ([[1.0, 0.0]], 1.0, 0.0),
+            (a, 0.0, 0.0),
+            ([[0.8, 0.8]], 1.0, 1.0),
+        ] {
+            assert_eq!(
+                lcss(&a, &b, eps, DistanceType::Euclidean, output)
+                    .unwrap()
+                    .distance,
+                expected
+            );
+        }
+    }
+}
+
+#[test]
+fn edwp_spherical_inserts_at_interior_equatorial_foot() {
+    use traj_dist_rs::{
+        DpOutput::{DistanceOnly, WithMatrix},
+        edwp,
+    };
+    let base = [[0., 0.], [4., 0.]];
+    let apex = [[0., 0.], [2., 1.], [4., 0.]];
+    // Identical endpoints have zero replacement cost. With only one edge on
+    // the base, the one feasible edit projects the apex to (2°, 0°). Its
+    // geodesic cost is 1° of meridian, with weights summing to one.
+    let expected = 6_378_137.0 * 1.0_f64.to_radians();
+    for output in [DistanceOnly, WithMatrix] {
+        let result = edwp(&base, &apex, DistanceType::Spherical, output).unwrap();
+        assert!((result.distance - expected).abs() < 1e-8);
     }
 }
 

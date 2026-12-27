@@ -77,7 +77,7 @@ impl PyMetric {
         Ok(Self { inner: calculator })
     }
 
-    /// Longest Common Subsequence.
+    /// Normalized Longest Common Subsequence with inclusive scalar matching.
     #[staticmethod]
     #[pyo3(signature = (eps, type_d = "euclidean"))]
     fn lcss(eps: f64, type_d: &str) -> PyResult<Self> {
@@ -85,8 +85,8 @@ impl PyMetric {
         Ok(Self { inner: calculator })
     }
 
-    /// Edit Distance on Real sequence (paper-faithful: index base case,
-    /// `<= eps` matching; may return larger values than traj-dist).
+    /// Raw Edit Distance on Real sequences. Both planar axes must be within
+    /// `eps`; spherical mode compares Haversine metres inclusively.
     #[staticmethod]
     #[pyo3(signature = (eps, type_d = "euclidean"))]
     fn edr(eps: f64, type_d: &str) -> PyResult<Self> {

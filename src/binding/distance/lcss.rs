@@ -7,7 +7,7 @@ use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 /// Compute the LCSS (Longest Common Subsequence) distance between two trajectories
 ///
 /// The LCSS distance is calculated as 1 - (length of longest common subsequence) / min(len(t0), len(t1))
-/// where two points are considered matching if their distance is less than eps.
+/// where two points match when their distance is at most `eps`.
 ///
 /// # Arguments
 /// * `t1` - First trajectory (list of [longitude, latitude] pairs)

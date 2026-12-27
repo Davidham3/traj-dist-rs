@@ -1,5 +1,52 @@
 use traj_dist_rs::{DistanceAlgorithm, DistanceType, DpResult, Metric, Scratch};
 
+#[test]
+fn edr_and_lcss_expected_values_through_scratch_and_batch() {
+    use traj_dist_rs::{BatchOptions, cdist, pdist};
+    let mut scratch = Scratch::new();
+    for (model, a, b, eps, expected_edr, expected_lcss) in [
+        (
+            DistanceType::Euclidean,
+            [[0., 0.], [10., 0.]],
+            [[0.8, 0.8], [11., 0.]],
+            1.,
+            0.,
+            0.5,
+        ),
+        // At the equator the diagonal costs are ~111 m and ~334 m.
+        (
+            DistanceType::Spherical,
+            [[0., 0.], [0.01, 0.]],
+            [[0.001, 0.], [0.013, 0.]],
+            120.,
+            1.,
+            0.5,
+        ),
+    ] {
+        for (algo, expected) in [
+            (DistanceAlgorithm::Edr { eps }, expected_edr),
+            (DistanceAlgorithm::Lcss { eps }, expected_lcss),
+        ] {
+            let metric = Metric::new(algo, model).unwrap();
+            assert_eq!(
+                metric.distance_with_scratch(&mut scratch, &a, &b).unwrap(),
+                expected
+            );
+            for parallel in [false, cfg!(feature = "parallel")] {
+                let options = BatchOptions {
+                    parallel,
+                    show_progress: false,
+                };
+                assert_eq!(pdist(&[a, b], &metric, options).unwrap(), [expected]);
+                assert_eq!(
+                    cdist(&[a, b], &[a, b], &metric, options).unwrap(),
+                    [0., expected, expected, 0.]
+                );
+            }
+        }
+    }
+}
+
 fn assert_bits_eq(actual: f64, expected: f64, context: &str) {
     if actual.is_nan() && expected.is_nan() {
         return;

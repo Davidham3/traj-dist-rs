@@ -38,6 +38,12 @@ pub(crate) trait DistanceCalculator {
     /// Calculate the distance between corresponding elements in two sequences
     fn dis_between(&self, seq_a_idx: usize, seq_b_idx: usize) -> f64;
 
+    /// Standard EDR interprets precomputed inputs as scalar match costs.
+    #[inline]
+    fn edr_match(&self, i: usize, j: usize, eps: f64) -> bool {
+        self.dis_between(i, j) <= eps
+    }
+
     /// Get the length of the first sequence
     fn len_seq1(&self) -> usize;
 
@@ -169,6 +175,18 @@ where
                     .get();
                 great_circle_distance_cached(cache1, idx1, cache2, idx2)
             }
+        }
+    }
+
+    #[inline]
+    fn edr_match(&self, i: usize, j: usize, eps: f64) -> bool {
+        match self.metric {
+            DistanceType::Euclidean => {
+                let a = self.traj1.get(i);
+                let b = self.traj2.get(j);
+                (a.x() - b.x()).abs() <= eps && (a.y() - b.y()).abs() <= eps
+            }
+            DistanceType::Spherical => self.dis_between(i, j) <= eps,
         }
     }
 

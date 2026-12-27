@@ -22,12 +22,12 @@ pub enum DistanceAlgorithm {
     Dtw,
     /// Hausdorff Distance (no parameters)
     Hausdorff,
-    /// Longest Common Subsequence with epsilon threshold
+    /// Normalized Longest Common Subsequence with inclusive scalar threshold.
     Lcss { eps: f64 },
-    /// Edit Distance on Real sequence with epsilon threshold (paper-faithful:
-    /// index base case, `<= eps` matching)
+    /// Raw edit count with index boundaries and inclusive matching (both axes
+    /// in Euclidean mode, Haversine metres in spherical mode).
     Edr { eps: f64 },
-    /// traj-dist compatible Edr (zero-initialized boundary, strict `<` matching)
+    /// traj-dist compatible EDR (zero boundaries, strict scalar matching, normalized).
     EdrCompatTrajDist { eps: f64 },
     /// Edit distance with Real Penalty and gap point (standard semantics)
     Erp { g: [f64; 2] },

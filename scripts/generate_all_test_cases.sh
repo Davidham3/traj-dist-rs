@@ -2,6 +2,8 @@
 # Batch generate test cases for all algorithms (supports Cython and Python implementations)
 # Hyperparameters are defined in this script
 
+set -e
+
 cd "$(dirname "$0")/.."
 
 # Activate virtual environment (in ../traj-dist/.venv)
@@ -214,13 +216,17 @@ echo "Generating EDwP (Euclidean) test cases..."
 python scripts/generate_edwp_test_cases.py \
     --output-dir py_tests/data
 
+# Generate independent references and select them before reporting success.
+python scripts/generate_paper_edr_samples.py
+python scripts/generate_paper_edr_samples.py --rewrite-metainfo
+python scripts/generate_lcss_zero_samples.py
+
+# Positive-eps LCSS Cython answers were audited on the checked-in corpus only.
+# Re-audit strict vs inclusive matching before adopting a different corpus.
+
 echo "=========================================="
 echo "Test case generation completed"
 echo "=========================================="
-
-# Generate paper-faithful EDR reference samples (P2 dual baseline)
-python scripts/generate_paper_edr_samples.py
-python scripts/generate_paper_edr_samples.py --rewrite-metainfo
 
 # List generated files
 echo "Generated Cython sample files:"

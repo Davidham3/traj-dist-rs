@@ -2,13 +2,13 @@
 //!
 //! This module implements the Longest Common Subsequence algorithm for comparing trajectories.
 //! LCSS is a similarity measure that finds the longest subsequence common to both trajectories.
-//! Two points are considered matching if their distance is less than a given threshold (epsilon).
+//! Two points are considered matching if their distance is at most a given threshold (epsilon).
 //!
 //! ## Algorithm Description
 //!
 //! The LCSS distance is calculated as:
 //! 1 - (length of longest common subsequence) / min(len(t0), len(t1))
-//! where two points are considered matching if their distance is less than `eps` according to the specified distance type.
+//! where two points are considered matching if their distance is at most `eps` according to the specified distance type.
 //!
 //! ## Complexity
 //!
@@ -40,7 +40,7 @@ pub(crate) fn lcss<D: DistanceCalculator>(
             for j in 1..=n1 {
                 let dist = calculator.dis_between(i - 1, j - 1);
 
-                if dist < eps {
+                if dist <= eps {
                     c[i * (n1 + 1) + j] = c[(i - 1) * (n1 + 1) + (j - 1)] + 1;
                 } else {
                     let left = c[i * (n1 + 1) + (j - 1)];
@@ -85,7 +85,7 @@ fn lcss_rolling_core<'a, D: DistanceCalculator>(
         for j in 1..=n1 {
             let dist = calculator.dis_between(i - 1, j - 1);
 
-            if dist < eps {
+            if dist <= eps {
                 curr_row[j] = prev_row[j - 1] + 1;
             } else {
                 curr_row[j] = curr_row[j - 1].max(prev_row[j]);

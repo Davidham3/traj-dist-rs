@@ -7,14 +7,11 @@ use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 /// Compute the EDR (Edit Distance on Real sequence) distance between two trajectories
 ///
 /// EDR is a distance measure for trajectories that allows for gaps in the matching.
-/// It uses a threshold `eps` to determine if two points match.
-/// The distance is normalized by the maximum length of the two trajectories.
-///
-/// This is the paper-faithful convention (Chen et al., SIGMOD 2005, Definition 2):
-/// the DP base case is `pi[i][0] = i`, `pi[0][j] = j` and points match when the
-/// distance is `<= eps`. The original traj-dist library uses a different,
-/// zero-initialized convention that makes skipping leading points free and can
-/// return smaller values; use `edr_compat_traj_dist` to reproduce it exactly.
+/// Return the raw edit count (Chen et al., SIGMOD 2005, Definitions 1–2).
+/// The DP boundaries are `pi[i][0] = i` and `pi[0][j] = j`. In planar mode
+/// both axis differences must be at most `eps`; spherical mode compares the
+/// great-circle distance in metres to `eps` inclusively.
+/// `edr_compat_traj_dist` preserves the original traj-dist convention.
 ///
 /// # Arguments
 /// * `t1` - First trajectory (list of [longitude, latitude] pairs)
@@ -26,7 +23,7 @@ use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 ///
 /// # Returns
 /// * A `DpResult` object with two properties:
-///   - `distance`: EDR distance as f64 (normalized to [0, 1])
+///   - `distance`: raw edit count as f64 (equal to the final DP cell)
 ///   - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
 ///
 /// # Examples
@@ -81,8 +78,8 @@ pub fn edr(
 
 /// Compute the EDR (Edit Distance on Real sequence) distance using a precomputed distance matrix
 ///
-/// This function allows you to use a precomputed distance matrix instead of computing
-/// distances between trajectory points on the fly.
+/// Cells at most `eps` match. Use `max(abs(dx), abs(dy))` to reproduce planar
+/// coordinate matching, or Haversine distances in metres for spherical matching.
 ///
 /// # Arguments
 /// * `distance_matrix` - A 2D numpy array where `matrix[i][j]` is the distance between
@@ -93,7 +90,7 @@ pub fn edr(
 ///
 /// # Returns
 /// * A `DpResult` object with two properties:
-///   - `distance`: EDR distance as f64 (normalized to [0, 1])
+///   - `distance`: raw edit count as f64 (equal to the final DP cell)
 ///   - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
 ///
 /// # Examples

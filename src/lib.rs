@@ -38,7 +38,7 @@
 //!
 //! - **Similarity = 1 / (1 + distance)**: Commonly used for similarity scoring
 //! - **Similarity = exp(-distance / σ)**: Gaussian kernel similarity, where σ controls the sensitivity
-//! - **Normalized LCSS/EDR**: These algorithms can return normalized scores in [0, 1] range
+//! - **Normalized LCSS and traj-dist-compatible EDR**: These scores are in [0, 1]; standard EDR is a raw edit count.
 //!
 //! For example, if DTW distance is 2.0:
 //! ```rust

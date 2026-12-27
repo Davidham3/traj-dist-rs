@@ -31,6 +31,112 @@ fn euclidean_costs(a: &[[f64; 2]], b: &[[f64; 2]]) -> Vec<f64> {
         .collect()
 }
 
+#[test]
+fn edr_matrix_ends_in_raw_count_and_accepts_scalar_costs() {
+    use traj_dist_rs::{DpOutput::WithMatrix, edr_from_cost_matrix};
+    let a = [[0.0, 0.0], [2.0, 0.0]];
+    let b = [[100.0, 0.0], [102.0, 0.0]];
+    let expected = vec![0., 1., 2., 1., 1., 2., 2., 2., 2.];
+    for result in [
+        edr(&a, &b, 1.0, DistanceType::Euclidean, WithMatrix),
+        edr_from_cost_matrix(&[100., 102., 98., 100.], (2, 2), 1.0, WithMatrix),
+    ] {
+        let result = result.unwrap();
+        assert_eq!(result.distance, 2.0);
+        assert_eq!(result.matrix.unwrap(), expected);
+    }
+    for (cost, expected) in [(0.8, 0.0), (1.0, 0.0), (0.8_f64.hypot(0.8), 1.0)] {
+        let out = edr_from_cost_matrix(&[cost], (1, 1), 1.0, WithMatrix).unwrap();
+        assert_eq!(out.distance, expected);
+        assert_eq!(out.matrix.unwrap()[3], expected);
+    }
+}
+
+#[test]
+fn lcss_matrix_counts_inclusive_matches() {
+    use traj_dist_rs::{DpOutput::WithMatrix, lcss_from_cost_matrix};
+    let out = lcss_from_cost_matrix(&[0., 2., 2., 0.], (2, 2), 0.0, WithMatrix).unwrap();
+    assert_eq!(out.distance, 0.0);
+    assert_eq!(
+        out.matrix.unwrap(),
+        vec![0., 0., 0., 0., 1., 1., 0., 1., 2.]
+    );
+    assert_eq!(
+        lcss_from_cost_matrix(&[1.0], (1, 1), 1.0, WithMatrix)
+            .unwrap()
+            .distance,
+        0.0
+    );
+}
+
+#[test]
+fn spherical_lcss_and_edr_match_on_metre_costs() {
+    use traj_dist_rs::{
+        DpOutput::{DistanceOnly, WithMatrix},
+        edr_from_cost_matrix, lcss_from_cost_matrix,
+    };
+    let a = [[0., 0.], [0.01, 0.]];
+    let b = [[0.001, 0.], [0.013, 0.]];
+    // Equatorial arc length = radius * longitude change in radians.
+    let costs = [0.001_f64, 0.013, 0.009, 0.003].map(|deg| 6_378_137.0 * deg.to_radians());
+    for output in [DistanceOnly, WithMatrix] {
+        for result in [
+            edr(&a, &b, 120., DistanceType::Spherical, output),
+            edr_from_cost_matrix(&costs, (2, 2), 120., output),
+        ] {
+            assert_eq!(result.unwrap().distance, 1.0);
+        }
+        for result in [
+            lcss(&a, &b, 120., DistanceType::Spherical, output),
+            lcss_from_cost_matrix(&costs, (2, 2), 120., output),
+        ] {
+            assert_eq!(result.unwrap().distance, 0.5);
+        }
+        let same = [[2., 45.]];
+        assert_eq!(
+            lcss(&same, &same, 0., DistanceType::Spherical, output)
+                .unwrap()
+                .distance,
+            0.
+        );
+    }
+}
+
+#[test]
+fn erp_prefix_deletion_costs_the_explicit_gap_distance() {
+    use traj_dist_rs::{
+        DpOutput::{DistanceOnly, WithMatrix},
+        erp_from_cost_matrix,
+    };
+    let a = [[1., 0.], [10., 0.]];
+    let b = [[10., 0.]];
+    let gap = [0., 0.];
+    for (model, unit) in [
+        (DistanceType::Euclidean, 1.0),
+        (DistanceType::Spherical, 6_378_137.0 * 1.0_f64.to_radians()),
+    ] {
+        // Deleting the first vertex costs one unit; matching the second costs
+        // zero. Substituting the first instead would already cost nine units.
+        for output in [DistanceOnly, WithMatrix] {
+            let coordinate = erp(&a, &b, &gap, model, output).unwrap();
+            let matrix = erp_from_cost_matrix(
+                &[9.0 * unit, 0.0],
+                (2, 1),
+                &[unit, 10.0 * unit],
+                &[10.0 * unit],
+                output,
+            )
+            .unwrap();
+            for result in [coordinate, matrix] {
+                assert!((result.distance - unit).abs() < 1e-9);
+                if let Some(dp) = result.matrix {
+                    assert!((dp[2] - unit).abs() < 1e-9);
+                }
+            }
+        }
+    }
+}
+
 /// Test DTW with matrix return
 #[test]
 fn test_dtw_with_matrix() {

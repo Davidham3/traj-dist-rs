@@ -127,15 +127,13 @@ class TestSphericalClamp:
             assert not math.isnan(value), f"{name} returned NaN for finite input"
         assert traj_dist_rs.hausdorff(a, b, "spherical") != F64_MAX
 
-    def test_normalised_family_saturates_for_the_right_reason(self):
-        """``1.0`` is the same number as before the clamp, but it is now derived
-        from a real distance (2e7 m >> eps) instead of from a NaN cell that no
-        reduction accepted."""
+    def test_antipodal_points_do_not_match_at_one_metre(self):
+        """A real distance near 2e7 m exceeds eps in both match predicates."""
         a = [[0.0, -87.5], [0.0, -87.5]]
         b = [[180.0, 87.5], [180.0, 87.5]]
 
         assert traj_dist_rs.lcss(a, b, eps=1.0, dist_type="spherical").distance == 1.0
-        assert traj_dist_rs.edr(a, b, eps=1.0, dist_type="spherical").distance == 1.0
+        assert traj_dist_rs.edr(a, b, eps=1.0, dist_type="spherical").distance == 2.0
 
     def test_batch_path_carries_the_fixed_value(self):
         """The NaN used to leak into the distance matrix itself."""

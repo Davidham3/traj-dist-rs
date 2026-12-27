@@ -1,15 +1,78 @@
 """
 LCSS (Longest Common Subsequence) algorithm test cases
 
-Tests the accuracy comparison between Rust implementation and original traj-dist implementation
+The checked-in positive-eps fixtures were audited for strict vs inclusive
+matching. Re-audit if the corpus changes. The planar zero-eps fixture uses
+an independent inclusive LCS reference.
 """
 
+import json
+import shutil
+import subprocess
+import sys
+
+import pyarrow.parquet as pq
 import pytest
 from test_framework import (
     DistanceTestWithHyperparameters,
     get_hyperparameter_value_from_metainfo,
     load_test_data_by_metainfo,
 )
+
+
+def test_lcss_zero_generator_rewrites_metadata_idempotently(data_dir, tmp_path):
+    source = "cython_samples/lcss_euclidean_eps_0.0.parquet"
+    reference = "paper_samples/lcss_inclusive_euclidean_eps_0.0.parquet"
+    metadata = "metainfo/lcss.jsonl"
+    data = tmp_path / "py_tests" / "data"
+    for path in (source, reference, metadata):
+        (data / path).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(data_dir / source, data / source)
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    script = scripts / "generate_lcss_zero_samples.py"
+    shutil.copyfile(data_dir.parents[1] / "scripts" / script.name, script)
+
+    rows = (data_dir / metadata).read_text().splitlines()
+    zero = json.loads(rows[0])
+    rows[0] = json.dumps(dict(zero, sample_file=source, implemented_by="cydist"))
+    (data / metadata).write_text("\n".join(rows) + "\n")
+
+    for _ in range(2):
+        subprocess.run([sys.executable, str(script)], check=True)
+        rewritten = (data / metadata).read_text().splitlines()
+        assert json.loads(rewritten[0]) == dict(
+            zero, sample_file=reference, implemented_by="reference"
+        )
+        assert rewritten[1:] == rows[1:]
+        distances = pq.read_table(data / reference, columns=["distance"])["distance"]
+        assert len(distances) == 1225
+        assert distances[171].as_py() == 0.9
+        assert distances[1077].as_py() == 0.8
+
+
+def test_lcss_accuracy_rejects_strict_zero_metadata(all_metainfo, tmp_path):
+    rows = [
+        row.model_copy(update={"implemented_by": "cydist"}) if row.eps == 0 else row
+        for row in all_metainfo["lcss"]
+    ]
+    with pytest.raises(AssertionError, match="inclusive zero-eps reference"):
+        TestLCSSEuclidean().test_lcss_euclidean_accuracy({"lcss": rows}, tmp_path)
+
+
+@pytest.mark.parametrize("cost, eps, expected", [(1.0, 1.0, 0.0), (0.0, 0.0, 0.0)])
+@pytest.mark.parametrize("use_full", [False, True])
+def test_lcss_includes_equal_cost(cost, eps, expected, use_full):
+    import numpy as np
+    import traj_dist_rs
+
+    coordinate = traj_dist_rs.lcss(
+        [[0.0, 0.0]], [[cost, 0.0]], "euclidean", eps, use_full
+    )
+    matrix = traj_dist_rs.lcss_with_matrix(np.array([[cost]]), eps, use_full)
+    assert coordinate.distance == matrix.distance == expected
+    if use_full:
+        assert coordinate.matrix[-1] == matrix.matrix[-1] == 1.0
 
 
 class TestLCSSEuclidean(DistanceTestWithHyperparameters):
@@ -23,7 +86,7 @@ class TestLCSSEuclidean(DistanceTestWithHyperparameters):
         """
         Test LCSS Euclidean distance accuracy
 
-        Verify that Rust implementation results match original traj-dist implementation within 1e-8 tolerance
+        Compare against the audited corpus and the inclusive zero-eps reference.
         """
         lcss_metainfo = all_metainfo.get("lcss", [])
         euclidean_metainfo = [m for m in lcss_metainfo if m.type_d == "euclidean"]
@@ -32,6 +95,14 @@ class TestLCSSEuclidean(DistanceTestWithHyperparameters):
             # Policy: fail loudly, never skip (see conftest.py):
             # a skip would silently shrink the correctness net.
             raise RuntimeError("LCSS Euclidean distance test data not found")
+
+        zero_rows = [row for row in euclidean_metainfo if row.eps == 0]
+        assert (
+            len(zero_rows) == 1
+            and zero_rows[0].implemented_by == "reference"
+            and zero_rows[0].sample_file
+            == "paper_samples/lcss_inclusive_euclidean_eps_0.0.parquet"
+        ), "Planar LCSS accuracy requires the inclusive zero-eps reference"
 
         # Test all eps values
         for metainfo in euclidean_metainfo:
@@ -71,7 +142,7 @@ class TestLCSSSpherical(DistanceTestWithHyperparameters):
         """
         Test LCSS Spherical distance accuracy
 
-        Verify that Rust implementation results match original traj-dist implementation within 1e-8 tolerance
+        Compare against the audited corpus and the inclusive zero-eps reference.
         """
         lcss_metainfo = all_metainfo.get("lcss", [])
         spherical_metainfo = [m for m in lcss_metainfo if m.type_d == "spherical"]

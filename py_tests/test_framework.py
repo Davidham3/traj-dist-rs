@@ -465,15 +465,9 @@ class BaseDistanceTest(ABC):
         if hasattr(distance, "distance"):
             distance = distance.distance
 
-        # For LCSS and EDR, distance is in [0, 1] range, identical trajectories should be close to 0
-        if self.algorithm_name in ["lcss", "edr"]:
-            assert distance < tolerance, (
-                f"{self.algorithm_name.upper()} distance for identical trajectories should be close to 0, actual: {distance}"
-            )
-        else:
-            assert distance < tolerance, (
-                f"{self.algorithm_name.upper()} distance for identical trajectories should be close to 0, actual: {distance}"
-            )
+        assert distance < tolerance, (
+            f"{self.algorithm_name.upper()} distance for identical trajectories should be close to 0, actual: {distance}"
+        )
 
     def _check_simple_case(
         self,

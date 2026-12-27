@@ -17,6 +17,7 @@ class ImplementationType(str, Enum):
     CYTHON = "cydist"
     PYTHON = "pydist"
     PAPER = "paper"
+    REFERENCE = "reference"
 
 
 class Metainfo(BaseModel):
@@ -28,7 +29,7 @@ class Metainfo(BaseModel):
     algorithm: str = Field(..., description="Algorithm name")
     type_d: DistanceType = Field(..., description="Distance type")
     implemented_by: ImplementationType = Field(
-        ..., description="Implementation source (Cython or Python)"
+        ..., description="Implementation source (upstream or independent reference)"
     )
     sample_file: str = Field(..., description="Associated Parquet sample file path")
 
