@@ -186,54 +186,114 @@ pub fn great_circle_distance<C: AsCoord, D: AsCoord>(p1: &C, p2: &D) -> f64 {
     R * c
 }
 
-/// Compute the initial bearing from point 1 to point 2
-#[cfg(test)]
-fn initial_bearing<C: AsCoord>(p1: &C, p2: &C) -> f64 {
-    let lat1 = p1.y();
-    let lon1 = p1.x();
-    let lat2 = p2.y();
-    let lon2 = p2.x();
-
-    let dlon = RAD * (lon2 - lon1);
-    let y = dlon.sin() * (RAD * lat2).cos();
-    let x = (RAD * lat1).cos() * (RAD * lat2).sin()
-        - (RAD * lat1).sin() * (RAD * lat2).cos() * dlon.cos();
-    y.atan2(x)
+#[derive(Clone, Copy)]
+struct ArcPoint {
+    lon: f64,
+    lat: f64,
+    cos_lat: f64,
 }
 
-/// Cross-track distance from point 3 to the great circle path from point 1 to point 2
-#[cfg(test)]
-fn cross_track_distance<C: AsCoord>(p1: &C, p2: &C, p3: &C, d13: f64) -> f64 {
-    let theta13 = initial_bearing(p1, p3);
-    let theta12 = initial_bearing(p1, p2);
+impl ArcPoint {
+    fn from_coord(p: &impl AsCoord) -> Self {
+        let lat = p.y() * RAD;
+        Self {
+            lon: p.x() * RAD,
+            lat,
+            cos_lat: lat.cos(),
+        }
+    }
 
-    clamp_domain((d13 / R).sin() * (theta13 - theta12).sin(), -1.0, 1.0).asin() * R
+    fn from_cache(cache: &SphericalTrajectoryCache, i: usize) -> Self {
+        Self {
+            lon: cache.lng_rad[i],
+            lat: cache.lat_rad[i],
+            cos_lat: cache.cos_lat[i],
+        }
+    }
+
+    /// East/north components of `other` in the tangent frame at `self`.
+    #[inline]
+    fn tangent_components(self, sin_lat: f64, other: Self) -> (f64, f64) {
+        let (s, c) = ((other.lon - self.lon) * 0.5).sin_cos();
+        let east = (2.0 * s * c) * other.cos_lat;
+        // Rewrite cos(lat1)*sin(lat2) - sin(lat1)*cos(lat2)*cos(dlon)
+        // so a short arc does not subtract nearly equal O(1) terms.
+        let north = (other.lat - self.lat).sin() + sin_lat * other.cos_lat * (2.0 * s * s);
+        (east, north)
+    }
+
+    fn legacy_bearing(self, sin_lat: f64, other: Self) -> f64 {
+        let dlon = other.lon - self.lon;
+        (dlon.sin() * other.cos_lat)
+            .atan2(self.cos_lat * other.lat.sin() - sin_lat * other.cos_lat * dlon.cos())
+    }
 }
 
-/// Along-track distance from the start point to the closest point on the path
-fn along_track_distance(crt: f64, d13: f64) -> f64 {
-    clamp_domain((d13 / R).cos() / (crt / R).cos(), -1.0, 1.0).acos() * R
+struct ArcFoot {
+    along: f64, // radians
+    cross: f64, // metres
+    east: f64,  // components of the forward unit tangent
+    north: f64,
 }
 
-/// Point to path distance between point 3 and path from point 1 to point 2
-#[cfg(test)]
-pub(crate) fn point_to_path<C: AsCoord>(
-    p1: &C,
-    p2: &C,
-    p3: &C,
+/// Locate the closest point on the great circle, returning `None` if it lies
+/// outside the arc. The along-track angle is the signed `atan2` of the probe's
+/// forward and radial components. Unlike `acos(cos(d13/R)/cos(cross/R))`,
+/// this retains the first-order displacement even when both cosines round to 1.
+#[inline]
+fn arc_foot(
+    a: ArcPoint,
+    b: ArcPoint,
+    p: ArcPoint,
     d13: f64,
     d23: f64,
     d12: f64,
-) -> f64 {
-    let crt = cross_track_distance(p1, p2, p3, d13);
-    let d1p = along_track_distance(crt, d13);
-    let d2p = along_track_distance(crt, d23);
-
-    if d1p > d12 || d2p > d12 {
-        d13.min(d23)
-    } else {
-        crt.abs()
+) -> Option<ArcFoot> {
+    let sin_lat = a.lat.sin();
+    let coincident = d12 == 0.0 || (a.lat == b.lat && a.lon == b.lon);
+    let antipodal = d12 == std::f64::consts::PI * R
+        || (a.lat == -b.lat && ((b.lon - a.lon) * 0.5).sin().abs() == 1.0);
+    if coincident || antipodal {
+        // Keep the previous choice when endpoints are unresolved. Check the
+        // half-longitude sine as well: even at exact antipodes, rounding in
+        // cos(lat)^2 + sin(lat)^2 can make Haversine return less than πR.
+        let bearing = a.legacy_bearing(sin_lat, b);
+        let diff = a.legacy_bearing(sin_lat, p) - bearing;
+        let cross = clamp_domain((d13 / R).sin() * diff.sin(), -1.0, 1.0).asin() * R;
+        let along = |d: f64| clamp_domain((d / R).cos() / (cross / R).cos(), -1.0, 1.0).acos() * R;
+        let from_start = along(d13);
+        if from_start > d12 || along(d23) > d12 {
+            return None;
+        }
+        let (east, north) = bearing.sin_cos();
+        return Some(ArcFoot {
+            along: from_start / R,
+            cross,
+            east,
+            north,
+        });
     }
+
+    let (east, north) = a.tangent_components(sin_lat, b);
+    let norm = east.hypot(north);
+    let (east, north) = (east / norm, north / norm);
+    let (p_east, p_north) = a.tangent_components(sin_lat, p);
+    let forward = p_east * east + p_north * north;
+    let radial = (d13 / R).cos();
+    let along = forward.atan2(radial);
+    if along < 0.0 || along > d12 / R {
+        return None;
+    }
+    let transverse = p_east * north - p_north * east;
+    // Use the length of the in-plane projection so the angle still resolves
+    // the offset from π/2 when the transverse component rounds to ±1.
+    let cross = transverse.atan2(forward.hypot(radial)) * R;
+    Some(ArcFoot {
+        along,
+        cross,
+        east,
+        north,
+    })
 }
 
 /// Point to path distance between point 3 and path from point 1 to point 2 (computes distances internally)
@@ -242,7 +302,18 @@ pub(crate) fn point_to_path_simple<C: AsCoord>(p1: &C, p2: &C, p3: &C) -> f64 {
     let d13 = great_circle_distance(p1, p3);
     let d23 = great_circle_distance(p2, p3);
     let d12 = great_circle_distance(p1, p2);
-    point_to_path(p1, p2, p3, d13, d23, d12)
+    if d13 == 0.0 || d23 == 0.0 {
+        return 0.0;
+    }
+    arc_foot(
+        ArcPoint::from_coord(p1),
+        ArcPoint::from_coord(p2),
+        ArcPoint::from_coord(p3),
+        d13,
+        d23,
+        d12,
+    )
+    .map_or_else(|| d13.min(d23), |foot| foot.cross.abs())
 }
 
 /// Spherical counterpart of
@@ -251,11 +322,9 @@ pub(crate) fn point_to_path_simple<C: AsCoord>(p1: &C, p2: &C, p3: &C) -> f64 {
 /// clamped to the arc like the Euclidean kernel (`t < 0` -> start, `t > 1` ->
 /// end). The EDwP DP consumes the foot *point*, not the distance.
 ///
-/// The classification reuses the library's along/cross-track machinery:
-/// `d1p > d12 || d2p > d12` is the spherical reading of "the perpendicular
-/// foot falls outside the arc" and selects the nearer endpoint. A degenerate
-/// (zero-length) arc has no direction and projects to `p3` itself, matching
-/// the Euclidean kernel's `l2 == 0` branch.
+/// An exterior foot selects the nearer endpoint. A degenerate (zero-length)
+/// arc has no direction and projects to `p3` itself, matching the Euclidean
+/// kernel's `l2 == 0` branch.
 ///
 /// Note this projection uses the plain `t < 0 || t > 1` clamp semantics: like
 /// the Euclidean EDwP kernel (unlike the point-to-segment kernel behind SSPD
@@ -275,85 +344,29 @@ pub fn project_point_to_segment_spherical<C: AsCoord, D: AsCoord, E: AsCoord>(
         return [p3.x(), p3.y()];
     }
 
-    let lat1 = p1.y() * RAD;
-    let lon1 = p1.x() * RAD;
-    let lat3 = p3.y() * RAD;
-    let lon3 = p3.x() * RAD;
-    let dlon13 = lon3 - lon1;
-    let dlon12 = p2.x() * RAD - lon1;
-
-    let theta13 = (dlon13.sin() * lat3.cos())
-        .atan2(lat1.cos() * lat3.sin() - lat1.sin() * lat3.cos() * dlon13.cos());
-    let theta12 = (dlon12.sin() * (p2.y() * RAD).cos()).atan2(
-        lat1.cos() * (p2.y() * RAD).sin() - lat1.sin() * (p2.y() * RAD).cos() * dlon12.cos(),
-    );
-
-    let crt = clamp_domain((d13 / R).sin() * (theta13 - theta12).sin(), -1.0, 1.0).asin() * R;
-    let d1p = along_track_distance(crt, d13);
-    let d2p = along_track_distance(crt, d23);
-
-    if d1p > d12 || d2p > d12 {
-        // Foot outside the arc: snap to the nearer endpoint.
-        if d13 <= d23 {
+    let a = ArcPoint::from_coord(p1);
+    let b = ArcPoint::from_coord(p2);
+    let p = ArcPoint::from_coord(p3);
+    let Some(foot) = arc_foot(a, b, p, d13, d23, d12) else {
+        return if d13 <= d23 {
             [p1.x(), p1.y()]
         } else {
             [p2.x(), p2.y()]
-        }
-    } else {
-        // Foot inside the arc: advance d1p from p1 along the arc's own bearing
-        // p1 -> p2 (standard destination-point formula). Advancing along the
-        // p1 -> p3 bearing instead would place the foot on the wrong great
-        // circle, closer to the point than the true foot.
-        let lat_f = clamp_domain(
-            (lat1.sin() * (d1p / R).cos() + lat1.cos() * (d1p / R).sin() * theta12.cos()).asin(),
-            -std::f64::consts::FRAC_PI_2,
-            std::f64::consts::FRAC_PI_2,
-        );
-        let lon_f = lon1
-            + (theta12.sin() * (d1p / R).sin() * lat1.cos())
-                .atan2((d1p / R).cos() - lat1.sin() * lat_f.sin());
-        [lon_f / RAD, lat_f / RAD]
-    }
-}
+        };
+    };
 
-// ============================================================================
-// Cached versions for SSPD and Hausdorff algorithms
-// ============================================================================
-
-/// Compute the initial bearing from point 1 to point 2 using cached values
-#[inline]
-fn initial_bearing_cached(
-    cache1: &SphericalTrajectoryCache,
-    i: usize,
-    cache2: &SphericalTrajectoryCache,
-    j: usize,
-) -> f64 {
-    let lat1 = cache1.lat_rad[i];
-    let lon1 = cache1.lng_rad[i];
-    let lat2 = cache2.lat_rad[j];
-    let lon2 = cache2.lng_rad[j];
-
-    let dlon = lon2 - lon1;
-    let y = dlon.sin() * cache2.cos_lat[j];
-    let x = cache1.cos_lat[i] * lat2.sin() - lat1.sin() * cache2.cos_lat[j] * dlon.cos();
-    y.atan2(x)
-}
-
-/// Cross-track distance using cached values
-#[inline]
-fn cross_track_distance_cached(
-    cache1: &SphericalTrajectoryCache,
-    i: usize,
-    cache2: &SphericalTrajectoryCache,
-    j: usize,
-    cache3: &SphericalTrajectoryCache,
-    k: usize,
-    d13: f64,
-) -> f64 {
-    let theta13 = initial_bearing_cached(cache1, i, cache3, k);
-    let theta12 = initial_bearing_cached(cache1, i, cache2, j);
-
-    clamp_domain((d13 / R).sin() * (theta13 - theta12).sin(), -1.0, 1.0).asin() * R
+    // Destination-point formula along the arc's own bearing p1 -> p2.
+    let (sin_along, cos_along) = foot.along.sin_cos();
+    let sin_lat = a.lat.sin();
+    let lat_f = clamp_domain(
+        sin_lat * cos_along + a.cos_lat * sin_along * foot.north,
+        -1.0,
+        1.0,
+    )
+    .asin();
+    let lon_f =
+        a.lon + (foot.east * sin_along * a.cos_lat).atan2(cos_along - sin_lat * lat_f.sin());
+    [lon_f / RAD, lat_f / RAD]
 }
 
 /// Point to path distance using cached values
@@ -373,15 +386,20 @@ pub(crate) fn point_to_path_cached(
     d_jk: f64,
     d_ij: f64,
 ) -> f64 {
-    let crt = cross_track_distance_cached(cache1, i, cache2, j, cache3, k, d_ik);
-    let d1p = along_track_distance(crt, d_ik);
-    let d2p = along_track_distance(crt, d_jk);
-
-    if d1p > d_ij || d2p > d_ij {
-        d_ik.min(d_jk)
-    } else {
-        crt.abs()
+    // A shared endpoint is exactly on the arc; reconstructing the cross
+    // component can give a small residual after normalizing the tangent.
+    if d_ik == 0.0 || d_jk == 0.0 {
+        return 0.0;
     }
+    arc_foot(
+        ArcPoint::from_cache(cache1, i),
+        ArcPoint::from_cache(cache2, j),
+        ArcPoint::from_cache(cache3, k),
+        d_ik,
+        d_jk,
+        d_ij,
+    )
+    .map_or_else(|| d_ik.min(d_jk), |foot| foot.cross.abs())
 }
 
 #[cfg(test)]
@@ -408,6 +426,16 @@ mod tests {
         let dist = point_to_path_simple(&p1, &p2, &p3);
         // The point (5, 1) should be approximately 111 km from the path (0,0) to (10,0)
         assert!((dist - 111195.0).abs() < 1000.0);
+    }
+
+    #[test]
+    fn spherical_edwp_projector_returns_probe_for_zero_length_edge() {
+        let endpoint = [12.0, -34.0];
+        let probe = [13.0, -32.0];
+        assert_eq!(
+            project_point_to_segment_spherical(&probe, &endpoint, &endpoint),
+            probe
+        );
     }
 
     #[test]
