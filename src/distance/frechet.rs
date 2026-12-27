@@ -7,7 +7,8 @@
 //!
 //! ## Algorithm Description
 //!
-//! The core is an **exact decision predicate** ([`is_frechet_distance_at_most`]):
+//! The core is a free-space decision predicate (public entry point:
+//! [`crate::is_frechet_distance_at_most`]):
 //! given `eps`, it decides whether a monotone (non-decreasing, endpoint-fixed)
 //! Fréchet traversal exists with all links at most `eps`. It performs the
 //! directional free-space-diagram propagation over the n×m cell complex:
@@ -18,12 +19,11 @@
 //! monotone O(n·m) pass and is sound and complete (no over-approximating
 //! corner or whole-side rules).
 //!
-//! [`frechet`] then bisections this predicate over double-precision `eps`
-//! until adjacent doubles meet, returning the accepting end. The result is
-//! the smallest double the predicate accepts, hence within a few ulp
-//! (~1e-15 relative, either direction) of the true optimum: the residual
-//! uncertainty is the predicate's own rounding envelope around critical
-//! values, not the bisection resolution.
+//! The scalar solver bisects the internal squared-domain predicate over
+//! double-precision `eps` until adjacent doubles meet. At ordinary scales
+//! the uncertainty is the predicate's rounding envelope around critical
+//! values, not the bisection resolution. Unlike the checked threshold
+//! entry point, the scalar solver does not use exceptional-scale bounds.
 //!
 //! Note on critical values: the exact optimum of the continuous L2 Fréchet
 //! distance is *not* always a vertex/edge-to-edge element distance. It can
@@ -62,21 +62,19 @@
 //! This implementation only supports Euclidean distance in 2D Cartesian space.
 //! Spherical distance is not supported.
 
+use crate::TrajDistError;
 use crate::distance::scratch::{Scratch, slice_resized};
 use crate::traits::{AsCoord, CoordSequence};
 
 /// Free-space interval of edge `p -> q` within distance `eps` of point `p0`,
 /// as clamped parameter fractions `[lo, hi]` along the edge.
 ///
-/// Solves `|P(t) - p0|^2 <= eps^2` directly in the squared domain (no
-/// square roots, no line-slope special cases), which keeps the decision
-/// boundary consistent with squared-distance comparisons elsewhere in the
-/// predicate. The quadratic is solved in uniformly scaled coordinates
+/// Solves `|P(t) - p0|^2 <= eps^2` using the same squared threshold as the
+/// corner tests. The quadratic is solved in uniformly scaled coordinates
 /// (`o`, `d` and `eps` divided by one power of two): the roots are scaling
-/// invariants, power-of-two scaling is exact for normal values, and the
-/// scaled magnitudes are O(1), so the discriminant `half^2 - aa*c`
-/// (whose true magnitude is ~L^2 * eps^2) cannot overflow for legible
-/// inputs — coordinates and `eps` up to ~1e308 all resolve correctly.
+/// invariants, and this limits overflow in the discriminant `half^2 - aa*c`.
+/// This local scaling cannot recover an overflowing or underflowing `eps_sq`
+/// supplied by the caller, or a coordinate difference already lost to rounding.
 /// Degenerate (zero-length) edges reduce to the point case naturally.
 /// Returns `None` when the free set is empty, including any NaN-contaminated
 /// input (every guard fails closed).
@@ -203,23 +201,111 @@ fn clip_from(iv: Option<(f64, f64)>, lo: f64) -> Option<(f64, f64)> {
     })
 }
 
-pub(crate) fn is_frechet_distance_at_most<T: CoordSequence, U: CoordSequence>(
+/// Component bounds are exact at a saturated axis, even when subtracting
+/// the coordinates rounded away a low part or a perpendicular tail is tiny.
+/// `None` means that both component bounds alone are inconclusive.
+fn axis_certificate(p: &[f64; 2], q: &[f64; 2], eps: f64, d: [f64; 2]) -> Option<bool> {
+    if eps == 0.0 {
+        return Some(p == q);
+    }
+    if d[0].abs() > eps || d[1].abs() > eps {
+        return Some(false);
+    }
+    for i in 0..2 {
+        if d[i].abs() == eps {
+            // FastTwoSum on p[i] + (-q[i]), with the larger operand first:
+            // the exact signed difference is d[i] + low.
+            let (x, y) = if p[i].abs() >= q[i].abs() {
+                (p[i], -q[i])
+            } else {
+                (-q[i], p[i])
+            };
+            let low = y - (d[i] - x);
+            let outward = if d[i] < 0.0 { -low } else { low };
+            if outward > 0.0 || (outward == 0.0 && p[1 - i] != q[1 - i]) {
+                return Some(false);
+            }
+            if p[1 - i] == q[1 - i] {
+                return Some(true);
+            }
+        }
+    }
+    None
+}
+
+fn link(p: &[f64; 2], q: &[f64; 2]) -> [f64; 2] {
+    [p[0] - q[0], p[1] - q[1]]
+}
+
+/// When all components are bounded by a subnormal threshold, the differences
+/// are exact integer multiples of 2^-1074. Their bit patterns are the counts;
+/// even the sum of two squares of 52-bit counts fits in a u128.
+fn subnormal_link_at_most(d: [f64; 2], eps: f64) -> bool {
+    let [x, y] = d.map(|c| u128::from(c.abs().to_bits()));
+    let limit = u128::from(eps.to_bits());
+    x * x + y * y <= limit * limit
+}
+
+/// Compare a vertex link without squaring either the original threshold or
+/// the original offsets. Leave a rounding margin when this result alone
+/// will certify an entire traversal (or an impossible endpoint).
+fn point_certificate(p: &[f64; 2], q: &[f64; 2], eps: f64) -> Option<bool> {
+    let d = link(p, q);
+    axis_certificate(p, q, eps, d).or_else(|| {
+        if eps.is_subnormal() {
+            return Some(subnormal_link_at_most(d, eps));
+        }
+        let (x, y) = (d[0] / eps, d[1] / eps);
+        let norm_sq = x * x + y * y;
+        let margin = 8.0 * f64::EPSILON;
+        if norm_sq < 1.0 - margin {
+            Some(true)
+        } else if norm_sq > 1.0 + margin {
+            Some(false)
+        } else {
+            None
+        }
+    })
+}
+
+/// An axis-aligned segment lets us bound every link to a vertex by the
+/// perpendicular separation alone. If projection onto the segment is also
+/// monotone and pairs the endpoints, those bounds are attained together:
+/// traverse the segment at each vertex's projected position, then interpolate.
+fn axis_segment_certificate(segment: &[[f64; 2]], curve: &[[f64; 2]], eps: f64) -> Option<bool> {
+    let [start, end] = segment else { return None };
+    let across = if start[0] == end[0] {
+        0
+    } else if start[1] == end[1] {
+        1
+    } else {
+        return None;
+    };
+    let along = 1 - across;
+    let forward = start[along] <= end[along];
+    let mut prev = start[along];
+    let mut monotone = curve[0][along] == prev && curve[curve.len() - 1][along] == end[along];
+    for p in curve {
+        let mut projected = *p;
+        projected[across] = start[across];
+        if axis_certificate(p, &projected, eps, link(p, &projected)) == Some(false) {
+            return Some(false);
+        }
+        monotone &= if forward {
+            prev <= p[along]
+        } else {
+            prev >= p[along]
+        };
+        prev = p[along];
+    }
+    monotone.then_some(true)
+}
+
+pub(crate) fn decide<T: CoordSequence, U: CoordSequence>(
     a: &T,
     b: &U,
     eps: f64,
-) -> bool
-where
-    T::Coord: AsCoord,
-    U::Coord: AsCoord,
-{
-    assert!(
-        a.len() >= 1 && b.len() >= 1,
-        "frechet decision requires at least 1 point per curve"
-    );
-    if eps < 0.0 {
-        return false;
-    }
-    let mut scratch = Scratch::new();
+) -> Result<bool, TrajDistError> {
     let Scratch {
         frechet_a,
         frechet_b,
@@ -228,34 +314,90 @@ where
         frechet_rr_a,
         frechet_rr_b,
         ..
-    } = &mut scratch;
+    } = &mut Scratch::new();
     fill_points_into(a, frechet_a);
     fill_points_into(b, frechet_b);
-    let pa = frechet_a.as_slice();
-    let pb = frechet_b.as_slice();
-    if pa.len() == 1 || pb.len() == 1 {
-        return single_point_at_most(pa, pb, eps);
+    let (n, m) = (frechet_a.len(), frechet_b.len());
+    let eps_sq = eps * eps;
+    let endpoints = [
+        (&frechet_a[0], &frechet_b[0]),
+        (&frechet_a[n - 1], &frechet_b[m - 1]),
+    ];
+    if endpoints
+        .iter()
+        .any(|(p, q)| axis_certificate(p, q, eps, link(p, q)) == Some(false))
+    {
+        return Ok(false);
     }
-    let (n, m) = (pa.len(), pb.len());
+    if n == 1 || m == 1 {
+        // A fixed point can leash every edge iff it can leash all vertices.
+        let (pt, curve) = if n == 1 {
+            (frechet_a[0], frechet_b)
+        } else {
+            (frechet_b[0], frechet_a)
+        };
+        return Ok(curve.iter().all(|q| {
+            let [dx, dy] = link(&pt, q);
+            axis_certificate(&pt, q, eps, [dx, dy]).unwrap_or_else(|| {
+                if eps.is_subnormal() {
+                    subnormal_link_at_most([dx, dy], eps)
+                } else {
+                    dx.hypot(dy) <= eps
+                }
+            })
+        }));
+    }
+
+    const SMALL: f64 = f64::from_bits((1023 - 450) << 52);
+    const LARGE: f64 = f64::from_bits((1023 + 500) << 52);
+    let mut coords = frechet_a.iter().chain(frechet_b.iter()).flatten();
+    let extreme = if eps == 0.0 {
+        // A single tiny coordinate does not make an ordinary sweep exceptional.
+        // At a zero leash screen wholly tiny geometry, whose edge squares
+        // could otherwise vanish even before the interval's local scaling.
+        let max = coords.fold(0.0_f64, |max, c| max.max(c.abs()));
+        max > LARGE || (max > 0.0 && max < SMALL)
+    } else {
+        !eps_sq.is_normal() || coords.any(|c| c.abs() > LARGE)
+    };
+    if extreme {
+        if endpoints
+            .iter()
+            .any(|(p, q)| point_certificate(p, q, eps) == Some(false))
+        {
+            return Ok(false);
+        }
+        // If both curves fit in [-eps/4, eps/4]^2, every link fits.
+        if eps > 0.0
+            && frechet_a
+                .iter()
+                .chain(frechet_b.iter())
+                .flatten()
+                .all(|x| x.abs() * 4.0 <= eps)
+        {
+            return Ok(true);
+        }
+        // Vertex-aligned traversal: convexity extends each pair of certified
+        // vertex links to synchronous traversal of the intervening segments.
+        if n == m
+            && frechet_a
+                .iter()
+                .zip(frechet_b.iter())
+                .all(|(p, q)| point_certificate(p, q, eps) == Some(true))
+        {
+            return Ok(true);
+        }
+        // Rescaling would protect exponents, not the quadratic's subtraction
+        // of nearly equal terms. Only return results that a bound proves.
+        return axis_segment_certificate(frechet_a, frechet_b, eps)
+            .or_else(|| axis_segment_certificate(frechet_b, frechet_a, eps))
+            .ok_or(TrajDistError::UncertainFrechetDecision);
+    }
     let h = slice_resized(frechet_h, (n - 1) * m, None);
     let v = slice_resized(frechet_v, n * (m - 1), None);
     let rr_a = slice_resized(frechet_rr_a, m - 1, None);
     let rr_b = slice_resized(frechet_rr_b, m - 1, None);
-    decide_sq(pa, pb, eps * eps, h, v, rr_a, rr_b)
-}
-
-/// Decision for a degenerate one-point curve: a person standing still at
-/// `pt` can dog-walk the whole curve within `eps` iff every curve point is
-/// within `eps`. The distance function along an edge is convex, so checking
-/// the vertices suffices. Compared with [`frechet`]'s hypot formula (never
-/// squaring), this stays exact across the whole f64 range; non-finite
-/// coordinates always reject (fail-closed).
-fn single_point_at_most(pa: &[[f64; 2]], pb: &[[f64; 2]], eps: f64) -> bool {
-    let (pt, curve) = if pa.len() == 1 { (pa, pb) } else { (pb, pa) };
-    let (px, py) = (pt[0][0], pt[0][1]);
-    curve
-        .iter()
-        .all(|v| (v[0] - px).hypot(v[1] - py).is_finite() && (v[0] - px).hypot(v[1] - py) <= eps)
+    Ok(decide_sq(frechet_a, frechet_b, eps_sq, h, v, rr_a, rr_b))
 }
 
 /// Materialize a coordinate sequence into flat 2D points in reusable storage.
@@ -481,6 +623,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::is_frechet_distance_at_most;
 
     #[test]
     fn test_frechet_simple() {
@@ -566,22 +709,22 @@ mod tests {
         // A finite curve always admits a traversal under an infinite leash;
         // pre-scaling also keeps 1e154-scale eps (whose square is near the
         // f64 overflow edge) on the exact path.
-        assert!(is_frechet_distance_at_most(&a, &b, 8.99e153));
-        assert!(is_frechet_distance_at_most(&a, &b, 1e154));
-        assert!(is_frechet_distance_at_most(&a, &b, f64::INFINITY));
+        assert!(is_frechet_distance_at_most(&a, &b, 8.99e153).unwrap());
+        assert!(is_frechet_distance_at_most(&a, &b, 1e154).unwrap());
+        assert!(is_frechet_distance_at_most(&a, &b, f64::INFINITY).unwrap());
     }
 
     #[test]
     fn predicate_fails_closed_on_nan_and_negative_eps() {
         let a: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 0.0]];
         let b: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
-        assert!(!is_frechet_distance_at_most(&a, &b, f64::NAN));
-        assert!(!is_frechet_distance_at_most(&a, &b, -1.0));
+        assert!(is_frechet_distance_at_most(&a, &b, f64::NAN).is_err());
+        assert!(!is_frechet_distance_at_most(&a, &b, -1.0).unwrap());
         // NaN/inf coordinates never accept, not even under an infinite eps.
         let nb: Vec<[f64; 2]> = vec![[0.0, 0.0], [f64::NAN, 1.0]];
-        assert!(!is_frechet_distance_at_most(&a, &nb, f64::INFINITY));
+        assert!(is_frechet_distance_at_most(&a, &nb, f64::INFINITY).is_err());
         let ib: Vec<[f64; 2]> = vec![[0.0, 0.0], [f64::INFINITY, 1.0]];
-        assert!(!is_frechet_distance_at_most(&a, &ib, f64::INFINITY));
+        assert!(is_frechet_distance_at_most(&a, &ib, f64::INFINITY).is_err());
     }
 
     #[test]
@@ -591,14 +734,10 @@ mod tests {
         let pt: Vec<[f64; 2]> = vec![[0.0, 0.0]];
         let curve: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
         assert_eq!(frechet(&pt, &curve), (2.0f64).sqrt());
-        assert!(is_frechet_distance_at_most(&pt, &curve, (2.0f64).sqrt()));
-        assert!(!is_frechet_distance_at_most(
-            &pt,
-            &curve,
-            (2.0f64).sqrt() - 1e-12
-        ));
-        assert!(!is_frechet_distance_at_most(&pt, &curve, f64::NAN));
-        assert!(is_frechet_distance_at_most(&pt, &curve, f64::INFINITY));
+        assert!(is_frechet_distance_at_most(&pt, &curve, (2.0f64).sqrt()).unwrap());
+        assert!(!is_frechet_distance_at_most(&pt, &curve, (2.0f64).sqrt() - 1e-12).unwrap());
+        assert!(is_frechet_distance_at_most(&pt, &curve, f64::NAN).is_err());
+        assert!(is_frechet_distance_at_most(&pt, &curve, f64::INFINITY).unwrap());
         let pt2: Vec<[f64; 2]> = vec![[3.0, 4.0]];
         assert_eq!(frechet(&pt, &pt2), 5.0);
     }
@@ -670,8 +809,8 @@ mod tests {
         let b: Vec<[f64; 2]> = vec![[0.0, 0.0], [5.0, 10.0], [10.0, 0.0]];
         assert!((frechet(&a, &b) - 10.0).abs() <= 1e-13);
         // The exact decision accepts at the critical value and rejects below it.
-        assert!(is_frechet_distance_at_most(&a, &b, 10.0));
-        assert!(!is_frechet_distance_at_most(&a, &b, 10.0 - 1e-6));
+        assert!(is_frechet_distance_at_most(&a, &b, 10.0).unwrap());
+        assert!(!is_frechet_distance_at_most(&a, &b, 10.0 - 1e-6).unwrap());
         // Parallel polylines: exact 1.0 (legacy: sqrt of an off-set value).
         let a: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 0.0], [2.0, 0.0], [3.0, 0.0]];
         let b: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 1.0], [2.0, 1.0], [3.0, 1.0]];
@@ -715,8 +854,8 @@ mod tests {
         );
         // The predicate itself flips exactly at the equilibrium: it accepts
         // at the closed-form value and rejects a hair below it.
-        assert!(is_frechet_distance_at_most(&a, &b, expected));
-        assert!(!is_frechet_distance_at_most(&a, &b, expected - 1e-6));
+        assert!(is_frechet_distance_at_most(&a, &b, expected).unwrap());
+        assert!(!is_frechet_distance_at_most(&a, &b, expected - 1e-6).unwrap());
     }
 
     #[test]
@@ -750,7 +889,7 @@ mod tests {
             (d - expected).abs() < 1e-9,
             "rand_13 equilibrium: expected {expected}, got {d}"
         );
-        assert!(is_frechet_distance_at_most(&a, &b, expected));
-        assert!(!is_frechet_distance_at_most(&a, &b, expected - 1e-6));
+        assert!(is_frechet_distance_at_most(&a, &b, expected).unwrap());
+        assert!(!is_frechet_distance_at_most(&a, &b, expected - 1e-6).unwrap());
     }
 }

@@ -9,15 +9,13 @@ use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 /// Intuitively, it is the minimum leash length required for a person and
 /// their dog to walk along the two curves without backtracking.
 ///
-/// The implementation computes the exact value by bisecting an exact
-/// decision procedure ([`is_frechet_distance_at_most`]: directional
-/// Eiter-Mannila free-space propagation) over double-precision `eps` until
-/// adjacent doubles meet, returning the accepting end: the smallest double
-/// the predicate accepts, within a few ulp (~1e-15 relative, either
-/// direction) of the true value — the residual is the predicate's rounding
-/// envelope around critical values, not the bisection resolution. The
-/// invariants `Frechet <= Discrete Frechet` and monotonicity hold by
-/// construction. (Versions before 1.0.0-rc.6 used a simplified kernel that
+/// The implementation bisects a directional Eiter-Mannila free-space
+/// predicate over double-precision `eps` until adjacent doubles meet, then
+/// returns the accepting end. The scalar search still squares its trial
+/// thresholds; do not rely on it as a certificate at scales where these
+/// squares overflow or underflow. At ordinary scales, rounding around
+/// critical values matters more than the bisection resolution.
+/// (Versions before 1.0.0-rc.6 used a simplified kernel that
 /// could deviate from the exact value in both directions; e.g. it returned
 /// 8.94427190999916 instead of 10.0 for `[[0,0],[10,0]]` vs
 /// `[[0,0],[5,10],[10,0]]`.)
@@ -68,10 +66,10 @@ pub fn frechet(
 /// Exact decision procedure (directional Eiter-Mannila reachability over
 /// the free-space diagram): a cell is entered through its left/bottom sides
 /// and exits through the top/right sides as the shadow of the entry interval
-/// inside the convex cell free region. Sound and complete up to floating
-/// point rounding, which makes it usable as a certificate for the returned
-/// distance: for `d = frechet(t1, t2)` this predicate accepts `d` and
-/// rejects any value below the final bisection bracket.
+/// inside the convex cell free region. Critical values are subject to
+/// floating-point rounding. Extreme scales that the available geometric
+/// bounds cannot resolve raise `TrajDistError`. The scalar `frechet` search
+/// uses an internal decision and can disagree with this function.
 ///
 /// # Arguments
 /// * `t1` - First trajectory (list of [x, y] pairs or numpy array)

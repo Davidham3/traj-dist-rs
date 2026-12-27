@@ -75,6 +75,158 @@ fn frechet_degenerate_repeated_points() {
     assert!(!is_frechet_distance_at_most(&a, &b, 5.0f64.sqrt().next_down()).unwrap());
 }
 
+#[test]
+fn finite_threshold_does_not_become_infinite() {
+    // Matching equal heights attains the endpoint lower bound, exactly 1e200.
+    let a = [[0.0, 0.0], [0.0, 1.0]];
+    let b = [[1e200, 0.0], [1e200, 1.0]];
+    for (a, b) in [(&a, &b), (&b, &a)] {
+        for (eps, expected) in [(1e155, false), (1e200, true), (2e200, true)] {
+            assert_eq!(
+                is_frechet_distance_at_most(a, b, eps).unwrap(),
+                expected,
+                "eps={eps:e}"
+            );
+        }
+    }
+}
+
+#[test]
+fn tiny_threshold_distinguishes_parallel_segments() {
+    // Offsetting a segment by the least positive float has exactly that leash.
+    let tiny = f64::from_bits(1);
+    let a = [[0.0, 0.0], [1.0, 0.0]];
+    let b = [[0.0, tiny], [1.0, tiny]];
+    for (a, b) in [(&a, &b), (&b, &a)] {
+        assert!(!is_frechet_distance_at_most(a, b, 0.0).unwrap());
+        assert!(is_frechet_distance_at_most(a, b, tiny).unwrap());
+    }
+    let c = [[0.0, 2.0 * tiny], [1.0, 2.0 * tiny]];
+    assert!(!is_frechet_distance_at_most(&a, &c, tiny).unwrap());
+}
+
+#[test]
+fn endpoint_tail_can_exceed_finite_threshold() {
+    // The last link has components (eps, tail), so it exceeds eps even when
+    // tail² disappears in the norm. Testing only rounded hypot also misses it.
+    for eps in [1.0, 1e200] {
+        let a = [[0.0, 0.0], [0.0, 0.0]];
+        let b = [[eps, 0.0], [eps, 1e-200]];
+        assert!(
+            !is_frechet_distance_at_most(&a, &b, eps).unwrap(),
+            "eps={eps:e}"
+        );
+        // The subtraction itself can also round away an outward tail.
+        let a = [[-1e-200, 0.0]; 2];
+        let b = [[eps, 0.0]; 2];
+        assert!(!is_frechet_distance_at_most(&a, &b, eps).unwrap());
+        assert!(!is_frechet_distance_at_most(&b, &a, eps).unwrap());
+    }
+}
+
+#[test]
+fn extreme_thresholds_still_check_interior_vertices() {
+    // Both endpoints coincide; the
+    // apex must be paired with the x-axis at a distance of at least 2*h.
+    for h in [2f64.powi(650), f64::from_bits(2)] {
+        let a = [[0.0, 0.0], [2.0 * h, 0.0]];
+        let b = [[0.0, 0.0], [h, 2.0 * h], [2.0 * h, 0.0]];
+        assert!(!is_frechet_distance_at_most(&a, &b, 0.0).unwrap());
+        assert!(!is_frechet_distance_at_most(&a, &b, h).unwrap());
+        assert!(is_frechet_distance_at_most(&a, &b, 2.0 * h).unwrap());
+    }
+}
+
+#[test]
+fn tiny_coordinate_does_not_force_uncertainty_at_an_ordinary_leash() {
+    let a = [[0.0, 0.0], [2.0, 0.0]];
+    // Matching equal x attains each apex height. For the last case a
+    // collinear subdivision does not change the curve at all.
+    let cases = [
+        ([1.0, 1e-200], 1.0),
+        ([1e-200, 1.0], 0.5),
+        ([1e-200, 0.0], 0.0),
+    ];
+    let got = cases.map(|(apex, eps)| {
+        let b = [[0.0, 0.0], apex, [2.0, 0.0]];
+        [
+            is_frechet_distance_at_most(&a, &b, eps),
+            is_frechet_distance_at_most(&b, &a, eps),
+        ]
+    });
+    assert!(
+        matches!(
+            got,
+            [
+                [Ok(true), Ok(true)],
+                [Ok(false), Ok(false)],
+                [Ok(true), Ok(true)]
+            ]
+        ),
+        "{got:?}"
+    );
+}
+
+#[test]
+fn exceptional_thin_tent_does_not_lose_its_apex_height() {
+    let s = 2f64.powi(600);
+    let h = 2f64.powi(560);
+    let a = [[0.0, 0.0], [s, 0.0]];
+    let b = [[0.0, 0.0], [s / 2.0, h], [s, 0.0]];
+    // At the apex every point on A is >= h away; matching x attains h.
+    let got = [
+        is_frechet_distance_at_most(&a, &b, h / 4.0),
+        is_frechet_distance_at_most(&b, &a, h / 4.0),
+    ];
+    assert!(matches!(got, [Ok(false), Ok(false)]), "{got:?}");
+    assert!(is_frechet_distance_at_most(&a, &b, h).unwrap());
+    assert!(is_frechet_distance_at_most(&b, &a, h).unwrap());
+}
+
+#[test]
+fn huge_leash_can_accept_curves_with_different_vertex_counts() {
+    let a = [[-1.0, -2.0], [1.0, 2.0]];
+    let b = [[1.0, 0.0], [0.0, 1.0], [2.0, -2.0]];
+    // Every point lies in a 4x4 box; any link has length less than 6.
+    assert!(is_frechet_distance_at_most(&a, &b, 1e155).unwrap());
+}
+
+#[test]
+fn mixed_scale_uncertainty_is_not_a_boolean() {
+    // With coincident endpoint heights but a middle vertex above the other
+    // curve, endpoint links alone do not certify the traversal. Never turn
+    // an unresolved mixed-scale interval into a completely free side.
+    let a = [[0.0, 0.0], [0.0, 1.0]];
+    let b = [[1e200, 0.0], [1e200, 2.0], [1e200, 1.0]];
+    for (a, b) in [(a.as_slice(), b.as_slice()), (b.as_slice(), a.as_slice())] {
+        assert!(matches!(
+            is_frechet_distance_at_most(&a, &b, 1e200),
+            Err(traj_dist_rs::TrajDistError::UncertainFrechetDecision)
+        ));
+    }
+}
+
+#[test]
+fn large_threshold_for_point_curve() {
+    let a = [[0.0, 1.0]];
+    let b = [[0.0, 1.0], [1e200, 1.0]];
+    for (eps, expected) in [(1e155, false), (1e200, true), (2e200, true)] {
+        assert_eq!(is_frechet_distance_at_most(&a, &b, eps).unwrap(), expected);
+        assert_eq!(is_frechet_distance_at_most(&b, &a, eps).unwrap(), expected);
+    }
+}
+
+#[test]
+fn subnormal_point_norm_distinguishes_exact_equality_from_rounding() {
+    let tiny = f64::from_bits(1);
+    let a = [[0.0, 0.0]];
+    let b = [[0.0, 0.0], [3.0 * tiny, 3.0 * tiny]];
+    let c = [[0.0, 0.0], [3.0 * tiny, 4.0 * tiny]];
+    // In units of tiny, 3²+3² > 4² while 3²+4² == 5².
+    assert!(!is_frechet_distance_at_most(&a, &b, 4.0 * tiny).unwrap());
+    assert!(is_frechet_distance_at_most(&a, &c, 5.0 * tiny).unwrap());
+}
+
 struct Rng(u64);
 impl Rng {
     fn next_f64(&mut self, scale: f64) -> f64 {

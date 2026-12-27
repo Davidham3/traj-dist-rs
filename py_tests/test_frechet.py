@@ -109,6 +109,51 @@ class TestFrechetDecisionPredicate(BaseDistanceTest):
             COUNTEREXAMPLE_P, COUNTEREXAMPLE_Q, 10.0
         )
 
+    @pytest.mark.parametrize("reverse", [False, True])
+    @pytest.mark.parametrize(
+        "eps,expected", [(1e155, False), (1e200, True), (2e200, True)]
+    )
+    def test_predicate_finite_large_parallel_segments(self, reverse, eps, expected):
+        # Matching equal heights attains the endpoint lower bound, exactly 1e200.
+        a = [[0.0, 0.0], [0.0, 1.0]]
+        b = [[1e200, 0.0], [1e200, 1.0]]
+        if reverse:
+            a, b = b, a
+        assert traj_dist_rs.is_frechet_distance_at_most(a, b, eps) is expected
+
+    @pytest.mark.parametrize(
+        "apex,eps,expected",
+        [
+            ([1.0, 1e-200], 1.0, True),
+            ([1e-200, 1.0], 0.5, False),
+            ([1e-200, 0.0], 0.0, True),
+        ],
+    )
+    def test_predicate_ordinary_leash_with_a_tiny_coordinate(self, apex, eps, expected):
+        a = [[0.0, 0.0], [2.0, 0.0]]
+        b = [[0.0, 0.0], apex, [2.0, 0.0]]
+        got = [
+            traj_dist_rs.is_frechet_distance_at_most(p, q, eps)
+            for p, q in ((a, b), (b, a))
+        ]
+        assert got == [expected, expected]
+
+    def test_predicate_exceptional_thin_tent(self):
+        s = 2.0**600
+        h = 2.0**560
+        a = [[0.0, 0.0], [s, 0.0]]
+        b = [[0.0, 0.0], [s / 2.0, h], [s, 0.0]]
+        assert [
+            traj_dist_rs.is_frechet_distance_at_most(p, q, h / 4.0)
+            for p, q in ((a, b), (b, a))
+        ] == [False, False]
+
+    def test_predicate_mixed_scale_uncertainty_is_a_library_error(self):
+        a = [[0.0, 0.0], [0.0, 1.0]]
+        b = [[1e200, 0.0], [1e200, 2.0], [1e200, 1.0]]
+        with pytest.raises(traj_dist_rs.TrajDistError):
+            traj_dist_rs.is_frechet_distance_at_most(a, b, 1e200)
+
     def test_predicate_monotone_ladder(self):
         """A fixed pair must flip exactly once along an eps ladder"""
         traj1 = [[1.0, 2.0], [8.0, 1.0], [3.0, 9.0], [7.0, 7.0], [9.0, 3.0], [2.0, 6.0]]

@@ -53,4 +53,6 @@ pub enum TrajDistError {
     InvalidMatrixCell { index: usize, value: f64 },
     #[error("Non-finite distance result: {0}")]
     NonFiniteResult(f64),
+    #[error("Continuous Fréchet threshold decision could not be resolved at this numerical scale")]
+    UncertainFrechetDecision,
 }

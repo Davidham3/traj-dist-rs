@@ -53,11 +53,8 @@ Additional details of the same contract:
   against `(lon=180, lat=100)`, where `a ≈ -6.9e-18`. Identical points always had
   `a = 0` and were never affected by this. The failure of this input moved from loud to
   quiet; it was never defined behavior in either library.
-- Coordinates around ±`1e155` and above are handled with scaled kernels (hypot-style
-  point distance, scaled projection parameters, power-of-two scaled quadratics in the
-  Fréchet predicate), so results stay finite whenever the true distance fits in `f64`.
-  Finite coordinates up to ~`1e150` and `eps` up to ~`1e154` are resolved correctly by
-  the continuous Fréchet decision predicate.
+- Some Euclidean kernels use scaling to avoid overflow. The continuous Fréchet
+  scalar and decision APIs have different [precision envelopes](#the-continuous-frechet-kernel).
 - Caller-supplied distance matrices are screened in Python and consumed verbatim in
   Rust. The Python `*_with_matrix` entry points reject a cell that is NaN, infinite, or
   negative, with a `ValueError` naming the flat index (finite cells of any magnitude —
@@ -434,59 +431,48 @@ land in `[0, 1]`. Everything else is an unnormalised cost.
 
 ## The continuous Frechet kernel
 
-Since 1.0.0-rc.6 `frechet()` computes the true continuous Fréchet distance, not an
-estimate of it. The precise claim matters, so here it is in both directions.
+**Scalar search.** `frechet()` bisects an internal squared-domain free-space decision,
+not the public `is_frechet_distance_at_most()` function. It uses the endpoint leash as
+its lower seed and the largest vertex-to-vertex distance as its upper seed, then
+returns the accepting end. Rounding in the internal decision still matters even when
+bisection reaches adjacent doubles. For `[[0,0],[10,0]]` versus
+`[[0,0],[5,10],[10,0]]`, the scalar returns `9.999999999999995` (3 ULP below the
+exact `10.0`); the public decision accepts `10.0` and rejects the pre-rc.6 kernel's
+`8.94427190999916`.
 
-**What it guarantees.** `frechet()` bisects the decision predicate
-`is_frechet_distance_at_most(t1, t2, eps)` over double-precision `eps` until adjacent
-doubles meet, and returns the accepting end. The bisection starts from two analytically
-valid brackets - the endpoint leash `max(d(t1[0], t2[0]), d(t1[-1], t2[-1]))` below, the
-largest vertex-vertex distance above - and converges until the two bounds are consecutive
-doubles. So the result is the smallest double the predicate accepted, within a few ULP of
-the true optimum, about `1e-15` relative, **on either side**. That is not "approximate", and
-it is also not "exact to the last bit".
-Measured on `[[0,0],[10,0]]` vs `[[0,0],[5,10],[10,0]]`: `frechet()` returns
-`9.999999999999995`, i.e. the true `10.0` minus 3 ULP. The predicate accepts `10.0` and
-rejects `8.94427190999916`, the value the pre-rc.6 kernel returned for this pair (below
-the provable lower bound of `10.0`); `d_cont <= d_discrete` holds here
-(`9.999999999999995 <= 11.180339887498949`).
-
-**The predicate is a public, independent certificate.** You can check any distance value
-without recomputing it:
+**Public threshold decision.** The public function checks mandatory endpoint links
+before the ordinary free-space sweep. It can therefore disagree with the returned
+scalar even at an ordinary leash. For example, the final link below has length
+strictly greater than `1.0`, but the scalar rounds away the perpendicular tail:
 
 ```python
-import math
-import numpy as np
 import traj_dist_rs as m
 
-t1 = [[0.0, 0.0], [10.0, 0.0]]
-t2 = [[0.0, 0.0], [5.0, 10.0], [10.0, 0.0]]
-
-d = m.frechet(t1, t2)
-assert m.is_frechet_distance_at_most(t1, t2, d)                      # self-certifying
-assert m.is_frechet_distance_at_most(t1, t2, float(np.nextafter(d, math.inf)))
+a = [[0.0, 0.0], [0.0, 0.0]]
+b = [[1.0, 0.0], [1.0, 1e-200]]
+assert m.frechet(a, b) == 1.0
+assert not m.is_frechet_distance_at_most(a, b, 1.0)
 ```
 
-One deliberate edge, which you have to know before writing tests around it: the predicate is
-the exact procedure plus a rounding envelope around critical values, and the bisection never
-tests its own lower seed, so the returned distance is the smallest double the predicate
-accepted **during the bisection**, not a threshold after which every larger value behaves
-differently. In particular the predicate **may also accept a value 1 ULP below the returned
-distance**. Measured on 200 random pairs of 4- and 5-point curves:
-`is_frechet_distance_at_most(t1, t2, nextafter(d, -inf))` was `True` for 90 of them, and in
-every one of those 90 that value equalled the endpoint leash `max(d(t1[0], t2[0]),
-d(t1[-1], t2[-1]))`, the untested lower seed; a value 2 ULP below was still accepted in 5 of
-400 pairs, i.e. inside the predicate's rounding envelope. Treat "1 ULP below must be
-rejected" as not part of the contract; treat "meaningfully below must be rejected" (say,
-`d * (1 - 1e-9)`) as the test.
+Do not assume the public decision always accepts the returned scalar, or that it
+rejects its immediate predecessor. The ordinary sweep still has rounding and
+cancellation limits near critical values, especially for thin geometry.
 
-**Precision envelope.** All predicate arithmetic is scale-normalised, so finite
-coordinates up to about `1e150` and `eps` up to about `1e154` are resolved exactly. Beyond
-about `1.34e154`, `eps * eps` overflows and the predicate degrades to always-accept. A
-one-point curve is measured exactly, as the farthest distance from the point to the other
-curve. Degenerate inputs follow the [contract](#the-degenerate-input-contract) above: the
-`f64::MAX` sentinel for an empty curve, `NaN` for a NaN coordinate, `Infinity` for infinite
-coordinates that admit no finite traversal.
+**Exceptional scales.** When the square would overflow or become subnormal or zero
+for a positive leash, the public decision uses sufficient geometric bounds instead
+of rescaling and trusting the quadratic sweep. Very large coordinates and wholly tiny
+curves with a zero leash also use these bounds; a lone tiny coordinate does not require
+them. The bounds can certify some endpoint
+rejections, all-free bounding boxes, vertex-aligned traversals, and traversals by
+monotone projection onto an axis-aligned segment. For example, parallel segments
+separated by `1e200` reject `1e155` and accept `1e200`. If the available bounds do
+not settle an exceptional case, Python raises `TrajDistError` and Rust returns
+`TrajDistError::UncertainFrechetDecision`. A one-point curve only needs checks against
+the other curve's vertices.
+
+The scalar search still squares its trial leashes. Those squares can overflow above
+about `1.34e154` or underflow at very small scales; the resulting scalar is not a
+threshold certificate in those regimes.
 
 **Why not enumerate critical values.** The exact optimum is a critical value of the link
 function, but the critical-value families include *two-link equilibria* that no
@@ -569,9 +555,8 @@ so its runtime is not comparable. Budget for the exact kernel, not for the old n
   `hausdorff()` takes the max of both directions, so it is unaffected: all 1225 baseline
   sample pairs agree. There is no public directed-Hausdorff entry point.
 - **Continuous Fréchet precision.** See [The continuous Frechet kernel](#the-continuous-frechet-kernel)
-  above: the result is within a few ULP of the true value on either side, the decision
-  predicate is public and self-certifying, and 1-ULP-below acceptance is expected
-  behaviour rather than a defect.
+  above: the scalar search and public decision can disagree near critical values. The
+  public decision can also return an uncertainty error at exceptional scales.
 - **`pdist` assumes symmetry.** All supported measures are symmetric, so this is safe
   today; a hypothetical asymmetric measure would need `cdist`.
 

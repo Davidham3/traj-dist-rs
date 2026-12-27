@@ -33,8 +33,8 @@ scalar_pair!(
 /// A one-point trajectory is measured by the distance from that point to the
 /// farthest vertex of the other trajectory. For longer paths, the implementation
 /// bisects a free-space decision predicate and returns the accepting endpoint.
-/// In that predicate, finite thresholds above about `1.34e154` square to
-/// infinity; do not treat the result as a numerical certificate at that scale.
+/// The scalar search still squares its trial thresholds; it is not a numerical
+/// certificate when that square overflows or underflows.
 pub fn frechet<T: CoordSequence, U: CoordSequence>(
     first: &T,
     second: &U,
@@ -55,6 +55,8 @@ pub fn frechet<T: CoordSequence, U: CoordSequence>(
 
 /// Decide if the continuous planar Fréchet distance is at most `eps`.
 /// With valid trajectories, negative thresholds return false and positive infinity returns true.
+/// Extreme finite inputs may return [`TrajDistError::UncertainFrechetDecision`]
+/// when the available geometric bounds cannot decide them safely.
 pub fn is_frechet_distance_at_most<T: CoordSequence, U: CoordSequence>(
     first: &T,
     second: &U,
@@ -68,11 +70,10 @@ pub fn is_frechet_distance_at_most<T: CoordSequence, U: CoordSequence>(
         DistanceAlgorithm::Frechet,
         DpOutput::DistanceOnly,
     )?;
-    Ok(if eps == f64::INFINITY {
-        true
-    } else {
-        super::frechet::is_frechet_distance_at_most(first, second, eps)
-    })
+    if eps < 0.0 || eps == f64::INFINITY {
+        return Ok(eps == f64::INFINITY);
+    }
+    super::frechet::decide(first, second, eps)
 }
 
 /// Symmetrized One-Way Distance on a shared geohash lattice, in cell-index units.
