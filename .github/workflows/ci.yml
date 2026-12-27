@@ -100,9 +100,16 @@ jobs:
       - name: Run Rust tests with the batch features enabled
         run: cargo test --features parallel,progress --verbose
 
-      # `default = ["serialize"]`; this keeps the lean build (no bincode) tested.
-      - name: Run Rust tests without default features
-        run: cargo test --no-default-features --verbose
+      - name: Check that the default Rust build does not depend on bincode
+        run: |
+          tree=$(cargo tree -e normal)
+          if grep -q 'bincode v' <<< "$tree"; then
+            echo "bincode must be opt-in for Rust consumers" >&2
+            exit 1
+          fi
+
+      - name: Run Rust serialization test with the feature enabled
+        run: cargo test --features serialize --test serialize_feature --verbose
 
       - name: Compile-check the Rust notebook used by the docs
         run: python3 scripts/check_rust_notebook.py

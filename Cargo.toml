@@ -47,7 +47,7 @@ path = "src/lib.rs"
 crate-type = ["cdylib", "rlib"]
 
 [features]
-default = ["serialize"]
+default = []
 serialize = ["dep:bincode"]
 python-binding = ["pyo3", "pyo3-stub-gen", "pyo3-stub-gen-derive", "numpy", "progress", "serialize"]
 parallel = ["rayon", "num_cpus"]
