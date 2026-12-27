@@ -1,6 +1,6 @@
+use crate::CoordSequence;
 use crate::binding::PyDpResult;
 use crate::binding::sequence::types::PyTrajectoryType;
-use crate::distance::base::TrajectoryCalculator;
 use pyo3::prelude::*;
 use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 
@@ -57,21 +57,24 @@ pub fn lcss(
     // Parse distance type using FromStr
     let distance_type = crate::binding::parse_distance_type(&dist_type)?;
 
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, distance_type);
     // Pre-flight the DP matrix allocation: huge full-matrix requests would
     // abort the process inside the allocator instead of erroring. LCSS keeps
     // two (n0+1) x (n1+1) tables at its peak - the LCS table and the f64
     // result table converted from it - so it pre-flights double the rows.
     if use_full_matrix {
         crate::binding::check_matrix_allocation(
-            crate::traits::DistanceCalculator::len_seq1(&calculator)
-                .saturating_add(1)
-                .saturating_mul(2),
-            crate::traits::DistanceCalculator::len_seq2(&calculator).saturating_add(1),
+            traj1.len().saturating_add(1).saturating_mul(2),
+            traj2.len().saturating_add(1),
         )?;
     }
 
-    let result = crate::distance::lcss::lcss(&calculator, eps, use_full_matrix);
+    let result = crate::lcss(
+        &traj1,
+        &traj2,
+        eps,
+        distance_type,
+        crate::binding::dp_output(use_full_matrix),
+    )?;
 
     Ok(PyDpResult { inner: result })
 }
@@ -128,29 +131,23 @@ pub fn lcss_with_matrix<'py>(
         let n0 = shape[0];
         let n1 = shape[1];
 
-        // Reject hostile cells before the DP runs: this path never sees
-        // coordinates, so the kernels' f64::min / f64::max reductions would
-        // silently skip a NaN cell and clip a negative one to zero.
-        crate::binding::check_distance_matrix("distance_matrix", cells)?;
-
-        // Create a precomputed distance calculator with flat array (zero-copy)
-        let calculator = crate::distance::base::PrecomputedDistanceCalculator::new(cells, n0, n1);
-
         // Pre-flight the DP matrix allocation: huge full-matrix requests would
         // abort the process inside the allocator instead of erroring. LCSS keeps
         // two (n0+1) x (n1+1) tables at its peak - the LCS table and the f64
         // result table converted from it - so it pre-flights double the rows.
         if use_full_matrix {
             crate::binding::check_matrix_allocation(
-                crate::traits::DistanceCalculator::len_seq1(&calculator)
-                    .saturating_add(1)
-                    .saturating_mul(2),
-                crate::traits::DistanceCalculator::len_seq2(&calculator).saturating_add(1),
+                n0.saturating_add(1).saturating_mul(2),
+                n1.saturating_add(1),
             )?;
         }
 
-        // Compute LCSS using the calculator
-        let result = crate::distance::lcss::lcss(&calculator, eps, use_full_matrix);
+        let result = crate::lcss_from_cost_matrix(
+            cells,
+            (n0, n1),
+            eps,
+            crate::binding::dp_output(use_full_matrix),
+        )?;
 
         Ok(PyDpResult { inner: result })
     })

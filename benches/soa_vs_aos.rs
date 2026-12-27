@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
-use traj_dist_rs::prelude::*;
+use traj_dist_rs::{DistanceType, SoACoords, dtw, hausdorff, sspd};
 
 /// The median of `REPS` alternating AoS / SoA timings for one case.
 fn median(mut values: Vec<Duration>) -> Duration {
@@ -74,7 +74,7 @@ fn main() {
         let mut rng = StdRng::seed_from_u64(42);
         let generate = |rng: &mut StdRng| -> Vec<[f64; 2]> {
             (0..n)
-                .map(|_| [rng.gen_range(0.0..1000.0), rng.gen_range(0.0..1000.0)])
+                .map(|_| [rng.gen_range(0.0..1000.0), rng.gen_range(-80.0..80.0)])
                 .collect()
         };
         let (a, b) = (generate(&mut rng), generate(&mut rng));
@@ -92,25 +92,39 @@ fn main() {
             let kind = match dt {
                 DistanceType::Euclidean => "euclidean",
                 DistanceType::Spherical => "spherical",
+                _ => unreachable!("bench only selects the two models above"),
             };
 
             let label = format!("dtw/{kind}");
             bench_case(
                 &label,
                 n,
-                || dtw(&TrajectoryCalculator::new(&a, &b, dt), false).distance,
-                || dtw(&TrajectoryCalculator::new(&sa, &sb, dt), false).distance,
+                || {
+                    dtw(&a, &b, dt, traj_dist_rs::DpOutput::DistanceOnly)
+                        .unwrap()
+                        .distance
+                },
+                || {
+                    dtw(&sa, &sb, dt, traj_dist_rs::DpOutput::DistanceOnly)
+                        .unwrap()
+                        .distance
+                },
             );
 
             let label = format!("sspd/{kind}");
-            bench_case(&label, n, || sspd(&a, &b, dt), || sspd(&sa, &sb, dt));
+            bench_case(
+                &label,
+                n,
+                || sspd(&a, &b, dt).unwrap(),
+                || sspd(&sa, &sb, dt).unwrap(),
+            );
 
             let label = format!("hausdorff/{kind}");
             bench_case(
                 &label,
                 n,
-                || hausdorff(&a, &b, dt),
-                || hausdorff(&sa, &sb, dt),
+                || hausdorff(&a, &b, dt).unwrap(),
+                || hausdorff(&sa, &sb, dt).unwrap(),
             );
         }
     }

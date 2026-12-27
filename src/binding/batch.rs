@@ -1,8 +1,7 @@
 //! Python bindings for batch computation functions (New elegant design)
 
 use crate::binding::sequence::types::PyTrajectoryType;
-use crate::distance::batch::{DistanceAlgorithm, Metric};
-use crate::distance::distance_type::DistanceType;
+use crate::{DistanceAlgorithm, DistanceType, Metric};
 use numpy::{PyArray1, PyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -50,7 +49,7 @@ impl PyMetric {
     #[staticmethod]
     #[pyo3(signature = (type_d = "euclidean"))]
     fn sspd(type_d: &str) -> PyResult<Self> {
-        let calculator = build_calculator(DistanceAlgorithm::SSPD, type_d)?;
+        let calculator = build_calculator(DistanceAlgorithm::Sspd, type_d)?;
         Ok(Self { inner: calculator })
     }
 
@@ -58,7 +57,7 @@ impl PyMetric {
     #[staticmethod]
     #[pyo3(signature = (type_d = "euclidean"))]
     fn dtw(type_d: &str) -> PyResult<Self> {
-        let calculator = build_calculator(DistanceAlgorithm::DTW, type_d)?;
+        let calculator = build_calculator(DistanceAlgorithm::Dtw, type_d)?;
         Ok(Self { inner: calculator })
     }
 
@@ -74,7 +73,7 @@ impl PyMetric {
     #[staticmethod]
     #[pyo3(signature = (type_d = "euclidean"))]
     fn discret_frechet(type_d: &str) -> PyResult<Self> {
-        let calculator = build_calculator(DistanceAlgorithm::DiscretFrechet, type_d)?;
+        let calculator = build_calculator(DistanceAlgorithm::DiscreteFrechet, type_d)?;
         Ok(Self { inner: calculator })
     }
 
@@ -82,7 +81,7 @@ impl PyMetric {
     #[staticmethod]
     #[pyo3(signature = (eps, type_d = "euclidean"))]
     fn lcss(eps: f64, type_d: &str) -> PyResult<Self> {
-        let calculator = build_calculator(DistanceAlgorithm::LCSS { eps }, type_d)?;
+        let calculator = build_calculator(DistanceAlgorithm::Lcss { eps }, type_d)?;
         Ok(Self { inner: calculator })
     }
 
@@ -91,7 +90,7 @@ impl PyMetric {
     #[staticmethod]
     #[pyo3(signature = (eps, type_d = "euclidean"))]
     fn edr(eps: f64, type_d: &str) -> PyResult<Self> {
-        let calculator = build_calculator(DistanceAlgorithm::EDR { eps }, type_d)?;
+        let calculator = build_calculator(DistanceAlgorithm::Edr { eps }, type_d)?;
         Ok(Self { inner: calculator })
     }
 
@@ -100,7 +99,7 @@ impl PyMetric {
     #[staticmethod]
     #[pyo3(signature = (eps, type_d = "euclidean"))]
     fn edr_compat_traj_dist(eps: f64, type_d: &str) -> PyResult<Self> {
-        let calculator = build_calculator(DistanceAlgorithm::EDRCompatTrajDist { eps }, type_d)?;
+        let calculator = build_calculator(DistanceAlgorithm::EdrCompatTrajDist { eps }, type_d)?;
         Ok(Self { inner: calculator })
     }
 
@@ -114,7 +113,7 @@ impl PyMetric {
     #[pyo3(signature = (g, type_d = "euclidean"))]
     fn erp(g: Vec<f64>, type_d: &str) -> PyResult<Self> {
         crate::binding::check_gap_point(&g)?;
-        let algorithm = DistanceAlgorithm::ERP { g: [g[0], g[1]] };
+        let algorithm = DistanceAlgorithm::Erp { g: [g[0], g[1]] };
         let calculator = build_calculator(algorithm, type_d)?;
         Ok(Self { inner: calculator })
     }
@@ -129,7 +128,7 @@ impl PyMetric {
     #[pyo3(signature = (g, type_d = "euclidean"))]
     fn erp_compat_traj_dist(g: Vec<f64>, type_d: &str) -> PyResult<Self> {
         crate::binding::check_gap_point(&g)?;
-        let algorithm = DistanceAlgorithm::ERPCompatTrajDist { g: [g[0], g[1]] };
+        let algorithm = DistanceAlgorithm::ErpCompatTrajDist { g: [g[0], g[1]] };
         let calculator = build_calculator(algorithm, type_d)?;
         Ok(Self { inner: calculator })
     }
@@ -143,7 +142,7 @@ impl PyMetric {
     #[staticmethod]
     #[pyo3(signature = (type_d = "euclidean"))]
     fn edwp(type_d: &str) -> PyResult<Self> {
-        let algorithm = DistanceAlgorithm::EDwP;
+        let algorithm = DistanceAlgorithm::Edwp;
         let calculator = build_calculator(algorithm, type_d)?;
         Ok(Self { inner: calculator })
     }
@@ -177,7 +176,7 @@ impl PyMetric {
     #[staticmethod]
     #[pyo3(signature = (precision = 7))]
     fn sowd(precision: usize) -> PyResult<Self> {
-        let algorithm = DistanceAlgorithm::SOWD { precision };
+        let algorithm = DistanceAlgorithm::Sowd { precision };
         let distance_type = DistanceType::Spherical;
         Ok(Self {
             inner: Metric::new(algorithm, distance_type)
@@ -319,7 +318,14 @@ pub fn pdist<'py>(
     let metric_inner = metric.inner;
     let distances = py
         .detach(|| {
-            crate::distance::batch::pdist(&trajectories, &metric_inner, parallel, show_progress)
+            crate::pdist(
+                &trajectories,
+                &metric_inner,
+                crate::BatchOptions {
+                    parallel,
+                    show_progress,
+                },
+            )
         })
         .map_err(|e| PyValueError::new_err(format!("Failed to compute distances: {}", e)))?;
 
@@ -463,12 +469,14 @@ pub fn cdist<'py>(
     let n_b = trajectories_b.len();
     let distances = py
         .detach(|| {
-            crate::distance::batch::cdist(
+            crate::cdist(
                 &trajectories_a,
                 &trajectories_b,
                 &metric_inner,
-                parallel,
-                show_progress,
+                crate::BatchOptions {
+                    parallel,
+                    show_progress,
+                },
             )
         })
         .map_err(|e| PyValueError::new_err(format!("Failed to compute distances: {}", e)))?;

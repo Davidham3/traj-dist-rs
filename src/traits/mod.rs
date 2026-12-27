@@ -8,7 +8,6 @@
 //!
 //! - `AsCoord`: Trait for accessing x and y coordinates of a point
 //! - `CoordSequence`: Trait for accessing sequences of coordinates (trajectories)
-//! - `DistanceCalculator`: Interface for DP-based distance algorithm calculators
 //!
 //! ## Implementations
 //!
@@ -28,13 +27,6 @@
 //! These traits allow algorithms to work with any coordinate representation
 //! that implements them, providing flexibility for different use cases.
 //!
-//! For concrete implementations of `DistanceCalculator`, see [`crate::distance::base`]:
-//! - `TrajectoryCalculator`: Computes distances on-the-fly from trajectory coordinates
-//! - `PrecomputedDistanceCalculator`: Uses a precomputed distance matrix (zero-copy)
-
-// Re-export DistanceCalculator trait for convenient access at the traits module level
-pub use crate::distance::base::DistanceCalculator;
-
 mod coord;
 mod soa;
 

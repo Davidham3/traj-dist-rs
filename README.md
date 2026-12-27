@@ -160,23 +160,18 @@ print(f"Distance matrix shape: {dist_matrix.shape}")
 ### Rust
 
 ```rust
-use traj_dist_rs::distance::sspd::sspd;
-use traj_dist_rs::distance::dtw::dtw;
-use traj_dist_rs::distance::base::TrajectoryCalculator;
-use traj_dist_rs::distance::distance_type::DistanceType;
-use traj_dist_rs::distance::batch::{pdist, Metric, DistanceAlgorithm};
+use traj_dist_rs::{BatchOptions, DistanceAlgorithm, DistanceType, DpOutput, Metric, dtw, pdist, sspd};
 
 fn main() {
     let traj1 = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]];
     let traj2 = vec![[0.1, 0.1], [1.1, 1.1], [2.1, 2.1]];
 
     // Calculate SSPD distance
-    let dist = sspd(&traj1, &traj2, DistanceType::Euclidean);
+    let dist = sspd(&traj1, &traj2, DistanceType::Euclidean).unwrap();
     println!("SSPD distance: {}", dist);
 
     // Calculate DTW distance
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-    let result = dtw(&calculator, false);
+    let result = dtw(&traj1, &traj2, DistanceType::Euclidean, DpOutput::DistanceOnly).unwrap();
     println!("DTW distance: {}", result.distance);
 
     // Batch computation with pdist
@@ -185,8 +180,8 @@ fn main() {
         vec![[0.0, 1.0], [1.0, 0.0]],
         vec![[0.5, 0.5], [1.5, 1.5]],
     ];
-    let metric = Metric::new(DistanceAlgorithm::SSPD, DistanceType::Euclidean).unwrap();
-    let distances = pdist(&trajectories, &metric, true, true).unwrap();
+    let metric = Metric::new(DistanceAlgorithm::Sspd, DistanceType::Euclidean).unwrap();
+    let distances = pdist(&trajectories, &metric, BatchOptions { parallel: true, show_progress: true }).unwrap();
     println!("Computed {} pairwise distances", distances.len());
 }
 ```
@@ -195,9 +190,7 @@ Columnar (struct-of-arrays) buffers, as stored by Arrow / GeoArrow, can be passe
 without copying any point:
 
 ```rust
-use traj_dist_rs::distance::batch::{pdist, DistanceAlgorithm, Metric};
-use traj_dist_rs::distance::distance_type::DistanceType;
-use traj_dist_rs::traits::SoACoords;
+use traj_dist_rs::{BatchOptions, DistanceAlgorithm, DistanceType, Metric, SoACoords, pdist};
 
 fn main() {
     // One shared x/y buffer pair plus Arrow-style offsets for three lines:
@@ -206,8 +199,8 @@ fn main() {
     let y = vec![0.0, 1.0, 2.0, 1.0, 0.0, 3.0, 5.0, 6.0];
     let views = SoACoords::from_ranges(&x, &y, &[0, 3, 6, 8]);
 
-    let metric = Metric::new(DistanceAlgorithm::SSPD, DistanceType::Euclidean).unwrap();
-    let distances = pdist(&views, &metric, true, false).unwrap();
+    let metric = Metric::new(DistanceAlgorithm::Sspd, DistanceType::Euclidean).unwrap();
+    let distances = pdist(&views, &metric, BatchOptions { parallel: true, show_progress: false }).unwrap();
     println!("Computed {} pairwise distances", distances.len());
 }
 ```

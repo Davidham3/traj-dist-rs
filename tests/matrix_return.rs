@@ -2,21 +2,17 @@
 //!
 //! Tests that verify the _with_matrix functions return correct DP matrices
 
-use traj_dist_rs::distance::base::{PrecomputedDistanceCalculator, TrajectoryCalculator};
-use traj_dist_rs::distance::discret_frechet::discret_frechet;
-use traj_dist_rs::distance::distance_type::DistanceType;
-use traj_dist_rs::distance::dtw::dtw;
-use traj_dist_rs::distance::edr;
-use traj_dist_rs::distance::erp::erp_standard;
-use traj_dist_rs::distance::lcss;
-use traj_dist_rs::distance::utils::precompute_distance_matrix;
+use traj_dist_rs::{
+    DistanceType, discrete_frechet, discrete_frechet_from_cost_matrix, dtw, dtw_from_cost_matrix,
+    edr, erp, lcss,
+};
 
 mod common;
 
 /// Compare two DpResults
 fn assert_dp_results_equal(
-    result1: &traj_dist_rs::distance::DpResult,
-    result2: &traj_dist_rs::distance::DpResult,
+    result1: &traj_dist_rs::DpResult,
+    result2: &traj_dist_rs::DpResult,
     tolerance: f64,
 ) {
     assert!(
@@ -29,20 +25,36 @@ fn assert_dp_results_equal(
 
 use common::assert_valid_dp_result;
 
+fn euclidean_costs(a: &[[f64; 2]], b: &[[f64; 2]]) -> Vec<f64> {
+    a.iter()
+        .flat_map(|[x, y]| b.iter().map(move |[u, v]| (x - u).hypot(y - v)))
+        .collect()
+}
+
 /// Test DTW with matrix return
 #[test]
 fn test_dtw_with_matrix() {
     let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]];
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0], [2.0, 3.0]];
 
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-
     // Without matrix
-    let result_no_matrix = dtw(&calculator, false);
+    let result_no_matrix = dtw(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
     assert!(result_no_matrix.matrix.is_none());
 
     // With matrix
-    let result_with_matrix = dtw(&calculator, true);
+    let result_with_matrix = dtw(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::WithMatrix,
+    )
+    .unwrap();
     assert!(result_with_matrix.matrix.is_some());
 
     // Distances should be the same
@@ -60,8 +72,13 @@ fn test_dtw_matrix_content() {
     let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0]];
 
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-    let result = dtw(&calculator, true);
+    let result = dtw(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::WithMatrix,
+    )
+    .unwrap();
 
     assert!(result.matrix.is_some());
     if let Some(matrix) = result.matrix {
@@ -90,9 +107,13 @@ fn test_dtw_with_matrix_larger() {
     let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0], [3.0, 3.0]];
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0], [2.0, 3.0], [3.0, 2.0]];
 
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-
-    let result = dtw(&calculator, true);
+    let result = dtw(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::WithMatrix,
+    )
+    .unwrap();
 
     // Matrix dimensions should be (n0+1) x (n1+1) = 5 x 5 = 25
     if let Some(matrix) = result.matrix {
@@ -102,18 +123,28 @@ fn test_dtw_with_matrix_larger() {
 
 /// Test Discret Frechet with matrix return
 #[test]
-fn test_discret_frechet_with_matrix() {
+fn test_discrete_frechet_with_matrix() {
     let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]];
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0], [2.0, 3.0]];
 
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-
     // Without matrix
-    let result_no_matrix = discret_frechet(&calculator, false);
+    let result_no_matrix = discrete_frechet(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
     assert!(result_no_matrix.matrix.is_none());
 
     // With matrix
-    let result_with_matrix = discret_frechet(&calculator, true);
+    let result_with_matrix = discrete_frechet(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::WithMatrix,
+    )
+    .unwrap();
     assert!(result_with_matrix.matrix.is_some());
 
     // Distances should be the same
@@ -127,12 +158,17 @@ fn test_discret_frechet_with_matrix() {
 
 /// Test Discret Frechet matrix content
 #[test]
-fn test_discret_frechet_matrix_content() {
+fn test_discrete_frechet_matrix_content() {
     let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0]];
 
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-    let result = discret_frechet(&calculator, true);
+    let result = discrete_frechet(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::WithMatrix,
+    )
+    .unwrap();
 
     assert!(result.matrix.is_some());
     if let Some(matrix) = result.matrix {
@@ -163,14 +199,26 @@ fn test_lcss_with_matrix() {
 
     let eps = 0.1;
 
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-
     // Without matrix
-    let result_no_matrix = lcss::lcss(&calculator, eps, false);
+    let result_no_matrix = lcss(
+        &traj1,
+        &traj2,
+        eps,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
     assert!(result_no_matrix.matrix.is_none());
 
     // With matrix
-    let result_with_matrix = lcss::lcss(&calculator, eps, true);
+    let result_with_matrix = lcss(
+        &traj1,
+        &traj2,
+        eps,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::WithMatrix,
+    )
+    .unwrap();
     assert!(result_with_matrix.matrix.is_some());
 
     // Distances should be the same
@@ -190,14 +238,26 @@ fn test_edr_with_matrix() {
 
     let eps = 0.1;
 
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-
     // Without matrix
-    let result_no_matrix = edr::edr(&calculator, eps, false);
+    let result_no_matrix = edr(
+        &traj1,
+        &traj2,
+        eps,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
     assert!(result_no_matrix.matrix.is_none());
 
     // With matrix
-    let result_with_matrix = edr::edr(&calculator, eps, true);
+    let result_with_matrix = edr(
+        &traj1,
+        &traj2,
+        eps,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::WithMatrix,
+    )
+    .unwrap();
     assert!(result_with_matrix.matrix.is_some());
 
     // Distances should be the same
@@ -217,14 +277,26 @@ fn test_erp_with_matrix() {
 
     let g = [0.0, 0.0];
 
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-
     // Without matrix
-    let result_no_matrix = erp_standard(&calculator, &g, false);
+    let result_no_matrix = erp(
+        &traj1,
+        &traj2,
+        &g,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
     assert!(result_no_matrix.matrix.is_none());
 
     // With matrix
-    let result_with_matrix = erp_standard(&calculator, &g, true);
+    let result_with_matrix = erp(
+        &traj1,
+        &traj2,
+        &g,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::WithMatrix,
+    )
+    .unwrap();
     assert!(result_with_matrix.matrix.is_some());
 
     // Distances should be the same
@@ -243,13 +315,14 @@ fn test_dtw_with_precomputed_matrix() {
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0], [2.0, 3.0]];
 
     // Precompute distance matrix
-    let distance_matrix = precompute_distance_matrix(&traj1, &traj2, DistanceType::Euclidean);
+    let distance_matrix = euclidean_costs(&traj1, &traj2);
 
-    // Use PrecomputedDistanceCalculator
-    let precomp_calc =
-        PrecomputedDistanceCalculator::new(&distance_matrix, traj1.len(), traj2.len());
-
-    let result = dtw(&precomp_calc, true);
+    let result = dtw_from_cost_matrix(
+        &distance_matrix,
+        (traj1.len(), traj2.len()),
+        traj_dist_rs::DpOutput::WithMatrix,
+    )
+    .unwrap();
 
     // Should return valid result with matrix
     assert_valid_dp_result(&result);
@@ -261,21 +334,29 @@ fn test_dtw_with_precomputed_matrix() {
     }
 }
 
-/// Test DTW consistency between TrajectoryCalculator and PrecomputedDistanceCalculator
+/// Test DTW consistency between coordinate and borrowed precomputed-cost calls
 #[test]
-fn test_dtw_consistency_between_calculators() {
+fn test_dtw_consistency_between_coordinate_and_cost_calls() {
     let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]];
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0], [2.0, 3.0]];
 
-    // Using TrajectoryCalculator
-    let traj_calc = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-    let result_traj = dtw(&traj_calc, true);
+    // Using coordinates
+    let result_traj = dtw(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::WithMatrix,
+    )
+    .unwrap();
 
-    // Using PrecomputedDistanceCalculator
-    let distance_matrix = precompute_distance_matrix(&traj1, &traj2, DistanceType::Euclidean);
-    let precomp_calc =
-        PrecomputedDistanceCalculator::new(&distance_matrix, traj1.len(), traj2.len());
-    let result_precomp = dtw(&precomp_calc, true);
+    // Using precomputed costs
+    let distance_matrix = euclidean_costs(&traj1, &traj2);
+    let result_precomp = dtw_from_cost_matrix(
+        &distance_matrix,
+        (traj1.len(), traj2.len()),
+        traj_dist_rs::DpOutput::WithMatrix,
+    )
+    .unwrap();
 
     // Both should produce the same distance and matrix
     assert_dp_results_equal(&result_traj, &result_precomp, 1e-10);
@@ -308,21 +389,29 @@ fn test_dtw_consistency_between_calculators() {
     }
 }
 
-/// Test Discret Frechet consistency between TrajectoryCalculator and PrecomputedDistanceCalculator
+/// Test Discret Frechet consistency between coordinate and borrowed precomputed-cost calls
 #[test]
-fn test_discret_frechet_consistency_between_calculators() {
+fn test_discrete_frechet_consistency_between_coordinate_and_cost_calls() {
     let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]];
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0], [2.0, 3.0]];
 
-    // Using TrajectoryCalculator
-    let traj_calc = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-    let result_traj = discret_frechet(&traj_calc, true);
+    // Using coordinates
+    let result_traj = discrete_frechet(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::WithMatrix,
+    )
+    .unwrap();
 
-    // Using PrecomputedDistanceCalculator
-    let distance_matrix = precompute_distance_matrix(&traj1, &traj2, DistanceType::Euclidean);
-    let precomp_calc =
-        PrecomputedDistanceCalculator::new(&distance_matrix, traj1.len(), traj2.len());
-    let result_precomp = discret_frechet(&precomp_calc, true);
+    // Using precomputed costs
+    let distance_matrix = euclidean_costs(&traj1, &traj2);
+    let result_precomp = discrete_frechet_from_cost_matrix(
+        &distance_matrix,
+        (traj1.len(), traj2.len()),
+        traj_dist_rs::DpOutput::WithMatrix,
+    )
+    .unwrap();
 
     // Both should produce the same distance and matrix
     assert_dp_results_equal(&result_traj, &result_precomp, 1e-10);
@@ -361,8 +450,13 @@ fn test_matrix_row_major_order() {
     let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0]];
 
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-    let result = dtw(&calculator, true);
+    let result = dtw(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::WithMatrix,
+    )
+    .unwrap();
 
     if let Some(matrix) = result.matrix {
         let n0 = traj1.len();
@@ -395,8 +489,13 @@ fn test_matrix_all_finite() {
     let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]];
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0], [2.0, 3.0]];
 
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-    let result = dtw(&calculator, true);
+    let result = dtw(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::WithMatrix,
+    )
+    .unwrap();
 
     if let Some(matrix) = result.matrix {
         // All matrix elements should be finite (result distance, 0.0, or positive numbers)
@@ -419,24 +518,51 @@ fn test_spherical_with_matrix() {
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0]];
 
     // DTW with spherical
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Spherical);
-    let result = dtw(&calculator, true);
+
+    let result = dtw(
+        &traj1,
+        &traj2,
+        DistanceType::Spherical,
+        traj_dist_rs::DpOutput::WithMatrix,
+    )
+    .unwrap();
     assert!(result.matrix.is_some());
     assert_valid_dp_result(&result);
 
     // LCSS with spherical
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Spherical);
-    let result = lcss::lcss(&calculator, 0.1, true);
+
+    let result = lcss(
+        &traj1,
+        &traj2,
+        0.1,
+        DistanceType::Spherical,
+        traj_dist_rs::DpOutput::WithMatrix,
+    )
+    .unwrap();
     assert!(result.matrix.is_some());
     assert_valid_dp_result(&result);
 
     // EDR with spherical
-    let result = edr::edr(&calculator, 0.1, true);
+    let result = edr(
+        &traj1,
+        &traj2,
+        0.1,
+        DistanceType::Spherical,
+        traj_dist_rs::DpOutput::WithMatrix,
+    )
+    .unwrap();
     assert!(result.matrix.is_some());
     assert_valid_dp_result(&result);
 
     // ERP with spherical
-    let result = erp_standard(&calculator, &[0.0, 0.0], true);
+    let result = erp(
+        &traj1,
+        &traj2,
+        &[0.0, 0.0],
+        DistanceType::Spherical,
+        traj_dist_rs::DpOutput::WithMatrix,
+    )
+    .unwrap();
     assert!(result.matrix.is_some());
     assert_valid_dp_result(&result);
 }
@@ -448,12 +574,24 @@ fn test_edwp_with_matrix() {
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0], [2.0, 3.0]];
 
     // Without matrix
-    let result_no_matrix = traj_dist_rs::distance::edwp::edwp(&traj1, &traj2, false);
+    let result_no_matrix = traj_dist_rs::edwp(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
     assert!(result_no_matrix.matrix.is_none());
     assert_valid_dp_result(&result_no_matrix);
 
     // With matrix
-    let result_with_matrix = traj_dist_rs::distance::edwp::edwp(&traj1, &traj2, true);
+    let result_with_matrix = traj_dist_rs::edwp(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::WithMatrix,
+    )
+    .unwrap();
     assert!(result_with_matrix.matrix.is_some());
     assert_valid_dp_result(&result_with_matrix);
 
@@ -472,7 +610,13 @@ fn test_edwp_matrix_content() {
     let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]];
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0]];
 
-    let result = traj_dist_rs::distance::edwp::edwp(&traj1, &traj2, true);
+    let result = traj_dist_rs::edwp(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::WithMatrix,
+    )
+    .unwrap();
     assert_valid_dp_result(&result);
 
     let matrix = result.matrix.unwrap();

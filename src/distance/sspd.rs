@@ -39,7 +39,7 @@ use crate::traits::{AsCoord, CoordSequence};
 /// direction builds a second table with the arguments swapped rather than transposing
 /// this one, so no bit-for-bit equality between `distance(a, b)` and `distance(b, a)`
 /// is ever assumed.
-fn euclidean_point_table_into<T>(probes: &T, path: &T, table: &mut [f64])
+fn euclidean_point_table_into<T, U: CoordSequence>(probes: &T, path: &U, table: &mut [f64])
 where
     T: CoordSequence,
     T::Coord: AsCoord,
@@ -76,7 +76,12 @@ where
 /// direction reads the same geometry from the other side. Degenerate shapes are the
 /// caller's business - [`sspd`] answers with the `f64::MAX` sentinel before either
 /// kernel is reached.
-fn spd_from_tables_euclidean<T>(probes: &T, path: &T, table: &[f64], path_seg: &[f64]) -> f64
+fn spd_from_tables_euclidean<T, U: CoordSequence>(
+    probes: &T,
+    path: &U,
+    table: &[f64],
+    path_seg: &[f64],
+) -> f64
 where
     T: CoordSequence,
     T::Coord: AsCoord,
@@ -152,38 +157,8 @@ fn spd_from_tables_spherical(
     sum / l_probes as f64
 }
 
-/// SSPD (Symmetric Segmented Path Distance) between two trajectories using specified distance type
-///
-/// Computes the symmetric segment-path distance between two trajectories using the specified
-/// distance type (Euclidean or Spherical). This is the main function for SSPD computation.
-///
-/// # Arguments
-///
-/// * `t1` - The first trajectory to compare
-/// * `t2` - The second trajectory to compare
-/// * `dist_type` - The type of distance to use (Euclidean or Spherical)
-///
-/// # Type Parameters
-///
-/// * `T` - A type that implements the `CoordSequence` trait
-///
-/// # Returns
-///
-/// Returns the SSPD distance between the two trajectories, or `f64::MAX` if either trajectory is empty
-///
-/// # Example
-///
-/// ```rust
-/// use traj_dist_rs::distance::sspd::sspd;
-/// use traj_dist_rs::distance::distance_type::DistanceType;
-///
-/// let traj1 = vec![[0.0, 0.0], [1.0, 1.0]];
-/// let traj2 = vec![[0.0, 1.0], [1.0, 0.0]];
-///
-/// let distance = sspd(&traj1, &traj2, DistanceType::Euclidean);
-/// println!("SSPD distance: {}", distance);
-/// ```
-pub fn sspd<T: CoordSequence>(t1: &T, t2: &T, dist_type: DistanceType) -> f64
+#[cfg(test)]
+fn sspd<T: CoordSequence>(t1: &T, t2: &T, dist_type: DistanceType) -> f64
 where
     T::Coord: AsCoord,
 {
@@ -191,9 +166,9 @@ where
     sspd_with_scratch(t1, t2, dist_type, &mut scratch)
 }
 
-pub(crate) fn sspd_with_scratch<T: CoordSequence>(
+pub(crate) fn sspd_with_scratch<T: CoordSequence, U: CoordSequence>(
     t1: &T,
-    t2: &T,
+    t2: &U,
     dist_type: DistanceType,
     scratch: &mut Scratch,
 ) -> f64
@@ -202,25 +177,6 @@ where
 {
     let l_t1 = t1.len();
     let l_t2 = t2.len();
-
-    // Uniform degenerate-input policy: NaN coordinates -> NaN, infinite
-    // coordinates -> INFINITY, before the MAX-sentinels and the directional
-    // means (averaging a directional f64::MAX with a finite one-sided value
-    // would otherwise leak f64::MAX/2 or INFINITY).
-    if let Some(v) = crate::distance::base::nonfinite_value(t1)
-        .merge(crate::distance::base::nonfinite_value(t2))
-        .short_circuit()
-    {
-        return v;
-    }
-
-    // SSPD is a segment-path statistic: without at least one segment on each
-    // side it is undefined. Short-circuit with the exact sentinel BEFORE the
-    // directional means: averaging a directional f64::MAX with a finite
-    // one-sided value would otherwise leak f64::MAX/2 or INFINITY.
-    if l_t1 < 2 || l_t2 < 2 {
-        return f64::MAX;
-    }
 
     // Each direction needs the n x m point distances plus the segment lengths of the
     // trajectory it treats as its path, so both are built once here and read by both

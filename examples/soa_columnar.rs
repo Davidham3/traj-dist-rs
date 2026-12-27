@@ -11,9 +11,7 @@
 //! cargo run --example soa_columnar --features parallel
 //! ```
 
-use traj_dist_rs::DistanceType;
-use traj_dist_rs::distance::batch::{DistanceAlgorithm, Metric, cdist, pdist};
-use traj_dist_rs::traits::SoACoords;
+use traj_dist_rs::{DistanceAlgorithm, DistanceType, Metric, SoACoords, cdist, pdist};
 
 fn main() {
     // Four trajectories sharing one coordinate buffer pair, exactly as a
@@ -32,16 +30,33 @@ fn main() {
     );
 
     // Every batch entry point accepts the views as-is.
-    let metric = Metric::new(DistanceAlgorithm::DTW, DistanceType::Euclidean).unwrap();
+    let metric = Metric::new(DistanceAlgorithm::Dtw, DistanceType::Euclidean).unwrap();
 
-    let pairwise = pdist(&trajectories, &metric, true, false).unwrap();
+    let pairwise = pdist(
+        &trajectories,
+        &metric,
+        traj_dist_rs::BatchOptions {
+            parallel: true,
+            show_progress: false,
+        },
+    )
+    .unwrap();
     println!("pdist (condensed matrix): {:?}", pairwise);
 
     // One trajectory against the whole set (cdist against_one pattern):
     // this is what a "query vs corpus" candidate re-ranking loop looks like.
     let query = &trajectories[..1];
     let corpus = &trajectories[1..];
-    let against = cdist(query, corpus, &metric, true, false).unwrap();
+    let against = cdist(
+        query,
+        corpus,
+        &metric,
+        traj_dist_rs::BatchOptions {
+            parallel: true,
+            show_progress: false,
+        },
+    )
+    .unwrap();
     println!("cdist(query, corpus): {:?}", against);
 
     // The views still borrow x/y, so the buffers are untouched and reusable.

@@ -203,40 +203,7 @@ fn clip_from(iv: Option<(f64, f64)>, lo: f64) -> Option<(f64, f64)> {
     })
 }
 
-/// Decide whether the continuous Fréchet distance between two polygonal
-/// curves is at most `eps` (Euclidean metric, 2D).
-///
-/// This is the S-level certification predicate: it is an *exact* decision
-/// procedure up to floating-point rounding — a value `d*` returned by
-/// [`frechet`] is correct iff this decision accepts at any `eps > d*` and
-/// rejects at any `eps < d*`.
-///
-/// Edge inputs: negative or NaN `eps` reject; `eps = +infinity` accepts
-/// whenever both curves have finite coordinates (every traversal fits).
-/// Coordinates beyond ~1e150 magnitudes approach the squared-domain
-/// overflow envelope described on [`frechet`].
-///
-/// Implementation: one monotone sweep of the free-space diagram (Alt & Godau
-/// 1995; Eiter & Mannila 1994) in the *directional* formulation. Cells are
-/// entered through their left and bottom sides and exit through the top and
-/// right sides; the reachable set on a side is a single parameter interval.
-/// Inside a cell the free region `F` is convex, and a point `p` of `F` is
-/// reachable from an entry interval `E` iff some `e in E` is componentwise
-/// `<= p` (the monotone connecting path `y(x) = max(y_e, lower_boundary(x))`
-/// stays inside `F`). Hence the exact cell transitions are:
-/// - right exit  = free right side when entered from below (any bottom entry
-///   is `<=` every right-side point), else clipped to `t >= min(reach_left)`;
-/// - top exit    = free top side when entered from the left, else clipped to
-///   `t >= min(reach_bottom)`;
-///
-/// no corner absorption or whole-side merging is needed, and none is applied.
-///
-/// # Panics
-///
-/// Panics if either curve is empty. The public [`frechet`] short-circuits
-/// empty inputs to the `f64::MAX` sentinel before calling; one-point curves
-/// are decided by the point-vs-curve rule (every curve point within `eps`).
-pub fn is_frechet_distance_at_most<T: CoordSequence, U: CoordSequence>(
+pub(crate) fn is_frechet_distance_at_most<T: CoordSequence, U: CoordSequence>(
     a: &T,
     b: &U,
     eps: f64,
@@ -409,44 +376,8 @@ fn decide_sq<'a>(
     target_entered
 }
 
-/// Compute the continuous Fréchet distance between two polygonal curves
-/// (Euclidean metric, 2D).
-///
-/// The exact optimum of the L2 continuous Fréchet distance is a critical
-/// value of the link function, but the critical-value families include
-/// two-link equilibria (see the module docs), so no cheap candidate list can
-/// contain it. Instead this function bisects the exact decision predicate
-/// [`is_frechet_distance_at_most`] over `eps` until adjacent doubles meet
-/// and returns the accepting end `hi`:
-///
-/// - the predicate accepts at `hi`, i.e. `hi` is realized by an explicit
-///   monotone traversal, so `hi` is an upper bound (up to predicate rounding);
-/// - `lo` starts at the endpoint lower bound `max(d(t1[0], t2[0]),
-///   d(t1[last], t2[last]))` and only ever moves to a value the predicate
-///   rejected. Note that the *seed* itself is never tested: when the optimum
-///   coincides with the endpoint lower bound, the bracket closes against an
-///   untested `lo`, so `hi` is the smallest *tested* accepting double rather
-///   than provably the smallest accepting double. Measured consequence: for
-///   about half of random pairs (measured 99/200), `is_frechet_distance_at_most`
-///   also accepts
-///   the double immediately below the returned value. The result is still
-///   within a few ulp of the true distance either way — the seed is a valid
-///   lower bound — but do not read "rejects at `lo`" out of this function.
-///
-/// Numerical envelope: all predicate arithmetic is scale-normalized, so
-/// finite coordinates up to ~1e150 and `eps` up to ~1e154 are resolved
-/// exactly (squared-domain arithmetic; `eps` beyond ~1.34e154 squares to
-/// infinity and the predicate degrades to always-accept there).
-///
-/// Returns `f64::MAX` if either curve is empty (legacy sentinel), `NaN` if
-/// any coordinate is NaN, `f64::INFINITY` for infinite coordinates that
-/// admit no finite traversal. The empty-curve rule takes precedence: an
-/// empty curve returns the sentinel without examining the other curve's
-/// coordinates, so an empty curve paired with NaN coordinates returns
-/// `f64::MAX`, not `NaN`. A one-point curve is measured exactly: the
-/// distance to another curve is the farthest distance from that point to
-/// the curve (the stationary endpoint must leash all of it).
-pub fn frechet<T: CoordSequence>(traj1: &T, traj2: &T) -> f64
+#[cfg(test)]
+fn frechet<T: CoordSequence>(traj1: &T, traj2: &T) -> f64
 where
     T::Coord: AsCoord,
 {
@@ -454,20 +385,15 @@ where
     frechet_with_scratch(traj1, traj2, &mut scratch)
 }
 
-pub(crate) fn frechet_with_scratch<T: CoordSequence>(
+pub(crate) fn frechet_with_scratch<T: CoordSequence, U: CoordSequence>(
     traj1: &T,
-    traj2: &T,
+    traj2: &U,
     scratch: &mut Scratch,
 ) -> f64
 where
     T::Coord: AsCoord,
 {
     let (p, q) = (traj1.len(), traj2.len());
-
-    // An empty curve admits no traversal: legacy sentinel.
-    if p == 0 || q == 0 {
-        return f64::MAX;
-    }
 
     let Scratch {
         frechet_a,
@@ -482,20 +408,6 @@ where
     fill_points_into(traj2, frechet_b);
     let a: &[[f64; 2]] = frechet_a.as_slice();
     let b: &[[f64; 2]] = frechet_b.as_slice();
-
-    // Defensive sentinels for non-finite input (legacy behavior).
-    let mut any_nan = false;
-    let mut any_inf = false;
-    for pt in a.iter().chain(b.iter()) {
-        any_nan |= pt[0].is_nan() || pt[1].is_nan();
-        any_inf |= pt[0].is_infinite() || pt[1].is_infinite();
-    }
-    if any_nan {
-        return f64::NAN;
-    }
-    if any_inf {
-        return f64::INFINITY;
-    }
 
     // Degenerate one-point curve: the stationary endpoint must leash the
     // whole other curve, so the distance is the farthest point distance.
@@ -599,21 +511,6 @@ mod tests {
         assert_eq!(frechet(&traj, &single), (2.0f64).sqrt());
         let far: Vec<[f64; 2]> = vec![[0.0, 0.0]];
         assert_eq!(frechet(&single, &far), 0.0);
-
-        let empty: Vec<[f64; 2]> = vec![];
-        assert_eq!(frechet(&empty, &traj), f64::MAX);
-
-        // Pinned contract: the empty-curve sentinel takes precedence over the
-        // coordinate rules. An empty curve answers f64::MAX without examining
-        // the other curve, so empty + NaN (or empty + Inf) is the sentinel,
-        // not NaN. Documented in known_limitations.md as a carve-out from the
-        // crate-wide "NaN dominates" policy; every other algorithm screens
-        // for NaN first and answers NaN for this combination.
-        let nan_traj: Vec<[f64; 2]> = vec![[f64::NAN, 1.0], [3.0, 4.0]];
-        let inf_traj: Vec<[f64; 2]> = vec![[f64::INFINITY, 1.0], [3.0, 4.0]];
-        assert_eq!(frechet(&empty, &nan_traj), f64::MAX);
-        assert_eq!(frechet(&nan_traj, &empty), f64::MAX);
-        assert_eq!(frechet(&empty, &inf_traj), f64::MAX);
     }
 
     #[test]
@@ -634,13 +531,13 @@ mod tests {
 
     #[test]
     fn test_frechet_leq_discret_frechet() {
-        use crate::distance::discret_frechet::discret_frechet_euclidean;
+        use crate::distance::discrete_frechet::discrete_frechet_euclidean;
 
         let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 2.0], [3.0, 1.0]];
         let traj2: Vec<[f64; 2]> = vec![[0.5, 0.5], [2.0, 1.5], [3.5, 2.5]];
 
         let cont_dist = frechet(&traj1, &traj2);
-        let disc_dist = discret_frechet_euclidean(&traj1, &traj2, false).distance;
+        let disc_dist = discrete_frechet_euclidean(&traj1, &traj2, false).distance;
 
         assert!(
             cont_dist <= disc_dist + 1.5e-8,

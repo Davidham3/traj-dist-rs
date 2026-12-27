@@ -26,55 +26,10 @@ use crate::distance::distance_type::DistanceType;
 use crate::distance::scratch::{Scratch, f64_rows_pair, trajectory_calculator};
 use crate::traits::{AsCoord, CoordSequence};
 
-/// Discret Frechet distance using a distance calculator
-///
-/// The discret Frechet distance is a measure of similarity between two curves
-/// that takes into account the location and ordering of the points along the curves.
-///
-/// It is computed using dynamic programming where:
-/// - `C[i][j] = max(dist(t0[i-1], t1[j-1]), min(C[i][j-1], C[i-1][j-1], C[i-1][j]))`
-/// - First row and column (except `C[0][0]`) are initialized to infinity
-///
-/// The algorithm consumes only the pairwise point-distance matrix, so it runs
-/// on both distance types: Euclidean, and Spherical (Haversine) with the same
-/// kernel and clamping as every other spherical measure.
-///
-/// # Arguments
-///
-/// * `calculator` - A distance calculator that implements the `DistanceCalculator` trait
-/// * `use_full_matrix` - If true, compute and return the full DP matrix;
-///   if false (default), return None for the matrix to save space
-///
-/// # Type Parameters
-///
-/// * `D` - A type that implements the `DistanceCalculator` trait
-///
-/// # Returns
-///
-/// Returns a `DpResult` containing the distance and optionally the full DP matrix.
-/// If either trajectory is empty, returns `DpResult` with `f64::MAX` as distance and `None` as matrix.
-///
-/// # Example
-///
-/// ```rust
-/// use traj_dist_rs::distance::discret_frechet::discret_frechet;
-/// use traj_dist_rs::distance::base::{DistanceCalculator, TrajectoryCalculator};
-/// use traj_dist_rs::distance::distance_type::DistanceType;
-///
-/// let traj1 = vec![[0.0, 0.0], [1.0, 1.0]];
-/// let traj2 = vec![[0.0, 0.1], [1.0, 1.1]];
-///
-/// let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-/// let result = discret_frechet(&calculator, false);
-/// println!("Discrete Fréchet distance: {}", result.distance);
-/// ```
-pub fn discret_frechet<D: DistanceCalculator>(
+pub(crate) fn discrete_frechet<D: DistanceCalculator>(
     calculator: &D,
     use_full_matrix: bool,
 ) -> crate::distance::DpResult {
-    if let Some(v) = crate::distance::base::dp_degenerate_guard(calculator, f64::MAX) {
-        return v;
-    }
     let n0 = calculator.len_seq1();
     let n1 = calculator.len_seq2();
 
@@ -112,7 +67,7 @@ pub fn discret_frechet<D: DistanceCalculator>(
         // Optimized version: use only 2 rows
         let mut prev_row = vec![f64::INFINITY; n1 + 1];
         let mut curr_row = vec![f64::INFINITY; n1 + 1];
-        crate::distance::DpResult::new(discret_frechet_rolling_core(
+        crate::distance::DpResult::new(discrete_frechet_rolling_core(
             calculator,
             &mut prev_row,
             &mut curr_row,
@@ -120,7 +75,7 @@ pub fn discret_frechet<D: DistanceCalculator>(
     }
 }
 
-fn discret_frechet_rolling_core<'a, D: DistanceCalculator>(
+fn discrete_frechet_rolling_core<'a, D: DistanceCalculator>(
     calculator: &D,
     mut prev_row: &'a mut [f64],
     mut curr_row: &'a mut [f64],
@@ -145,9 +100,9 @@ fn discret_frechet_rolling_core<'a, D: DistanceCalculator>(
     prev_row[n1]
 }
 
-pub(crate) fn discret_frechet_with_scratch<T: CoordSequence>(
+pub(crate) fn discrete_frechet_with_scratch<T: CoordSequence, U: CoordSequence>(
     traj1: &T,
-    traj2: &T,
+    traj2: &U,
     distance_type: DistanceType,
     scratch: &mut Scratch,
 ) -> crate::distance::DpResult
@@ -161,12 +116,9 @@ where
         ..
     } = scratch;
     let calculator = trajectory_calculator(traj1, traj2, distance_type, cache1, cache2);
-    if let Some(v) = crate::distance::base::dp_degenerate_guard(&calculator, f64::MAX) {
-        return v;
-    }
     let width = calculator.len_seq2() + 1;
     let (prev_row, curr_row) = f64_rows_pair(dp_rows, width);
-    crate::distance::DpResult::new(discret_frechet_rolling_core(
+    crate::distance::DpResult::new(discrete_frechet_rolling_core(
         &calculator,
         prev_row,
         curr_row,
@@ -176,7 +128,7 @@ where
 /// Discret Frechet distance between two trajectories using Euclidean geometry
 ///
 /// This is a convenience function that creates a TrajectoryCalculator with Euclidean distance
-/// and calls discret_frechet. This function is kept for backward compatibility.
+/// and calls discrete_frechet. This function is kept for backward compatibility.
 ///
 /// # Arguments
 ///
@@ -196,17 +148,8 @@ where
 ///
 /// # Example
 ///
-/// ```rust
-/// use traj_dist_rs::distance::discret_frechet::discret_frechet_euclidean;
-///
-/// let traj1 = vec![[0.0, 0.0], [1.0, 1.0]];
-/// let traj2 = vec![[0.0, 0.1], [1.0, 1.1]];
-///
-/// let result = discret_frechet_euclidean(&traj1, &traj2, false);
-/// println!("Discrete Fréchet distance: {}", result.distance);
-/// ```
 #[cfg(test)]
-pub(crate) fn discret_frechet_euclidean<T: crate::traits::CoordSequence>(
+pub(crate) fn discrete_frechet_euclidean<T: crate::traits::CoordSequence>(
     t0: &T,
     t1: &T,
     use_full_matrix: bool,
@@ -218,7 +161,7 @@ where
     use crate::distance::distance_type::DistanceType;
 
     let calculator = TrajectoryCalculator::new(t0, t1, DistanceType::Euclidean);
-    discret_frechet(&calculator, use_full_matrix)
+    discrete_frechet(&calculator, use_full_matrix)
 }
 
 #[cfg(test)]
@@ -228,23 +171,23 @@ mod tests {
     use crate::distance::distance_type::DistanceType;
 
     #[test]
-    fn test_discret_frechet_simple() {
+    fn test_discrete_frechet_simple() {
         let t0: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
         let t1: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0]];
 
         let calculator = TrajectoryCalculator::new(&t0, &t1, DistanceType::Euclidean);
-        let dist = discret_frechet(&calculator, false);
+        let dist = discrete_frechet(&calculator, false);
         println!("Discret Frechet distance: {}", dist);
         assert!(dist.distance > 0.0);
     }
 
     #[test]
-    fn test_discret_frechet_identical() {
+    fn test_discrete_frechet_identical() {
         let t0: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
         let t1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
 
         let calculator = TrajectoryCalculator::new(&t0, &t1, DistanceType::Euclidean);
-        let result = discret_frechet(&calculator, false);
+        let result = discrete_frechet(&calculator, false);
         println!(
             "Discret Frechet distance for identical trajectories: {}",
             result.distance
@@ -253,21 +196,21 @@ mod tests {
     }
 
     #[test]
-    fn test_discret_frechet_euclidean_simple() {
+    fn test_discrete_frechet_euclidean_simple() {
         let t0: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
         let t1: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0]];
 
-        let dist = discret_frechet_euclidean(&t0, &t1, false);
+        let dist = discrete_frechet_euclidean(&t0, &t1, false);
         println!("Discret Frechet Euclidean distance: {}", dist);
         assert!(dist.distance > 0.0);
     }
 
     #[test]
-    fn test_discret_frechet_euclidean_identical() {
+    fn test_discrete_frechet_euclidean_identical() {
         let t0: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
         let t1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
 
-        let result = discret_frechet_euclidean(&t0, &t1, false);
+        let result = discrete_frechet_euclidean(&t0, &t1, false);
         println!(
             "Discret Frechet Euclidean distance for identical trajectories: {}",
             result.distance
@@ -276,24 +219,11 @@ mod tests {
     }
 
     #[test]
-    fn test_discret_frechet_euclidean_empty() {
-        let t0: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
-        let t1: Vec<[f64; 2]> = vec![];
-
-        let result = discret_frechet_euclidean(&t0, &t1, false);
-        println!(
-            "Discret Frechet Euclidean distance for empty trajectory: {}",
-            result.distance
-        );
-        assert_eq!(result.distance, f64::MAX);
-    }
-
-    #[test]
-    fn test_discret_frechet_euclidean_single_point() {
+    fn test_discrete_frechet_euclidean_single_point() {
         let t0: Vec<[f64; 2]> = vec![[0.0, 0.0]];
         let t1: Vec<[f64; 2]> = vec![[1.0, 1.0]];
 
-        let result = discret_frechet_euclidean(&t0, &t1, false);
+        let result = discrete_frechet_euclidean(&t0, &t1, false);
         println!(
             "Discret Frechet Euclidean distance for single point: {}",
             result.distance
@@ -305,13 +235,13 @@ mod tests {
     }
 
     #[test]
-    fn test_discret_frechet_consistency_between_modes() {
+    fn test_discrete_frechet_consistency_between_modes() {
         let t0: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]];
         let t1: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0], [2.0, 3.0]];
 
         let calculator = TrajectoryCalculator::new(&t0, &t1, DistanceType::Euclidean);
-        let result_optimized = discret_frechet(&calculator, false);
-        let result_full = discret_frechet(&calculator, true);
+        let result_optimized = discrete_frechet(&calculator, false);
+        let result_full = discrete_frechet(&calculator, true);
 
         // Both modes should produce the same distance
         assert!((result_optimized.distance - result_full.distance).abs() < 1e-10);
@@ -324,7 +254,7 @@ mod tests {
     }
 
     #[test]
-    fn test_discret_frechet_with_precomputed_distances() {
+    fn test_discrete_frechet_with_precomputed_distances() {
         let t0: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
         let t1: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0]];
 
@@ -337,7 +267,7 @@ mod tests {
             t1.len(),
         );
 
-        let result = discret_frechet(&calculator, false);
+        let result = discrete_frechet(&calculator, false);
 
         println!(
             "Discret Frechet distance with precomputed distances: {}",
@@ -348,7 +278,7 @@ mod tests {
     }
 
     #[test]
-    fn test_discret_frechet_spherical_matches_manual_dp() {
+    fn test_discrete_frechet_spherical_matches_manual_dp() {
         use crate::distance::spherical::great_circle_distance;
 
         let t0: Vec<[f64; 2]> = vec![[0.0, 0.0], [0.01, 0.0], [0.02, 0.01]];
@@ -367,7 +297,7 @@ mod tests {
         }
 
         let calculator = TrajectoryCalculator::new(&t0, &t1, DistanceType::Spherical);
-        let result = discret_frechet(&calculator, true);
+        let result = discrete_frechet(&calculator, true);
         assert!(
             (result.distance - c[n0][n1]).abs() < 1e-9,
             "kernel {} != manual DP {}",
@@ -380,18 +310,18 @@ mod tests {
     }
 
     #[test]
-    fn test_discret_frechet_spherical_properties() {
+    fn test_discrete_frechet_spherical_properties() {
         // Equator, small extent: haversine degenerates to planar distances, so
         // the spherical branch must track the euclidean branch on scaled input.
         let t0: Vec<[f64; 2]> = vec![[0.0, 0.0], [0.01, 0.005], [0.02, 0.0]];
         let t1: Vec<[f64; 2]> = vec![[0.002, 0.001], [0.012, 0.004], [0.022, 0.002]];
 
-        let euc = discret_frechet(
+        let euc = discrete_frechet(
             &TrajectoryCalculator::new(&t0, &t1, DistanceType::Euclidean),
             false,
         )
         .distance;
-        let sph = discret_frechet(
+        let sph = discrete_frechet(
             &TrajectoryCalculator::new(&t0, &t1, DistanceType::Spherical),
             false,
         )
@@ -406,67 +336,22 @@ mod tests {
         );
 
         // Identical inputs are exactly 0 in both modes; symmetry holds.
-        let sph_ident = discret_frechet(
+        let sph_ident = discrete_frechet(
             &TrajectoryCalculator::new(&t0, &t0, DistanceType::Spherical),
             false,
         )
         .distance;
         assert_eq!(sph_ident, 0.0);
-        let fwd = discret_frechet(
+        let fwd = discrete_frechet(
             &TrajectoryCalculator::new(&t0, &t1, DistanceType::Spherical),
             false,
         )
         .distance;
-        let bwd = discret_frechet(
+        let bwd = discrete_frechet(
             &TrajectoryCalculator::new(&t1, &t0, DistanceType::Spherical),
             false,
         )
         .distance;
         assert!((fwd - bwd).abs() < 1e-12);
-    }
-
-    #[test]
-    fn test_discret_frechet_spherical_degenerate_matches_euclidean_branch() {
-        let ok: Vec<[f64; 2]> = vec![[0.0, 0.0], [0.01, 0.01]];
-        let empty: Vec<[f64; 2]> = vec![];
-        let nan: Vec<[f64; 2]> = vec![[f64::NAN, 0.0], [0.01, 0.01]];
-        let inf: Vec<[f64; 2]> = vec![[f64::INFINITY, 0.0], [0.01, 0.01]];
-        let one: Vec<[f64; 2]> = vec![[0.02, 0.02]];
-
-        for (a, b, want) in [
-            (&empty, &ok, f64::MAX),
-            (&ok, &empty, f64::MAX),
-            (&empty, &empty, f64::MAX),
-        ] {
-            let d = discret_frechet(
-                &TrajectoryCalculator::new(a, b, DistanceType::Spherical),
-                false,
-            )
-            .distance;
-            assert_eq!(d, want);
-        }
-        assert!(
-            discret_frechet(
-                &TrajectoryCalculator::new(&nan, &ok, DistanceType::Spherical),
-                false
-            )
-            .distance
-            .is_nan()
-        );
-        assert_eq!(
-            discret_frechet(
-                &TrajectoryCalculator::new(&inf, &ok, DistanceType::Spherical),
-                false
-            )
-            .distance,
-            f64::INFINITY
-        );
-        // A one-point side returns the exact great-circle distance, no sentinel.
-        let d = discret_frechet(
-            &TrajectoryCalculator::new(&one, &ok, DistanceType::Spherical),
-            false,
-        )
-        .distance;
-        assert!(d.is_finite() && d > 0.0);
     }
 }

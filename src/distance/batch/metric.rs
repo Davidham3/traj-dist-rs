@@ -1,21 +1,10 @@
 //! Metric configuration and algorithm dispatch for batch computation.
 
-use crate::distance::distance_type::DistanceType;
 use crate::distance::scratch::Scratch;
+use crate::distance::validation;
 use crate::err::TrajDistError;
-use crate::traits::{AsCoord, CoordSequence};
-
-/// Algorithms whose kernels are Euclidean-only (no spherical variant).
-fn requires_euclidean(algorithm: DistanceAlgorithm) -> bool {
-    matches!(algorithm, DistanceAlgorithm::Frechet)
-}
-
-/// SOWD grids lon/lat coordinates onto a geohash-aligned lattice, so it is
-/// defined for geographic (Spherical) inputs only. Pre-converted integer cell
-/// paths are served by [`crate::distance::sowd::sowd_grid_cells`] directly.
-fn requires_spherical(algorithm: DistanceAlgorithm) -> bool {
-    matches!(algorithm, DistanceAlgorithm::SOWD { .. })
-}
+use crate::traits::CoordSequence;
+use crate::{DistanceType, DpOutput};
 
 /// Distance algorithm with parameters
 ///
@@ -28,92 +17,66 @@ fn requires_spherical(algorithm: DistanceAlgorithm) -> bool {
 #[non_exhaustive]
 pub enum DistanceAlgorithm {
     /// Symmetric Segment-Path Distance (no parameters)
-    SSPD,
+    Sspd,
     /// Dynamic Time Warping (no parameters)
-    DTW,
+    Dtw,
     /// Hausdorff Distance (no parameters)
     Hausdorff,
     /// Longest Common Subsequence with epsilon threshold
-    LCSS { eps: f64 },
+    Lcss { eps: f64 },
     /// Edit Distance on Real sequence with epsilon threshold (paper-faithful:
     /// index base case, `<= eps` matching)
-    EDR { eps: f64 },
-    /// traj-dist compatible EDR (zero-initialized boundary, strict `<` matching)
-    EDRCompatTrajDist { eps: f64 },
+    Edr { eps: f64 },
+    /// traj-dist compatible Edr (zero-initialized boundary, strict `<` matching)
+    EdrCompatTrajDist { eps: f64 },
     /// Edit distance with Real Penalty and gap point (standard semantics)
-    ERP { g: [f64; 2] },
-    /// traj-dist compatible ERP (the original library's gap-penalty
+    Erp { g: [f64; 2] },
+    /// traj-dist compatible Erp (the original library's gap-penalty
     /// normalization; see [`crate::distance::erp::erp_compat_traj_dist`])
-    ERPCompatTrajDist { g: [f64; 2] },
+    ErpCompatTrajDist { g: [f64; 2] },
     /// Discrete Frechet Distance (no parameters; Euclidean and Spherical)
-    DiscretFrechet,
+    DiscreteFrechet,
     /// Edit Distance with Projections (no parameters; Euclidean and Spherical)
-    EDwP,
+    Edwp,
     /// Frechet Distance (no parameters, Euclidean only)
     Frechet,
     /// Symmetrized One-Way Distance on a geohash-aligned cell lattice
-    /// (Spherical only; see [`crate::distance::sowd`])
-    SOWD { precision: usize },
+    /// (Spherical only; see [`crate::sowd`])
+    Sowd { precision: usize },
 }
 
 impl DistanceAlgorithm {
     /// Short human-readable name (also used by the error messages below).
     fn name(&self) -> &'static str {
         match self {
-            Self::SSPD => "SSPD",
-            Self::DTW => "DTW",
+            Self::Sspd => "SSPD",
+            Self::Dtw => "DTW",
             Self::Hausdorff => "Hausdorff",
-            Self::LCSS { .. } => "LCSS",
-            Self::EDR { .. } => "EDR",
-            Self::EDRCompatTrajDist { .. } => "EDRCompatTrajDist",
-            Self::ERP { .. } => "ERP",
-            Self::ERPCompatTrajDist { .. } => "ERPCompatTrajDist",
-            Self::DiscretFrechet => "Discret Frechet",
-            Self::EDwP => "EDwP",
+            Self::Lcss { .. } => "LCSS",
+            Self::Edr { .. } => "EDR",
+            Self::EdrCompatTrajDist { .. } => "EDRCompatTrajDist",
+            Self::Erp { .. } => "ERP",
+            Self::ErpCompatTrajDist { .. } => "ERPCompatTrajDist",
+            Self::DiscreteFrechet => "Discrete Frechet",
+            Self::Edwp => "EDwP",
             Self::Frechet => "Frechet",
-            Self::SOWD { .. } => "SOWD",
+            Self::Sowd { .. } => "SOWD",
         }
     }
 
-    /// Validate hyperparameters of the algorithm configuration.
-    ///
-    /// `eps` (LCSS/EDR family) must be finite and non-negative: a NaN `eps`
-    /// silently disables every match and a negative `eps` can never match.
-    /// `g` (ERP family) is a coordinate pair: any finite value is legal
-    /// (negative longitudes included), NaN/inf is not.
-    pub fn validate(&self) -> Result<(), TrajDistError> {
+    fn validate(&self, model: DistanceType) -> Result<(), TrajDistError> {
         match *self {
-            Self::LCSS { eps } | Self::EDR { eps } | Self::EDRCompatTrajDist { eps } => {
-                if !eps.is_finite() {
-                    return Err(TrajDistError::InvalidParams(format!(
-                        "eps must be finite, got {eps}"
-                    )));
-                }
-                if eps < 0.0 {
-                    return Err(TrajDistError::InvalidParams(format!(
-                        "eps must be non-negative, got {eps}"
-                    )));
-                }
-                Ok(())
+            Self::Lcss { eps } | Self::Edr { eps } | Self::EdrCompatTrajDist { eps } => {
+                validation::epsilon(eps)
             }
-            Self::ERP { g } | Self::ERPCompatTrajDist { g } => {
-                if !g[0].is_finite() || !g[1].is_finite() {
-                    return Err(TrajDistError::InvalidParams(format!(
-                        "gap point g must be finite, got [{}, {}]",
-                        g[0], g[1]
-                    )));
-                }
-                Ok(())
-            }
-            Self::SOWD { precision } => {
-                if crate::distance::sowd::check_precision(precision).is_err() {
-                    return Err(TrajDistError::InvalidParams(format!(
-                        "precision must be between 1 and {}, got {precision}",
-                        crate::distance::sowd::MAX_PRECISION
-                    )));
-                }
-                Ok(())
-            }
+            Self::Erp { g } | Self::ErpCompatTrajDist { g } => validation::gap_point(&g, model),
+            Self::Frechet if model != DistanceType::Euclidean => Err(TrajDistError::InvalidParams(
+                "Fréchet requires Euclidean distance".into(),
+            )),
+            Self::Sowd { .. } if model != DistanceType::Spherical => Err(
+                TrajDistError::InvalidParams("SOWD requires spherical distance".into()),
+            ),
+            Self::Sowd { precision } => crate::distance::sowd::check_precision(precision),
             _ => Ok(()),
         }
     }
@@ -136,17 +99,17 @@ impl std::fmt::Display for DistanceAlgorithm {
 /// # Example
 ///
 /// ```rust
-/// use traj_dist_rs::distance::batch::{Metric, DistanceAlgorithm, DistanceType};
+/// use traj_dist_rs::{Metric, DistanceAlgorithm, DistanceType};
 ///
 /// let metric = Metric::new(
-///     DistanceAlgorithm::LCSS { eps: 5.0 },
+///     DistanceAlgorithm::Lcss { eps: 5.0 },
 ///     DistanceType::Euclidean,
 /// )
 /// .unwrap();
 ///
 /// // Invalid combinations and hyperparameters are rejected at construction:
 /// assert!(Metric::new(DistanceAlgorithm::Frechet, DistanceType::Spherical).is_err());
-/// assert!(Metric::new(DistanceAlgorithm::LCSS { eps: -1.0 }, DistanceType::Euclidean).is_err());
+/// assert!(Metric::new(DistanceAlgorithm::Lcss { eps: -1.0 }, DistanceType::Euclidean).is_err());
 /// ```
 #[derive(Debug, Clone, Copy)]
 #[non_exhaustive]
@@ -171,13 +134,11 @@ impl Metric {
         algorithm: DistanceAlgorithm,
         distance_type: DistanceType,
     ) -> Result<Self, TrajDistError> {
-        algorithm.validate()?;
-        let metric = Self {
+        algorithm.validate(distance_type)?;
+        Ok(Self {
             algorithm,
             distance_type,
-        };
-        metric.check_supported()?;
-        Ok(metric)
+        })
     }
 
     /// Get the algorithm
@@ -198,21 +159,12 @@ impl std::fmt::Display for Metric {
 }
 
 impl Metric {
-    /// Compute the distance between two trajectories
-    ///
-    /// # Arguments
-    /// - `traj1`: First trajectory
-    /// - `traj2`: Second trajectory
-    ///
-    /// # Returns
-    /// The distance value, or [`TrajDistError::InvalidParams`] for an
-    /// unsupported algorithm/distance-type combination (checked again here
-    /// so this method is safe on its own; [`Metric::new`] rejects the same
-    /// combinations at construction time).
-    pub fn distance<T: CoordSequence>(&self, traj1: &T, traj2: &T) -> Result<f64, TrajDistError>
-    where
-        T::Coord: AsCoord,
-    {
+    /// Compute the distance between two checked trajectories.
+    pub fn distance<T: CoordSequence, U: CoordSequence>(
+        &self,
+        traj1: &T,
+        traj2: &U,
+    ) -> Result<f64, TrajDistError> {
         let mut scratch = Scratch::new();
         self.distance_with_scratch(&mut scratch, traj1, traj2)
     }
@@ -228,7 +180,7 @@ impl Metric {
     /// ```
     /// use traj_dist_rs::{DistanceAlgorithm, DistanceType, Metric, Scratch};
     ///
-    /// let metric = Metric::new(DistanceAlgorithm::DTW, DistanceType::Euclidean).unwrap();
+    /// let metric = Metric::new(DistanceAlgorithm::Dtw, DistanceType::Euclidean).unwrap();
     /// let mut scratch = Scratch::new();
     /// let a = vec![[0.0, 0.0], [1.0, 1.0]];
     /// let b = vec![[0.0, 1.0], [1.0, 0.0]];
@@ -237,62 +189,34 @@ impl Metric {
     ///     metric.distance(&a, &b).unwrap()
     /// );
     /// ```
-    pub fn distance_with_scratch<T: CoordSequence>(
+    pub fn distance_with_scratch<T: CoordSequence, U: CoordSequence>(
         &self,
         scratch: &mut Scratch,
         traj1: &T,
-        traj2: &T,
-    ) -> Result<f64, TrajDistError>
-    where
-        T::Coord: AsCoord,
-    {
-        self.check_supported()?;
-        Ok(self.distance_unchecked_with_scratch(scratch, traj1, traj2))
+        traj2: &U,
+    ) -> Result<f64, TrajDistError> {
+        validation::pair(
+            traj1,
+            traj2,
+            self.distance_type,
+            self.algorithm,
+            DpOutput::DistanceOnly,
+        )?;
+        self.distance_validated(scratch, traj1, traj2)
     }
 
-    /// Combination guard shared by [`Metric::new`], [`Metric::distance`] and
-    /// the batch entry points.
-    pub(super) fn check_supported(&self) -> Result<(), TrajDistError> {
-        if self.distance_type == DistanceType::Spherical && requires_euclidean(self.algorithm) {
-            return Err(TrajDistError::InvalidParams(format!(
-                "{algo} only supports Eucliedan distance",
-                algo = self.algorithm
-            )));
-        }
-        if self.distance_type == DistanceType::Euclidean && requires_spherical(self.algorithm) {
-            return Err(TrajDistError::InvalidParams(format!(
-                "{algo} only supports Spherical distance: it grids lon/lat coordinates onto a \
-                 geohash-aligned lattice; for pre-converted integer cell paths call \
-                 traj_dist_rs::distance::sowd::sowd_grid_cells directly",
-                algo = self.algorithm
-            )));
-        }
-        Ok(())
-    }
-
-    /// Hot-path computation assuming the combination is supported.
-    pub(super) fn distance_unchecked<T: CoordSequence>(&self, traj1: &T, traj2: &T) -> f64
-    where
-        T::Coord: AsCoord,
-    {
-        let mut scratch = Scratch::new();
-        self.distance_unchecked_with_scratch(&mut scratch, traj1, traj2)
-    }
-
-    pub(super) fn distance_unchecked_with_scratch<T: CoordSequence>(
+    /// Scalar dispatch for already validated inputs, including batch pairs.
+    pub(super) fn distance_validated<T: CoordSequence, U: CoordSequence>(
         &self,
         scratch: &mut Scratch,
         traj1: &T,
-        traj2: &T,
-    ) -> f64
-    where
-        T::Coord: AsCoord,
-    {
-        match self.algorithm {
-            DistanceAlgorithm::SSPD => {
+        traj2: &U,
+    ) -> Result<f64, TrajDistError> {
+        let value = match self.algorithm {
+            DistanceAlgorithm::Sspd => {
                 crate::distance::sspd::sspd_with_scratch(traj1, traj2, self.distance_type, scratch)
             }
-            DistanceAlgorithm::DTW => {
+            DistanceAlgorithm::Dtw => {
                 crate::distance::dtw::dtw_with_scratch(traj1, traj2, self.distance_type, scratch)
                     .distance
             }
@@ -302,7 +226,7 @@ impl Metric {
                 self.distance_type,
                 scratch,
             ),
-            DistanceAlgorithm::LCSS { eps } => {
+            DistanceAlgorithm::Lcss { eps } => {
                 crate::distance::lcss::lcss_with_scratch(
                     traj1,
                     traj2,
@@ -312,7 +236,7 @@ impl Metric {
                 )
                 .distance
             }
-            DistanceAlgorithm::EDR { eps } => {
+            DistanceAlgorithm::Edr { eps } => {
                 crate::distance::edr::edr_with_scratch(
                     traj1,
                     traj2,
@@ -322,7 +246,7 @@ impl Metric {
                 )
                 .distance
             }
-            DistanceAlgorithm::EDRCompatTrajDist { eps } => {
+            DistanceAlgorithm::EdrCompatTrajDist { eps } => {
                 crate::distance::edr::edr_compat_traj_dist_with_scratch(
                     traj1,
                     traj2,
@@ -332,7 +256,7 @@ impl Metric {
                 )
                 .distance
             }
-            DistanceAlgorithm::ERP { g } => {
+            DistanceAlgorithm::Erp { g } => {
                 crate::distance::erp::erp_standard_with_scratch(
                     traj1,
                     traj2,
@@ -342,7 +266,7 @@ impl Metric {
                 )
                 .distance
             }
-            DistanceAlgorithm::ERPCompatTrajDist { g } => {
+            DistanceAlgorithm::ErpCompatTrajDist { g } => {
                 crate::distance::erp::erp_compat_traj_dist_with_scratch(
                     traj1,
                     traj2,
@@ -352,8 +276,8 @@ impl Metric {
                 )
                 .distance
             }
-            DistanceAlgorithm::DiscretFrechet => {
-                crate::distance::discret_frechet::discret_frechet_with_scratch(
+            DistanceAlgorithm::DiscreteFrechet => {
+                crate::distance::discrete_frechet::discrete_frechet_with_scratch(
                     traj1,
                     traj2,
                     self.distance_type,
@@ -361,7 +285,7 @@ impl Metric {
                 )
                 .distance
             }
-            DistanceAlgorithm::EDwP => {
+            DistanceAlgorithm::Edwp => {
                 crate::distance::edwp::edwp_with_scratch(traj1, traj2, self.distance_type, scratch)
                     .distance
             }
@@ -369,12 +293,13 @@ impl Metric {
                 debug_assert_eq!(self.distance_type, DistanceType::Euclidean);
                 crate::distance::frechet::frechet_with_scratch(traj1, traj2, scratch)
             }
-            DistanceAlgorithm::SOWD { precision } => {
+            DistanceAlgorithm::Sowd { precision } => {
                 debug_assert_eq!(self.distance_type, DistanceType::Spherical);
                 crate::distance::sowd::sowd_pair_value_with_scratch(
                     traj1, traj2, precision, scratch,
-                )
+                )?
             }
-        }
+        };
+        validation::finite(value)
     }
 }

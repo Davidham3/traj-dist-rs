@@ -15,6 +15,6 @@ pub fn assert_valid_distance(distance: f64) {
 }
 
 /// Assert that a DpResult is valid
-pub fn assert_valid_dp_result(result: &traj_dist_rs::distance::DpResult) {
+pub fn assert_valid_dp_result(result: &traj_dist_rs::DpResult) {
     assert_valid_distance(result.distance);
 }

@@ -23,12 +23,9 @@ use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 ///   - `matrix`: flat row-major numpy array of length n0*n1 if use_full_matrix=True, else None
 ///
 /// # Notes
-/// - Trajectories that contribute no segment (a single point, or points that all
-///   coincide with their predecessor) return the exact f64::MAX sentinel
-///   (1.7976931348623157e+308) with `matrix=None`: the DP scores are normalised by
-///   the combined length of both trajectories, which is zero there. This is the
-///   same signal SSPD uses for "segment-based measure with no segments". The
-///   spherical branch follows the same contract, measured on great-circle edges
+/// - Both trajectories must contain at least two points.
+/// - If both trajectories are stationary, the distance is the point distance
+///   under the selected geometry and `matrix` is `None`.
 ///
 /// # Examples
 /// ```python
@@ -79,12 +76,12 @@ pub fn edwp<'py>(
         )?;
     }
 
-    let result = crate::distance::edwp::edwp_with_distance_type(
+    let result = crate::edwp(
         &traj1,
         &traj2,
-        use_full_matrix,
         distance_type,
-    );
+        crate::binding::dp_output(use_full_matrix),
+    )?;
 
     Ok(PyDpResult { inner: result })
 }

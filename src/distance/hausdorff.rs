@@ -42,9 +42,9 @@ use crate::traits::{AsCoord, CoordSequence};
 /// # Returns
 ///
 /// Returns the directed Hausdorff distance from t1 to t2
-fn directed_hausdorff<T: CoordSequence>(
+fn directed_hausdorff<T: CoordSequence, U: CoordSequence>(
     t1: &T,
-    t2: &T,
+    t2: &U,
     mdist: &[f64],
     t2_dist: &[f64],
     dist_type: DistanceType,
@@ -123,39 +123,8 @@ fn directed_hausdorff_spherical_cached(
     dh
 }
 
-/// Hausdorff distance between two trajectories using specified distance type
-///
-/// Computes the Hausdorff distance between two trajectories using the specified
-/// distance type (Euclidean or Spherical). The Hausdorff distance is defined as
-/// the maximum of all distances from a point in one trajectory to the closest point in the other trajectory.
-///
-/// # Arguments
-///
-/// * `t1` - The first trajectory to compare
-/// * `t2` - The second trajectory to compare
-/// * `dist_type` - The type of distance to use (Euclidean or Spherical)
-///
-/// # Type Parameters
-///
-/// * `T` - A type that implements the `CoordSequence` trait
-///
-/// # Returns
-///
-/// Returns the Hausdorff distance between the two trajectories, or `f64::MAX` if either trajectory is empty
-///
-/// # Example
-///
-/// ```rust
-/// use traj_dist_rs::distance::hausdorff::hausdorff;
-/// use traj_dist_rs::distance::distance_type::DistanceType;
-///
-/// let traj1 = vec![[0.0, 0.0], [1.0, 1.0]];
-/// let traj2 = vec![[0.0, 1.0], [1.0, 0.0]];
-///
-/// let distance = hausdorff(&traj1, &traj2, DistanceType::Euclidean);
-/// println!("Hausdorff distance: {}", distance);
-/// ```
-pub fn hausdorff<T: CoordSequence>(t1: &T, t2: &T, dist_type: DistanceType) -> f64
+#[cfg(test)]
+fn hausdorff<T: CoordSequence>(t1: &T, t2: &T, dist_type: DistanceType) -> f64
 where
     T::Coord: AsCoord,
 {
@@ -163,9 +132,9 @@ where
     hausdorff_with_scratch(t1, t2, dist_type, &mut scratch)
 }
 
-pub(crate) fn hausdorff_with_scratch<T: CoordSequence>(
+pub(crate) fn hausdorff_with_scratch<T: CoordSequence, U: CoordSequence>(
     t1: &T,
-    t2: &T,
+    t2: &U,
     dist_type: DistanceType,
     scratch: &mut Scratch,
 ) -> f64
@@ -174,19 +143,6 @@ where
 {
     let l_t1 = t1.len();
     let l_t2 = t2.len();
-
-    // Uniform degenerate-input policy: NaN coordinates -> NaN, infinite
-    // coordinates -> INFINITY (max over non-finite pairwise distances).
-    if let Some(v) = crate::distance::base::nonfinite_value(t1)
-        .merge(crate::distance::base::nonfinite_value(t2))
-        .short_circuit()
-    {
-        return v;
-    }
-
-    if l_t1 == 0 || l_t2 == 0 {
-        return f64::MAX;
-    }
 
     match dist_type {
         DistanceType::Euclidean => {

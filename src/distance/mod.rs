@@ -6,7 +6,7 @@
 //!
 //! ## Available Algorithms
 //!
-//! - `discret_frechet`: Discrete Fréchet distance calculation
+//! - `discrete_frechet`: Discrete Fréchet distance calculation
 //! - `frechet`: Fréchet distance calculation
 //! - `dtw`: Dynamic Time Warping distance calculation
 //! - `edwp`: Edit Distance with Projections calculation
@@ -27,7 +27,9 @@
 /// Result type for dynamic programming based distance algorithms
 ///
 /// Contains the computed distance and optionally the full DP matrix.
-/// The matrix is flattened as a 1D vector in row-major order.
+/// The matrix is flattened as a 1D vector in row-major order. It contains DP
+/// state, not input point costs. Boundary and intermediate cells need not be
+/// finite even if the scalar distance is finite.
 ///
 /// Unlike [`TrajDistError`](crate::TrajDistError) and
 /// [`DistanceAlgorithm`](crate::DistanceAlgorithm),
@@ -68,21 +70,37 @@ impl DpResult {
     }
 }
 
-pub mod base;
-pub mod batch;
-pub mod discret_frechet;
-pub mod distance_type;
-pub mod dtw;
-pub mod edr;
-pub mod edwp;
-pub mod erp;
-pub mod euclidean;
-pub mod frechet;
+pub(crate) mod api;
+pub(crate) mod base;
+pub(crate) mod batch;
+pub(crate) mod discrete_frechet;
+pub(crate) mod distance_type;
+pub(crate) mod dtw;
+pub(crate) mod edr;
+pub(crate) mod edwp;
+pub(crate) mod erp;
+pub(crate) mod euclidean;
+pub(crate) mod frechet;
 mod geohash;
-pub mod hausdorff;
-pub mod lcss;
-pub mod scratch;
-pub mod sowd;
-pub mod spherical;
-pub mod sspd;
-pub mod utils;
+pub(crate) mod hausdorff;
+pub(crate) mod lcss;
+pub(crate) mod scratch;
+pub(crate) mod sowd;
+pub(crate) mod spherical;
+pub(crate) mod sspd;
+#[cfg(test)]
+mod utils;
+mod validation;
+
+/// Select whether to return only the scalar distance or also the full DP table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DpOutput {
+    DistanceOnly,
+    WithMatrix,
+}
+
+impl DpOutput {
+    pub(crate) fn has_matrix(self) -> bool {
+        self == Self::WithMatrix
+    }
+}

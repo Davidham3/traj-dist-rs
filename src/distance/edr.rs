@@ -60,9 +60,6 @@ fn edr_dp<D: DistanceCalculator>(
     base: BaseInit,
     match_lte: bool,
 ) -> crate::distance::DpResult {
-    if let Some(v) = crate::distance::base::dp_degenerate_guard(calculator, 1.0) {
-        return v;
-    }
     let n0 = calculator.len_seq1();
     let n1 = calculator.len_seq2();
 
@@ -167,9 +164,9 @@ fn edr_rolling_core<'a, D: DistanceCalculator>(
     prev_row[n1] / max_len as f64
 }
 
-fn edr_dp_with_scratch<T: CoordSequence>(
+fn edr_dp_with_scratch<T: CoordSequence, U: CoordSequence>(
     traj1: &T,
-    traj2: &T,
+    traj2: &U,
     distance_type: DistanceType,
     eps: f64,
     base: BaseInit,
@@ -186,9 +183,6 @@ where
         ..
     } = scratch;
     let calculator = trajectory_calculator(traj1, traj2, distance_type, cache1, cache2);
-    if let Some(v) = crate::distance::base::dp_degenerate_guard(&calculator, 1.0) {
-        return v;
-    }
     let width = calculator.len_seq2() + 1;
     let (prev_row, curr_row) = f64_rows_pair(dp_rows, width);
     crate::distance::DpResult::new(edr_rolling_core(
@@ -201,9 +195,9 @@ where
     ))
 }
 
-pub(crate) fn edr_with_scratch<T: CoordSequence>(
+pub(crate) fn edr_with_scratch<T: CoordSequence, U: CoordSequence>(
     traj1: &T,
-    traj2: &T,
+    traj2: &U,
     distance_type: DistanceType,
     eps: f64,
     scratch: &mut Scratch,
@@ -222,9 +216,9 @@ where
     )
 }
 
-pub(crate) fn edr_compat_traj_dist_with_scratch<T: CoordSequence>(
+pub(crate) fn edr_compat_traj_dist_with_scratch<T: CoordSequence, U: CoordSequence>(
     traj1: &T,
-    traj2: &T,
+    traj2: &U,
     distance_type: DistanceType,
     eps: f64,
     scratch: &mut Scratch,
@@ -243,44 +237,7 @@ where
     )
 }
 
-/// Paper-faithful EDR (Edit Distance on Real sequence) distance
-///
-/// Implements Chen et al. (SIGMOD 2005, Definition 2): the DP base case is
-/// `pi[i][0] = i`, `pi[0][j] = j`, two points match when their distance is
-/// `<= eps`, and the raw edit count is normalized by `max(n, m)`.
-///
-/// Note: the original traj-dist library uses a different convention
-/// (zero-initialized boundaries and strict `<` matching), which makes
-/// skipping leading points free and can return smaller values. Use
-/// [`edr_compat_traj_dist`] to reproduce that behavior exactly.
-///
-/// # Arguments:
-///
-/// * `calculator` - A distance calculator that implements the `DistanceCalculator` trait
-/// * `eps` - The distance threshold for considering two points as matching
-/// * `use_full_matrix` - If true, compute and return the full DP matrix;
-///   if false (default), return None for the matrix to save space
-///
-/// # Returns
-///
-/// Returns a `DpResult` containing the EDR distance (value between 0 and 1) and optionally the full DP matrix.
-/// If either trajectory is empty, returns `DpResult` with 1.0 as distance and `None` as matrix.
-///
-/// # Example
-///
-/// ```rust
-/// use traj_dist_rs::distance::edr::edr;
-/// use traj_dist_rs::distance::base::{DistanceCalculator, TrajectoryCalculator};
-/// use traj_dist_rs::distance::distance_type::DistanceType;
-///
-/// let traj1 = vec![[0.0, 0.0], [1.0, 1.0]];
-/// let traj2 = vec![[0.0, 0.1], [1.0, 1.1]];
-///
-/// let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-/// let result = edr(&calculator, 0.5, false);
-/// println!("EDR distance: {}", result.distance);
-/// ```
-pub fn edr<D: DistanceCalculator>(
+pub(crate) fn edr<D: DistanceCalculator>(
     calculator: &D,
     eps: f64,
     use_full_matrix: bool,
@@ -288,41 +245,7 @@ pub fn edr<D: DistanceCalculator>(
     edr_dp(calculator, eps, use_full_matrix, BaseInit::Index, true)
 }
 
-/// traj-dist compatible EDR distance (zero-initialized boundary, strict `<`)
-///
-/// Bug-for-bug compatible with the original traj-dist implementation: the
-/// first row and column of the DP matrix are initialized to 0 (so dropping
-/// leading points costs nothing) and two points match only when their
-/// distance is strictly less than `eps`. Values may be smaller than the
-/// paper-faithful [`edr`].
-///
-/// # Arguments
-///
-/// * `calculator` - A distance calculator that implements the `DistanceCalculator` trait
-/// * `eps` - The distance threshold for considering two points as matching
-/// * `use_full_matrix` - If true, compute and return the full DP matrix;
-///   if false (default), return None for the matrix to save space
-///
-/// # Returns
-///
-/// Returns a `DpResult` containing the EDR distance (value between 0 and 1) and optionally the full DP matrix.
-/// If either trajectory is empty, returns `DpResult` with 1.0 as distance and `None` as matrix.
-///
-/// # Example
-///
-/// ```rust
-/// use traj_dist_rs::distance::edr::edr_compat_traj_dist;
-/// use traj_dist_rs::distance::base::{DistanceCalculator, TrajectoryCalculator};
-/// use traj_dist_rs::distance::distance_type::DistanceType;
-///
-/// let traj1 = vec![[0.0, 0.0], [10.0, 0.0], [11.0, 0.0]];
-/// let traj2 = vec![[10.0, 0.0], [11.0, 0.0]];
-///
-/// let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-/// let result = edr_compat_traj_dist(&calculator, 0.5, false);
-/// println!("compat EDR distance (leading point is free): {}", result.distance);
-/// ```
-pub fn edr_compat_traj_dist<D: DistanceCalculator>(
+pub(crate) fn edr_compat_traj_dist<D: DistanceCalculator>(
     calculator: &D,
     eps: f64,
     use_full_matrix: bool,
@@ -412,15 +335,6 @@ mod tests {
     }
 
     #[test]
-    fn test_edr_paper_empty_returns_one() {
-        let t0: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
-        let t1: Vec<[f64; 2]> = vec![];
-        let calculator = TrajectoryCalculator::new(&t0, &t1, DistanceType::Euclidean);
-        let result = edr(&calculator, 1.0, false);
-        assert_eq!(result.distance, 1.0);
-    }
-
-    #[test]
     fn test_edr_paper_identical_is_zero_and_symmetric() {
         let t0: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0], [3.0, 1.0]];
         let t1: Vec<[f64; 2]> = vec![[0.0, 0.5], [1.0, 1.5], [3.0, 1.5]];
@@ -476,21 +390,6 @@ mod tests {
         let result_large = edr(&calc_large, 1000.0, false);
 
         assert!(result_large.distance <= result_small.distance);
-    }
-
-    #[test]
-    fn test_edr_euclidean_empty() {
-        let t0: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
-        let t1: Vec<[f64; 2]> = vec![];
-        let eps = 1.0;
-
-        let calculator = TrajectoryCalculator::new(&t0, &t1, DistanceType::Euclidean);
-        let result = edr(&calculator, eps, false);
-        println!(
-            "EDR Euclidean distance for empty trajectory: {}",
-            result.distance
-        );
-        assert_eq!(result.distance, 1.0);
     }
 
     #[test]

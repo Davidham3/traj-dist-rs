@@ -22,9 +22,7 @@
 //! concurrent calls. That is `py_tests/test_free_threaded.py`, which needs an
 //! interpreter built with `Py_GIL_DISABLED=1`.
 
-use traj_dist_rs::Scratch;
-use traj_dist_rs::distance::DpResult;
-use traj_dist_rs::distance::batch::{DistanceAlgorithm, DistanceType, Metric, pdist};
+use traj_dist_rs::{DistanceAlgorithm, DistanceType, DpResult, Metric, Scratch, pdist};
 
 fn assert_send_sync<T: Send + Sync>() {}
 fn assert_send<T: Send>() {}
@@ -51,7 +49,7 @@ fn scratch_is_send_but_not_shared() {
 
 #[test]
 fn one_metric_serves_threads_each_with_own_scratch() {
-    let metric = Metric::new(DistanceAlgorithm::DTW, DistanceType::Euclidean)
+    let metric = Metric::new(DistanceAlgorithm::Dtw, DistanceType::Euclidean)
         .expect("DTW/Euclidean is a valid combination");
     let a: Vec<[f64; 2]> = (0..12).map(|i| [i as f64 * 0.1, i as f64 * 0.2]).collect();
     let b: Vec<[f64; 2]> = (0..9).map(|i| [i as f64 * 0.15, i as f64 * 0.1]).collect();
@@ -75,7 +73,7 @@ fn one_metric_can_serve_many_callers_at_once() {
     // `Sync` is what lets a single `Metric` serve concurrent `pdist` calls.
     // Exercise it with real threads: the closures borrow the metric instead of
     // cloning it, so the body only compiles and runs while `Metric: Sync`.
-    let metric = Metric::new(DistanceAlgorithm::DTW, DistanceType::Euclidean)
+    let metric = Metric::new(DistanceAlgorithm::Dtw, DistanceType::Euclidean)
         .expect("DTW/Euclidean is a valid combination");
 
     let trajectories: Vec<Vec<[f64; 2]>> = (0..8)
@@ -86,7 +84,12 @@ fn one_metric_can_serve_many_callers_at_once() {
         })
         .collect();
 
-    let expected = pdist(&trajectories, &metric, false, false).expect("sequential pdist");
+    let expected = pdist(
+        &trajectories,
+        &metric,
+        traj_dist_rs::BatchOptions::default(),
+    )
+    .expect("sequential pdist");
 
     // Scoped threads: they borrow `metric` and `trajectories`, which is the whole
     // point, and `scope` joins them before those borrows can end.
@@ -94,7 +97,12 @@ fn one_metric_can_serve_many_callers_at_once() {
         let handles: Vec<_> = (0..4)
             .map(|_| {
                 scope.spawn(|| {
-                    pdist(&trajectories, &metric, false, false).expect("concurrent pdist")
+                    pdist(
+                        &trajectories,
+                        &metric,
+                        traj_dist_rs::BatchOptions::default(),
+                    )
+                    .expect("concurrent pdist")
                 })
             })
             .collect();
@@ -116,13 +124,13 @@ fn hyperparameters_are_frozen_at_construction() {
     // there is. This is the reason no lock is needed to share one across threads.
     fn eps(metric: &Metric) -> f64 {
         match metric.algorithm() {
-            DistanceAlgorithm::LCSS { eps } => eps,
+            DistanceAlgorithm::Lcss { eps } => eps,
             other => panic!("expected an LCSS metric, got {other:?}"),
         }
     }
 
     let metric = Metric::new(
-        DistanceAlgorithm::LCSS { eps: 5.0 },
+        DistanceAlgorithm::Lcss { eps: 5.0 },
         DistanceType::Euclidean,
     )
     .expect("LCSS/Euclidean is a valid combination");

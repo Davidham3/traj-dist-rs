@@ -41,7 +41,7 @@ impl AsCoord for SoACoord {
 /// ## Example
 ///
 /// ```rust
-/// use traj_dist_rs::traits::{SoACoords, CoordSequence, AsCoord};
+/// use traj_dist_rs::{SoACoords, CoordSequence, AsCoord};
 ///
 /// // Two lines sharing one coordinate buffer pair, as in a GeoArrow chunk.
 /// let x = vec![0.0, 1.0, 2.0, 0.0, 1.0, 2.0];

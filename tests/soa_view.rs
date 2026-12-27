@@ -5,13 +5,10 @@
 //! consumers like GeoPolars can feed trajectories without copying points
 //! into `Vec<[f64; 2]>`.
 
-use traj_dist_rs::DistanceType;
-use traj_dist_rs::distance::base::TrajectoryCalculator;
-use traj_dist_rs::distance::batch::{DistanceAlgorithm, Metric, cdist, pdist};
-use traj_dist_rs::distance::dtw::dtw;
-use traj_dist_rs::distance::hausdorff::hausdorff;
-use traj_dist_rs::distance::sspd::sspd;
-use traj_dist_rs::traits::{AsCoord, CoordSequence, SoACoords};
+use traj_dist_rs::{
+    AsCoord, CoordSequence, DistanceAlgorithm, DistanceType, Metric, SoACoords, cdist, dtw,
+    hausdorff, pdist, sspd,
+};
 
 /// Shared buffer mimicking a GeoArrow chunk: several lines share one
 /// x/y buffer pair, each line owns a half-open vertex range.
@@ -88,14 +85,20 @@ fn soa_view_unused_suffix() {
     let views = SoACoords::from_ranges(&x, &y, &[0, 3, 6, 8]);
     let sparse = SoACoords::from_ranges(&x, &y, &[0, 3, 6, 7]);
     let dist_views = dtw(
-        &TrajectoryCalculator::new(&views[0], &sparse[2], DistanceType::Euclidean),
-        false,
-    );
+        &views[0],
+        &sparse[2],
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
     let ref_traj: Vec<[f64; 2]> = vec![[5.0, 5.0]];
     let dist_ref = dtw(
-        &TrajectoryCalculator::new(&aos_equivalent(0), &ref_traj, DistanceType::Euclidean),
-        false,
-    );
+        &aos_equivalent(0),
+        &ref_traj,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
     assert_eq!(dist_views.distance, dist_ref.distance);
 }
 
@@ -108,10 +111,13 @@ fn soa_distances_match_aos() {
     let a1 = aos_equivalent(1);
 
     for dt in [DistanceType::Euclidean, DistanceType::Spherical] {
-        assert_eq!(sspd(&v0, &v1, dt), sspd(&a0, &a1, dt));
-        assert_eq!(hausdorff(&v0, &v1, dt), hausdorff(&a0, &a1, dt));
-        let d_soa = dtw(&TrajectoryCalculator::new(&v0, &v1, dt), false);
-        let d_aos = dtw(&TrajectoryCalculator::new(&a0, &a1, dt), false);
+        assert_eq!(sspd(&v0, &v1, dt).unwrap(), sspd(&a0, &a1, dt).unwrap());
+        assert_eq!(
+            hausdorff(&v0, &v1, dt).unwrap(),
+            hausdorff(&a0, &a1, dt).unwrap()
+        );
+        let d_soa = dtw(&v0, &v1, dt, traj_dist_rs::DpOutput::DistanceOnly).unwrap();
+        let d_aos = dtw(&a0, &a1, dt, traj_dist_rs::DpOutput::DistanceOnly).unwrap();
         assert_eq!(d_soa.distance, d_aos.distance);
     }
 }
@@ -123,14 +129,20 @@ fn soa_pdist_cdist_match_aos() {
     let aos: Vec<Vec<[f64; 2]>> = (0..3).map(aos_equivalent).collect();
 
     for type_d in [DistanceType::Euclidean, DistanceType::Spherical] {
-        let metric = Metric::new(DistanceAlgorithm::DTW, type_d).unwrap();
+        let metric = Metric::new(DistanceAlgorithm::Dtw, type_d).unwrap();
 
-        let p_soa = pdist(&views, &metric, false, false).unwrap();
-        let p_aos = pdist(&aos, &metric, false, false).unwrap();
+        let p_soa = pdist(&views, &metric, traj_dist_rs::BatchOptions::default()).unwrap();
+        let p_aos = pdist(&aos, &metric, traj_dist_rs::BatchOptions::default()).unwrap();
         assert_eq!(p_soa, p_aos);
 
-        let c_soa = cdist(&views, &views, &metric, false, false).unwrap();
-        let c_aos = cdist(&aos, &aos, &metric, false, false).unwrap();
+        let c_soa = cdist(
+            &views,
+            &views,
+            &metric,
+            traj_dist_rs::BatchOptions::default(),
+        )
+        .unwrap();
+        let c_aos = cdist(&aos, &aos, &metric, traj_dist_rs::BatchOptions::default()).unwrap();
         assert_eq!(c_soa, c_aos);
     }
 }
@@ -140,9 +152,17 @@ fn soa_pdist_cdist_match_aos() {
 fn soa_pdist_parallel_matches_serial() {
     let (x, y) = sample_buffers();
     let views = SoACoords::from_ranges(&x, &y, &[0, 3, 6, 8]);
-    let metric = Metric::new(DistanceAlgorithm::SSPD, DistanceType::Euclidean).unwrap();
-    let serial = pdist(&views, &metric, false, false).unwrap();
-    let parallel = pdist(&views, &metric, true, false).unwrap();
+    let metric = Metric::new(DistanceAlgorithm::Sspd, DistanceType::Euclidean).unwrap();
+    let serial = pdist(&views, &metric, traj_dist_rs::BatchOptions::default()).unwrap();
+    let parallel = pdist(
+        &views,
+        &metric,
+        traj_dist_rs::BatchOptions {
+            parallel: true,
+            show_progress: false,
+        },
+    )
+    .unwrap();
     assert_eq!(serial, parallel);
 }
 

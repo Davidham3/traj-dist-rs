@@ -12,65 +12,17 @@ use crate::distance::scratch::{Scratch, f64_rows_pair, f64_slice, rows_pair};
 use crate::distance::spherical::{great_circle_distance, project_point_to_segment_spherical};
 use crate::traits::{AsCoord, CoordSequence};
 
-/// Compute EDwP distance between two trajectories
-///
-/// # Arguments
-///
-/// * `traj1` - First trajectory
-/// * `traj2` - Second trajectory
-/// * `use_full_matrix` - If true, return the full DP matrix; if false, use rolling array optimization
-///
-/// # Returns
-///
-/// A `DpResult` containing the distance and optionally the full DP matrix.
-///
-/// Degenerate inputs return the exact `f64::MAX` sentinel with no matrix:
-/// an empty trajectory, or a pair where neither trajectory contributes a
-/// segment (the length that normalises the DP scores would be zero).
-///
-/// # Examples
-///
-/// ```rust
-/// use traj_dist_rs::distance::edwp::edwp;
-///
-/// let traj1 = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]];
-/// let traj2 = vec![[0.1, 0.1], [1.1, 1.1], [2.1, 2.1]];
-///
-/// let result = edwp(&traj1, &traj2, false);
-/// println!("EDwP distance: {}", result.distance);
-/// ```
-pub fn edwp<T: CoordSequence>(traj1: &T, traj2: &T, use_full_matrix: bool) -> DpResult
+#[cfg(test)]
+fn edwp<T: CoordSequence>(traj1: &T, traj2: &T, use_full_matrix: bool) -> DpResult
 where
     T::Coord: AsCoord,
 {
     edwp_with_distance_type(traj1, traj2, use_full_matrix, DistanceType::Euclidean)
 }
 
-/// EDwP between two trajectories under an explicit distance type.
-///
-/// `Spherical` swaps every kernel of the DP for its great-circle counterpart:
-/// edge lengths, point-to-point scores and the point-to-segment projection
-/// (along/cross-track foot point on the arc, clamped to the arc exactly like
-/// the Euclidean `t < 0 || t > 1` rule — no snap band on either side).
-/// Degenerate inputs follow the same contract as the Euclidean branch:
-/// empty trajectory or no segment anywhere -> `f64::MAX`; NaN -> NaN;
-/// infinite -> Infinity.
-///
-/// # Examples
-///
-/// ```rust
-/// use traj_dist_rs::distance::edwp::edwp_with_distance_type;
-/// use traj_dist_rs::distance::distance_type::DistanceType;
-///
-/// let traj1 = vec![[0.000, 0.000], [0.010, 0.005], [0.020, 0.000]];
-/// let traj2 = vec![[0.001, 0.001], [0.011, 0.006], [0.021, 0.002]];
-///
-/// let result = edwp_with_distance_type(&traj1, &traj2, false, DistanceType::Spherical);
-/// println!("Spherical EDwP distance: {}", result.distance);
-/// ```
-pub fn edwp_with_distance_type<T: CoordSequence>(
+pub(crate) fn edwp_with_distance_type<T: CoordSequence, U: CoordSequence>(
     traj1: &T,
-    traj2: &T,
+    traj2: &U,
     use_full_matrix: bool,
     distance_type: DistanceType,
 ) -> DpResult
@@ -89,66 +41,53 @@ where
     }
 }
 
-/// Shared degenerate-input prologue for the EDwP entry points.
-fn edwp_degenerate<T: CoordSequence>(
+/// The normalization is undefined when both curves have zero length.
+fn edwp_degenerate<T: CoordSequence, U: CoordSequence>(
     traj1: &T,
-    traj2: &T,
+    traj2: &U,
     distance_type: DistanceType,
-) -> Option<DpResult>
-where
-    T::Coord: AsCoord,
-{
-    let t1_len = traj1.len();
-    let t2_len = traj2.len();
-
-    // Uniform degenerate-input policy: NaN coordinates -> NaN, infinite
-    // coordinates -> INFINITY, instead of the MAX / 0.5 artifacts the
-    // comparisons used to produce.
-    if let Some(v) = crate::distance::base::nonfinite_value(traj1)
-        .merge(crate::distance::base::nonfinite_value(traj2))
-        .short_circuit()
-    {
-        return Some(DpResult::new(v));
+) -> Option<DpResult> {
+    fn length(traj: &impl CoordSequence, distance_type: DistanceType) -> f64 {
+        (0..traj.len().saturating_sub(1))
+            .map(|i| dist_fn(distance_type, &traj.get(i), &traj.get(i + 1)))
+            .sum()
     }
-
-    // Handle edge cases
-    if t1_len == 0 || t2_len == 0 {
-        return Some(DpResult {
-            distance: f64::MAX,
-            matrix: None,
-        });
+    let total = length(traj1, distance_type) + length(traj2, distance_type);
+    if total == 0.0 {
+        // The point kernels square deltas; a moving path can underflow to
+        // zero. Only use the stationary shortcut if the positions coincide.
+        fn stationary(traj: &impl CoordSequence, model: DistanceType) -> bool {
+            let origin = traj.get(0);
+            let (x, y) = (origin.x(), origin.y());
+            (1..traj.len()).all(|i| {
+                let point = traj.get(i);
+                if point.y() != y {
+                    return false;
+                }
+                let other_x = point.x();
+                x == other_x
+                    || (model == DistanceType::Spherical
+                        && (y.abs() == 90.0 || (other_x - x) % 360.0 == 0.0))
+            })
+        }
+        let distance = if stationary(traj1, distance_type) && stationary(traj2, distance_type) {
+            dist_fn(distance_type, &traj1.get(0), &traj2.get(0))
+        } else {
+            // Checked coordinate and Metric paths convert this undefined
+            // normalization into TrajDistError::NonFiniteResult.
+            f64::NAN
+        };
+        Some(DpResult::new(distance))
+    } else if !total.is_finite() {
+        Some(DpResult::new(total))
+    } else {
+        None
     }
-
-    // Degenerate guard: every DP score is normalised by the combined length of
-    // both trajectories, so when neither side contributes a segment (single-point
-    // and/or all-duplicate-point trajectories) that sum is exactly 0.0 and the
-    // divisions produce `0 / 0` NaN or a spurious 0.0. A 0.0 would report two
-    // *different* trajectories as identical, which is worse than a sentinel.
-    //
-    // The published boundary policy of this library says the segment-based measures
-    // (SSPD and EDwP) answer with the exact `f64::MAX` sentinel when a trajectory
-    // has fewer than two points; the `0.0` path contradicted that policy. The
-    // short-circuit lives in the public entry point so the full-matrix and
-    // rolling-array modes cannot drift apart.
-    //
-    // An internal design note for EDwP specified `0.0` for this case. The sentinel
-    // is a deliberate divergence from it: `0.0` is what this library returns for
-    // "identical", so handing it out for a pair that cannot be measured at all
-    // reports two different trajectories as identical, and a caller comparing
-    // distances cannot tell that apart from a real match.
-    if combined_length(traj1, traj2, distance_type) == 0.0 {
-        return Some(DpResult {
-            distance: f64::MAX,
-            matrix: None,
-        });
-    }
-
-    None
 }
 
-pub(crate) fn edwp_with_scratch<T: CoordSequence>(
+pub(crate) fn edwp_with_scratch<T: CoordSequence, U: CoordSequence>(
     traj1: &T,
-    traj2: &T,
+    traj2: &U,
     distance_type: DistanceType,
     scratch: &mut Scratch,
 ) -> DpResult
@@ -188,30 +127,15 @@ fn project_fn<C: AsCoord, D: AsCoord, E: AsCoord>(
     }
 }
 
-/// Sum of all edge lengths of both trajectories.
-///
-/// Exactly `0.0` when neither trajectory contributes a segment, i.e. when every
-/// point of both trajectories coincides with its predecessor. A trajectory with
-/// fewer than two points contributes `0.0` by definition.
-fn combined_length<T: CoordSequence>(traj1: &T, traj2: &T, distance_type: DistanceType) -> f64
-where
-    T::Coord: AsCoord,
-{
-    [traj1, traj2]
-        .into_iter()
-        .map(|traj| {
-            (0..traj.len().saturating_sub(1))
-                .map(|i| dist_fn(distance_type, &traj.get(i), &traj.get(i + 1)))
-                .sum::<f64>()
-        })
-        .sum()
-}
-
 /// EDwP with full matrix computation
 ///
 /// This version computes and stores the full DP matrix, which is useful for
 /// debugging and analysis but uses O(n*m) memory.
-fn edwp_full_matrix<T: CoordSequence>(traj1: &T, traj2: &T, distance_type: DistanceType) -> DpResult
+fn edwp_full_matrix<T: CoordSequence, U: CoordSequence>(
+    traj1: &T,
+    traj2: &U,
+    distance_type: DistanceType,
+) -> DpResult
 where
     T::Coord: AsCoord,
 {
@@ -250,10 +174,10 @@ where
     // Fill DP matrix
     for i in 1..t1_len {
         for j in 1..t2_len {
-            let mut row_delta = f64::MAX;
-            let mut col_delta = f64::MAX;
-            let mut row_spatial_score = f64::MAX;
-            let mut col_spatial_score = f64::MAX;
+            let mut row_delta = f64::INFINITY;
+            let mut col_delta = f64::INFINITY;
+            let mut row_spatial_score = f64::INFINITY;
+            let mut col_spatial_score = f64::INFINITY;
             let mut t1_insert: Option<(f64, f64)> = None;
             let mut t2_insert: Option<(f64, f64)> = None;
 
@@ -374,9 +298,9 @@ where
 /// This version uses O(min(n,m)) memory by only keeping the previous row
 /// of the DP matrix. This is the recommended version for production use.
 #[allow(clippy::too_many_arguments)]
-fn edwp_rolling_core<'a, T: CoordSequence>(
+fn edwp_rolling_core<'a, T: CoordSequence, U: CoordSequence>(
     traj1: &T,
-    traj2: &T,
+    traj2: &U,
     distance_type: DistanceType,
     t1_edge_length: &[f64],
     t2_edge_length: &[f64],
@@ -413,10 +337,10 @@ where
         curr_value[0] = f64::MAX;
 
         for j in 1..t2_len {
-            let mut row_delta = f64::MAX;
-            let mut col_delta = f64::MAX;
-            let mut row_spatial_score = f64::MAX;
-            let mut col_spatial_score = f64::MAX;
+            let mut row_delta = f64::INFINITY;
+            let mut col_delta = f64::INFINITY;
+            let mut row_spatial_score = f64::INFINITY;
+            let mut col_spatial_score = f64::INFINITY;
             let mut t1_insert: Option<(f64, f64)> = None;
             let mut t2_insert: Option<(f64, f64)> = None;
 
@@ -529,9 +453,9 @@ where
     prev_value[t2_len - 1]
 }
 
-fn edwp_rolling_array_with_scratch<T: CoordSequence>(
+fn edwp_rolling_array_with_scratch<T: CoordSequence, U: CoordSequence>(
     traj1: &T,
-    traj2: &T,
+    traj2: &U,
     distance_type: DistanceType,
     scratch: &mut Scratch,
 ) -> DpResult
@@ -610,71 +534,6 @@ mod tests {
 
         let result = edwp(&traj1, &traj1, false);
         assert!(result.distance < 1e-6);
-    }
-
-    #[test]
-    fn test_edwp_empty() {
-        let traj1 = vec![[0.0, 0.0], [1.0, 1.0]];
-        let traj2: Vec<[f64; 2]> = vec![];
-
-        let result = edwp(&traj1, &traj2, false);
-        assert_eq!(result.distance, f64::MAX);
-    }
-
-    #[test]
-    fn test_edwp_single_point() {
-        let traj1 = vec![[0.0, 0.0]];
-        let traj2 = vec![[1.0, 1.0]];
-
-        let result = edwp(&traj1, &traj2, false);
-        // A one-point trajectory contributes no segment, so the length that
-        // normalises the DP scores is 0: the exact f64::MAX sentinel, the same
-        // contract SSPD uses for "segment-based measure with no segments".
-        // It used to be 0.0, which made two *different* trajectories report the
-        // same distance as identical ones.
-        assert_eq!(result.distance, f64::MAX);
-        assert!(result.matrix.is_none());
-    }
-
-    #[test]
-    fn test_edwp_zero_total_length_returns_sentinel() {
-        // Every point of both trajectories coincides with its predecessor, so
-        // total_length is exactly 0.0. Before the guard these inputs produced
-        // MAX for one shape and NaN for another.
-        let cases = vec![
-            (vec![[1.0, 2.0]], vec![[4.0, 6.0]]),
-            (vec![[1.0, 1.0]], vec![[1.0, 1.0]]),
-            (vec![[1.0, 1.0], [1.0, 1.0]], vec![[1.0, 1.0], [1.0, 1.0]]),
-            (vec![[1.0, 1.0], [1.0, 1.0]], vec![[2.0, 2.0], [2.0, 2.0]]),
-            (vec![[3.0, 4.0]; 5], vec![[3.0, 4.0]; 3]),
-        ];
-
-        for (traj1, traj2) in cases {
-            for use_full_matrix in [false, true] {
-                let result = edwp(&traj1, &traj2, use_full_matrix);
-                assert_eq!(
-                    result.distance,
-                    f64::MAX,
-                    "degenerate input {:?} vs {:?} (full_matrix={}) should be the \
-                     exact f64::MAX sentinel, got {}",
-                    traj1,
-                    traj2,
-                    use_full_matrix,
-                    result.distance
-                );
-                // The sentinel short-circuits, so no matrix is returned even in
-                // full-matrix mode (same as the empty-trajectory guard).
-                assert!(result.matrix.is_none());
-            }
-        }
-    }
-
-    #[test]
-    fn test_edwp_distinct_single_points_are_not_zero() {
-        // The regression this guard exists for: two different one-point
-        // trajectories must not report 0.0 (indistinguishable from "identical").
-        let result = edwp(&vec![[1.0, 2.0]], &vec![[4.0, 6.0]], false);
-        assert_ne!(result.distance, 0.0);
     }
 
     #[test]
@@ -931,55 +790,6 @@ mod tests {
         let bwd = edwp_with_distance_type(&t2, &t1, false, DistanceType::Spherical).distance;
         assert!((fwd - bwd).abs() / fwd < 1e-9, "asymmetry: {fwd} vs {bwd}");
         assert!(fwd > 0.0 && fwd.is_finite());
-    }
-
-    #[test]
-    fn test_edwp_spherical_degenerate_contract() {
-        let ok = g1();
-        let empty: Vec<[f64; 2]> = vec![];
-        let one = vec![[0.01, 0.01]];
-        let dup = vec![[0.01, 0.01], [0.01, 0.01]];
-        let nan = vec![[f64::NAN, 0.0], [0.01, 0.01]];
-        let inf = vec![[f64::INFINITY, 0.0], [0.01, 0.01]];
-
-        for other in [&empty, &one] {
-            let via_full = edwp_with_distance_type(&ok, other, true, DistanceType::Spherical);
-            let via_roll = edwp_with_distance_type(&ok, other, false, DistanceType::Spherical);
-            // Empty side, or a one-point side against a real trajectory: same
-            // sentinel contract as the Euclidean branch. An empty side returns
-            // matrix=None (early sentinel); a one-point side still runs the DP
-            // (combined length > 0), whose boundary cells carry the sentinel,
-            // exactly like the Euclidean branch.
-            assert_eq!(via_full.distance, f64::MAX);
-            assert_eq!(via_roll.distance, f64::MAX);
-            if other.is_empty() {
-                assert!(via_full.matrix.is_none());
-            } else {
-                let m = via_full
-                    .matrix
-                    .as_ref()
-                    .expect("one-point side runs the DP");
-                assert_eq!(m[m.len() - 1], f64::MAX);
-            }
-        }
-        // All-duplicate points against a real trajectory still measures (the
-        // other side contributes segments), like the Euclidean branch.
-        let dup_score = edwp_with_distance_type(&ok, &dup, false, DistanceType::Spherical).distance;
-        assert!(dup_score.is_finite() && dup_score > 0.0);
-        // One-point against one-point: no segment anywhere -> sentinel too.
-        assert_eq!(
-            edwp_with_distance_type(&one, &dup, false, DistanceType::Spherical).distance,
-            f64::MAX
-        );
-        assert!(
-            edwp_with_distance_type(&nan, &ok, false, DistanceType::Spherical)
-                .distance
-                .is_nan()
-        );
-        assert_eq!(
-            edwp_with_distance_type(&inf, &ok, false, DistanceType::Spherical).distance,
-            f64::INFINITY
-        );
     }
 
     #[test]

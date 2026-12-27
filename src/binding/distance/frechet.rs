@@ -1,5 +1,4 @@
 use crate::binding::sequence::types::PyTrajectoryType;
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 
@@ -32,8 +31,7 @@ use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 ///
 /// # Notes
 /// - Frechet distance only supports Euclidean distance (not spherical distance)
-/// - Empty trajectories return the f64::MAX sentinel (1.7976931348623157e+308),
-///   consistently with the other algorithms
+/// - Empty trajectories and non-finite coordinates raise a validation error
 /// - A one-point trajectory is measured exactly: its distance to a curve is
 ///   the farthest distance from that point to the curve
 /// - Time complexity O(n*m*log(1/tol)) per distance (~50 decision calls),
@@ -60,7 +58,7 @@ pub fn frechet(
     let traj1 = PyTrajectoryType::try_from(t1)?;
     let traj2 = PyTrajectoryType::try_from(t2)?;
 
-    Ok(crate::distance::frechet::frechet(&traj1, &traj2))
+    Ok(crate::frechet(&traj1, &traj2)?)
 }
 
 /// Decide whether the continuous Frechet distance is at most `eps`
@@ -101,33 +99,7 @@ pub fn is_frechet_distance_at_most(
 ) -> PyResult<bool> {
     let traj1 = PyTrajectoryType::try_from(t1)?;
     let traj2 = PyTrajectoryType::try_from(t2)?;
-    use crate::traits::CoordSequence;
-    // A NaN threshold makes the comparison meaningless: the kernel answers
-    // `false` for it, which is indistinguishable from a real "not within eps"
-    // and hides the caller's bug. Every other threshold-taking entry point
-    // (lcss, edr, Metric::lcss, Metric::edr) rejects a non-finite eps.
-    // A negative threshold is different: it is a well-formed question with a
-    // well-formed answer (`false`, since distances are non-negative), so it is
-    // left alone.
-    if eps.is_nan() {
-        return Err(PyValueError::new_err(
-            "eps must not be NaN: a NaN threshold makes \"is the Fréchet distance at \
-             most eps?\" unanswerable, so it is rejected rather than answered with false",
-        ));
-    }
-    if traj1.len() == 0 || traj2.len() == 0 {
-        return Err(PyValueError::new_err(
-            "is_frechet_distance_at_most requires trajectories with at least 1 point",
-        ));
-    }
-    let (a, b) = if traj1.len() <= traj2.len() {
-        (&traj1, &traj2)
-    } else {
-        (&traj2, &traj1)
-    };
-    Ok(crate::distance::frechet::is_frechet_distance_at_most(
-        a, b, eps,
-    ))
+    Ok(crate::is_frechet_distance_at_most(&traj1, &traj2, eps)?)
 }
 
 define_stub_info_gatherer!(stub_info);

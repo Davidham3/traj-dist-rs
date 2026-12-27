@@ -23,7 +23,7 @@ impl<'a> TrajectoryRef<'a> {
     pub fn new(array: PyReadonlyArray2<'a, f64>) -> Result<Self, TrajDistError> {
         let shape = array.shape();
         if shape.len() != 2 || shape[1] != 2 {
-            return Err(TrajDistError::DataConvertionError(format!(
+            return Err(TrajDistError::DataConversionError(format!(
                 "Numpy array must have a shape of (N, 2), but got {:?}",
                 shape
             )));
@@ -37,7 +37,7 @@ impl<'a> TrajectoryRef<'a> {
                 _phantom: PhantomData,
             })
         } else {
-            Err(TrajDistError::DataConvertionError(
+            Err(TrajDistError::DataConversionError(
                 "Numpy array must be contiguous (C-order)".to_string(),
             ))
         }

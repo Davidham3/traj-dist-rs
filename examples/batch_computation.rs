@@ -3,10 +3,7 @@
 //! This example demonstrates how to use batch computation functions (pdist and cdist)
 //! to efficiently calculate distances between multiple trajectories.
 
-use traj_dist_rs::distance::{
-    batch::{DistanceAlgorithm, Metric, cdist, pdist},
-    distance_type::DistanceType,
-};
+use traj_dist_rs::{DistanceAlgorithm, DistanceType, Metric, cdist, pdist};
 
 fn main() {
     println!("============================================================");
@@ -33,8 +30,15 @@ fn main() {
     println!("{}", "-".repeat(60));
 
     // Calculate pairwise distances using pdist
-    let metric = Metric::new(DistanceAlgorithm::SSPD, DistanceType::Euclidean).unwrap();
-    match pdist(&trajectories, &metric, false, true) {
+    let metric = Metric::new(DistanceAlgorithm::Sspd, DistanceType::Euclidean).unwrap();
+    match pdist(
+        &trajectories,
+        &metric,
+        traj_dist_rs::BatchOptions {
+            parallel: false,
+            show_progress: true,
+        },
+    ) {
         Ok(compressed_distances) => {
             println!(
                 "  Number of pairwise distances: {}",
@@ -70,20 +74,27 @@ fn main() {
     println!("{}", "-".repeat(60));
 
     let algorithms = vec![
-        (DistanceAlgorithm::SSPD, "SSPD"),
-        (DistanceAlgorithm::DTW, "DTW"),
+        (DistanceAlgorithm::Sspd, "SSPD"),
+        (DistanceAlgorithm::Dtw, "DTW"),
         (DistanceAlgorithm::Hausdorff, "Hausdorff"),
-        (DistanceAlgorithm::LCSS { eps: 0.1 }, "LCSS"),
-        (DistanceAlgorithm::EDR { eps: 0.1 }, "EDR"),
-        (DistanceAlgorithm::ERP { g: [0.0, 0.0] }, "ERP"),
+        (DistanceAlgorithm::Lcss { eps: 0.1 }, "LCSS"),
+        (DistanceAlgorithm::Edr { eps: 0.1 }, "EDR"),
+        (DistanceAlgorithm::Erp { g: [0.0, 0.0] }, "ERP"),
         (DistanceAlgorithm::Frechet, "Frechet"),
-        (DistanceAlgorithm::DiscretFrechet, "Discret Frechet"),
-        (DistanceAlgorithm::EDwP, "EDwP"),
+        (DistanceAlgorithm::DiscreteFrechet, "Discret Frechet"),
+        (DistanceAlgorithm::Edwp, "EDwP"),
     ];
 
     for (algorithm, name) in algorithms {
         let metric = Metric::new(algorithm, DistanceType::Euclidean).unwrap();
-        match pdist(&trajectories, &metric, false, true) {
+        match pdist(
+            &trajectories,
+            &metric,
+            traj_dist_rs::BatchOptions {
+                parallel: false,
+                show_progress: true,
+            },
+        ) {
             Ok(distances) => {
                 let mean = distances.iter().sum::<f64>() / distances.len() as f64;
                 println!(
@@ -108,8 +119,16 @@ fn main() {
     let traj_set_b: Vec<_> = trajectories.iter().skip(5).cloned().collect();
 
     // Calculate distance matrix using cdist
-    let metric = Metric::new(DistanceAlgorithm::SSPD, DistanceType::Euclidean).unwrap();
-    match cdist(&traj_set_a, &traj_set_b, &metric, false, true) {
+    let metric = Metric::new(DistanceAlgorithm::Sspd, DistanceType::Euclidean).unwrap();
+    match cdist(
+        &traj_set_a,
+        &traj_set_b,
+        &metric,
+        traj_dist_rs::BatchOptions {
+            parallel: false,
+            show_progress: true,
+        },
+    ) {
         Ok(distance_matrix) => {
             let rows = traj_set_a.len();
             let cols = traj_set_b.len();
@@ -153,8 +172,16 @@ fn main() {
         vec![[-0.1278, 51.5074], [-0.4543, 51.4700], [-0.2799, 51.5055]], // London
     ];
 
-    let metric = Metric::new(DistanceAlgorithm::SSPD, DistanceType::Spherical).unwrap();
-    match cdist(&geo_trajectories, &geo_trajectories, &metric, false, true) {
+    let metric = Metric::new(DistanceAlgorithm::Sspd, DistanceType::Spherical).unwrap();
+    match cdist(
+        &geo_trajectories,
+        &geo_trajectories,
+        &metric,
+        traj_dist_rs::BatchOptions {
+            parallel: false,
+            show_progress: true,
+        },
+    ) {
         Ok(distance_matrix) => {
             let rows = geo_trajectories.len();
             let cols = geo_trajectories.len();
@@ -180,10 +207,17 @@ fn main() {
     println!("\n5. pdist with Parallel Processing");
     println!("{}", "-".repeat(60));
 
-    let metric = Metric::new(DistanceAlgorithm::SSPD, DistanceType::Euclidean).unwrap();
+    let metric = Metric::new(DistanceAlgorithm::Sspd, DistanceType::Euclidean).unwrap();
 
     // Sequential
-    match pdist(&trajectories, &metric, false, true) {
+    match pdist(
+        &trajectories,
+        &metric,
+        traj_dist_rs::BatchOptions {
+            parallel: false,
+            show_progress: true,
+        },
+    ) {
         Ok(distances) => {
             println!("  Sequential: {} distances computed", distances.len());
         }
@@ -193,7 +227,14 @@ fn main() {
     }
 
     // Parallel
-    match pdist(&trajectories, &metric, true, true) {
+    match pdist(
+        &trajectories,
+        &metric,
+        traj_dist_rs::BatchOptions {
+            parallel: true,
+            show_progress: true,
+        },
+    ) {
         Ok(distances) => {
             println!("  Parallel: {} distances computed", distances.len());
         }
@@ -206,10 +247,18 @@ fn main() {
     println!("\n6. cdist with Parallel Processing");
     println!("{}", "-".repeat(60));
 
-    let metric = Metric::new(DistanceAlgorithm::DTW, DistanceType::Euclidean).unwrap();
+    let metric = Metric::new(DistanceAlgorithm::Dtw, DistanceType::Euclidean).unwrap();
 
     // Sequential
-    match cdist(&traj_set_a, &traj_set_b, &metric, false, true) {
+    match cdist(
+        &traj_set_a,
+        &traj_set_b,
+        &metric,
+        traj_dist_rs::BatchOptions {
+            parallel: false,
+            show_progress: true,
+        },
+    ) {
         Ok(_matrix) => {
             let rows = traj_set_a.len();
             let cols = traj_set_b.len();
@@ -221,7 +270,15 @@ fn main() {
     }
 
     // Parallel
-    match cdist(&traj_set_a, &traj_set_b, &metric, true, true) {
+    match cdist(
+        &traj_set_a,
+        &traj_set_b,
+        &metric,
+        traj_dist_rs::BatchOptions {
+            parallel: true,
+            show_progress: true,
+        },
+    ) {
         Ok(_matrix) => {
             let rows = traj_set_a.len();
             let cols = traj_set_b.len();

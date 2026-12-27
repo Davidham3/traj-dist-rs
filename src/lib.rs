@@ -68,14 +68,24 @@
 //!
 //! ## Usage
 //!
+//! Import the distance API from the crate root. Pair operations accept different
+//! coordinate representations on either side. They error on invalid inputs or
+//! a non-finite distance instead of returning a numeric sentinel.
+//!
+//! ```compile_fail
+//! use traj_dist_rs::prelude::*;
+//! ```
+//! ```compile_fail
+//! use traj_dist_rs::distance::base::TrajectoryCalculator;
+//! ```
+//!
 //! ```rust
-//! use traj_dist_rs::distance::sspd::sspd;
-//! use traj_dist_rs::distance::distance_type::DistanceType;
+//! use traj_dist_rs::{sspd, DistanceType};
 //!
 //! let traj1 = vec![[0.0, 0.0], [1.0, 1.0]];
 //! let traj2 = vec![[0.0, 1.0], [1.0, 0.0]];
 //!
-//! let distance = sspd(&traj1, &traj2, DistanceType::Euclidean);
+//! let distance = sspd(&traj1, &traj2, DistanceType::Euclidean).unwrap();
 //! println!("SSPD distance: {}", distance);
 //!
 //! // Convert to similarity score
@@ -83,30 +93,21 @@
 //! println!("SSPD similarity: {}", similarity);
 //! ```
 
-pub mod distance;
-pub mod err;
-pub mod traits;
+mod distance;
+mod err;
+mod traits;
 
-// ---------------------------------------------------------------------------
-// Root-level re-exports (convenience; see also the `prelude` module)
-// ---------------------------------------------------------------------------
-
-pub use distance::DpResult;
-pub use distance::base::{DistanceCalculator, PrecomputedDistanceCalculator, TrajectoryCalculator};
-pub use distance::batch::{DistanceAlgorithm, Metric, cdist, pdist};
-pub use distance::discret_frechet::discret_frechet;
+pub use distance::api::{
+    discrete_frechet, discrete_frechet_from_cost_matrix, dtw, dtw_from_cost_matrix, edr,
+    edr_compat_traj_dist, edr_compat_traj_dist_from_cost_matrix, edr_from_cost_matrix, edwp, erp,
+    erp_compat_traj_dist, erp_compat_traj_dist_from_cost_matrix, erp_from_cost_matrix, frechet,
+    hausdorff, is_frechet_distance_at_most, lcss, lcss_from_cost_matrix, sowd, sspd,
+};
+pub use distance::batch::{BatchOptions, DistanceAlgorithm, Metric, cdist, pdist};
 pub use distance::distance_type::DistanceType;
-pub use distance::dtw::dtw;
-pub use distance::edr::{edr, edr_compat_traj_dist};
-pub use distance::edwp::{edwp, edwp_with_distance_type};
-pub use distance::erp::{erp_compat_traj_dist, erp_standard};
-pub use distance::frechet::{frechet, is_frechet_distance_at_most};
-pub use distance::hausdorff::hausdorff;
-pub use distance::lcss::lcss;
 pub use distance::scratch::Scratch;
-pub use distance::sowd::sowd_grid;
-pub use distance::sspd::sspd;
-pub use err::TrajDistError;
+pub use distance::{DpOutput, DpResult};
+pub use err::{TrajDistError, TrajectoryIssue, TrajectoryLocation};
 pub use traits::{AsCoord, CoordSequence, SoACoord, SoACoords};
 
 /// Whether batch `pdist`/`cdist` can actually run in parallel.
@@ -116,9 +117,9 @@ pub use traits::{AsCoord, CoordSequence, SoACoord, SoACoords};
 /// sequential. Check this constant instead of guessing from the argument:
 ///
 /// ```
-/// use traj_dist_rs::{DistanceAlgorithm, DistanceType, Metric, PARALLEL_ENABLED, pdist};
+/// use traj_dist_rs::{BatchOptions, DistanceAlgorithm, DistanceType, Metric, PARALLEL_ENABLED, pdist};
 ///
-/// let metric = Metric::new(DistanceAlgorithm::SSPD, DistanceType::Euclidean).unwrap();
+/// let metric = Metric::new(DistanceAlgorithm::Sspd, DistanceType::Euclidean).unwrap();
 /// let trajectories = vec![
 ///     vec![[0.0, 0.0], [1.0, 1.0]],
 ///     vec![[0.0, 1.0], [1.0, 0.0]],
@@ -126,30 +127,10 @@ pub use traits::{AsCoord, CoordSequence, SoACoord, SoACoords};
 /// // Passing PARALLEL_ENABLED keeps the request honest: on a build without the
 /// // feature the call still works, just sequentially. Branch on the constant to
 /// // fall back to your own pool (joblib / rayon) when you really need parallelism.
-/// let distances = pdist(&trajectories, &metric, PARALLEL_ENABLED, false).unwrap();
+/// let distances = pdist(&trajectories, &metric, BatchOptions { parallel: PARALLEL_ENABLED, show_progress: false }).unwrap();
 /// assert_eq!(distances.len(), 1);
 /// ```
 pub const PARALLEL_ENABLED: bool = cfg!(feature = "parallel");
-
-/// Namespace-friendly re-export of the public API.
-///
-/// ```
-/// use traj_dist_rs::prelude::*;
-///
-/// let t1 = vec![[0.0, 0.0], [1.0, 1.0]];
-/// let t2 = vec![[0.0, 1.0], [1.0, 0.0]];
-/// let d = sspd(&t1, &t2, DistanceType::Euclidean);
-/// assert!(d > 0.0);
-/// ```
-pub mod prelude {
-    pub use crate::{
-        AsCoord, CoordSequence, DistanceAlgorithm, DistanceCalculator, DistanceType, DpResult,
-        PARALLEL_ENABLED, PrecomputedDistanceCalculator, Scratch, SoACoord, SoACoords,
-        TrajDistError, TrajectoryCalculator, cdist, discret_frechet, dtw, edr,
-        edr_compat_traj_dist, edwp, edwp_with_distance_type, erp_compat_traj_dist, erp_standard,
-        frechet, hausdorff, is_frechet_distance_at_most, lcss, pdist, sowd_grid, sspd,
-    };
-}
 
 #[cfg(feature = "python-binding")]
 pub(crate) mod binding;

@@ -1,6 +1,6 @@
+use crate::CoordSequence;
 use crate::binding::PyDpResult;
 use crate::binding::sequence::types::PyTrajectoryType;
-use crate::distance::base::TrajectoryCalculator;
 use pyo3::prelude::*;
 use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 
@@ -64,16 +64,17 @@ pub fn edr(
     // Parse distance type using FromStr
     let distance_type = crate::binding::parse_distance_type(&dist_type)?;
 
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, distance_type);
     // Pre-flight the DP matrix allocation: huge full-matrix requests
     // would abort the process inside the allocator instead of erroring.
-    crate::binding::check_dp_budget(
-        crate::traits::DistanceCalculator::len_seq1(&calculator),
-        crate::traits::DistanceCalculator::len_seq2(&calculator),
-        use_full_matrix,
-    )?;
+    crate::binding::check_dp_budget(traj1.len(), traj2.len(), use_full_matrix)?;
 
-    let result = crate::distance::edr::edr(&calculator, eps, use_full_matrix);
+    let result = crate::edr(
+        &traj1,
+        &traj2,
+        eps,
+        distance_type,
+        crate::binding::dp_output(use_full_matrix),
+    )?;
 
     Ok(PyDpResult { inner: result })
 }
@@ -130,24 +131,16 @@ pub fn edr_with_matrix<'py>(
         let n0 = shape[0];
         let n1 = shape[1];
 
-        // Reject hostile cells before the DP runs: this path never sees
-        // coordinates, so the kernels' f64::min / f64::max reductions would
-        // silently skip a NaN cell and clip a negative one to zero.
-        crate::binding::check_distance_matrix("distance_matrix", cells)?;
-
-        // Create a precomputed distance calculator with flat array (zero-copy)
-        let calculator = crate::distance::base::PrecomputedDistanceCalculator::new(cells, n0, n1);
-
         // Pre-flight the DP matrix allocation: huge full-matrix requests
         // would abort the process inside the allocator instead of erroring.
-        crate::binding::check_dp_budget(
-            crate::traits::DistanceCalculator::len_seq1(&calculator),
-            crate::traits::DistanceCalculator::len_seq2(&calculator),
-            use_full_matrix,
-        )?;
+        crate::binding::check_dp_budget(n0, n1, use_full_matrix)?;
 
-        // Compute EDR using the calculator
-        let result = crate::distance::edr::edr(&calculator, eps, use_full_matrix);
+        let result = crate::edr_from_cost_matrix(
+            cells,
+            (n0, n1),
+            eps,
+            crate::binding::dp_output(use_full_matrix),
+        )?;
 
         Ok(PyDpResult { inner: result })
     })
@@ -204,16 +197,17 @@ pub fn edr_compat_traj_dist(
     // Parse distance type using FromStr
     let distance_type = crate::binding::parse_distance_type(&dist_type)?;
 
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, distance_type);
     // Pre-flight the DP matrix allocation: huge full-matrix requests
     // would abort the process inside the allocator instead of erroring.
-    crate::binding::check_dp_budget(
-        crate::traits::DistanceCalculator::len_seq1(&calculator),
-        crate::traits::DistanceCalculator::len_seq2(&calculator),
-        use_full_matrix,
-    )?;
+    crate::binding::check_dp_budget(traj1.len(), traj2.len(), use_full_matrix)?;
 
-    let result = crate::distance::edr::edr_compat_traj_dist(&calculator, eps, use_full_matrix);
+    let result = crate::edr_compat_traj_dist(
+        &traj1,
+        &traj2,
+        eps,
+        distance_type,
+        crate::binding::dp_output(use_full_matrix),
+    )?;
 
     Ok(PyDpResult { inner: result })
 }
@@ -250,24 +244,16 @@ pub fn edr_compat_traj_dist_with_matrix<'py>(
         let n0 = shape[0];
         let n1 = shape[1];
 
-        // Reject hostile cells before the DP runs: this path never sees
-        // coordinates, so the kernels' f64::min / f64::max reductions would
-        // silently skip a NaN cell and clip a negative one to zero.
-        crate::binding::check_distance_matrix("distance_matrix", cells)?;
-
-        // Create a precomputed distance calculator with flat array (zero-copy)
-        let calculator = crate::distance::base::PrecomputedDistanceCalculator::new(cells, n0, n1);
-
         // Pre-flight the DP matrix allocation: huge full-matrix requests
         // would abort the process inside the allocator instead of erroring.
-        crate::binding::check_dp_budget(
-            crate::traits::DistanceCalculator::len_seq1(&calculator),
-            crate::traits::DistanceCalculator::len_seq2(&calculator),
-            use_full_matrix,
-        )?;
+        crate::binding::check_dp_budget(n0, n1, use_full_matrix)?;
 
-        // Compute compat EDR using the calculator
-        let result = crate::distance::edr::edr_compat_traj_dist(&calculator, eps, use_full_matrix);
+        let result = crate::edr_compat_traj_dist_from_cost_matrix(
+            cells,
+            (n0, n1),
+            eps,
+            crate::binding::dp_output(use_full_matrix),
+        )?;
 
         Ok(PyDpResult { inner: result })
     })

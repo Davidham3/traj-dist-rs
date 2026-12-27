@@ -1,20 +1,4 @@
-//! # Error Types Module
-//!
-//! This module defines error types used throughout the traj-dist-rs library.
-//!
-//! ## Error Types
-//!
-//! - `TrajDistError`: Main error enum for all trajectory distance calculation errors
-//!
-//! ## Error Categories
-//!
-//! - **InvalidParams**: Invalid parameters passed to functions
-//! - **InvalidCoordinate**: Coordinate array with wrong length
-//! - **DataConvertionError**: Error during data type conversion
-//! - **OutofIndex**: Index out of bounds access
-//! - **InvalidSizeOfListArray**: Invalid ListArray size for arrow data
-//! - **InvalidSeqType**: Invalid sequence type
-//! - **InvalidConverter**: Invalid converter configuration
+//! Errors returned by checked distance operations.
 
 // Copyright 2024 All authors of TrajDL
 //
@@ -30,31 +14,43 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-/// Main error type for trajectory distance calculations
-///
-/// Marked `#[non_exhaustive]`: new variants may be added in minor versions,
-/// so downstream code must match with a wildcard arm.
+/// Location of an invalid trajectory in the caller's inputs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrajectoryLocation {
+    FirstInput,
+    SecondInput,
+    Collection { index: usize },
+    CdistFirst { index: usize },
+    CdistSecond { index: usize },
+}
+
+/// Validation issue within one trajectory. Indices are zero-based.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum TrajectoryIssue {
+    Empty,
+    TooFewPoints { required: usize, actual: usize },
+    NonFiniteCoordinate { index: usize, value: f64 },
+    LatitudeOutOfRange { index: usize, value: f64 },
+    LongitudeOutOfRange { index: usize, value: f64 },
+}
+
+/// Error returned by trajectory distance operations.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum TrajDistError {
-    #[error("ListArray<i64> must have length 1")]
-    InvalidSizeOfListArray,
-
-    #[error("InvalidParams: {0}")]
+    #[error("Invalid parameters: {0}")]
     InvalidParams(String),
-
-    #[error("Coordinates must be an array of length 2, but received {0} elements")]
-    InvalidCoordinate(usize),
-
-    #[error("DataConvertionError: {0}")]
-    DataConvertionError(String),
-
-    #[error("Invalid SeqType")]
-    InvalidSeqType,
-
-    #[error("Invalid converter")]
-    InvalidConverter,
-
-    #[error("Out of bounds")]
-    OutofIndex(String),
+    #[error("Data conversion error: {0}")]
+    DataConversionError(String),
+    #[error("Invalid trajectory at {location:?}: {issue:?}")]
+    InvalidTrajectory {
+        location: TrajectoryLocation,
+        issue: TrajectoryIssue,
+    },
+    #[error("Invalid matrix: {0}")]
+    InvalidMatrix(String),
+    #[error("Invalid matrix or gap cell at flat index {index}: {value}")]
+    InvalidMatrixCell { index: usize, value: f64 },
+    #[error("Non-finite distance result: {0}")]
+    NonFiniteResult(f64),
 }

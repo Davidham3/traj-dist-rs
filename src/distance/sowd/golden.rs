@@ -9,8 +9,8 @@
 //! only carry summation-order noise and are compared with a tight relative
 //! tolerance.
 
-use traj_dist_rs::distance::batch::{DistanceAlgorithm, DistanceType, Metric, cdist, pdist};
-use traj_dist_rs::distance::sowd::{sowd_grid, trajectories_to_grid};
+use super::trajectories_to_grid;
+use crate::{BatchOptions, DistanceAlgorithm, DistanceType, Metric, cdist, pdist, sowd};
 
 #[derive(Debug)]
 struct GoldenPair {
@@ -66,7 +66,7 @@ fn parse_prec(header: &str) -> usize {
 }
 
 fn load_fixtures() -> (Vec<GoldenPair>, Vec<GoldenSet>) {
-    let raw = include_str!("fixtures/sowd/sowd_golden.txt");
+    let raw = include_str!("../../../tests/fixtures/sowd/sowd_golden.txt");
     let mut pairs = Vec::new();
     let mut sets = Vec::new();
     let mut current: Option<Record> = None;
@@ -166,7 +166,7 @@ fn cell_paths_match_upstream_exactly() {
     assert!(!pairs.is_empty());
     let mut mismatches = Vec::new();
     for (i, pair) in pairs.iter().enumerate() {
-        let paths = trajectories_to_grid(&[&pair.t1, &pair.t2], pair.prec)
+        let paths = trajectories_to_grid([&pair.t1, &pair.t2].into_iter(), pair.prec)
             .unwrap_or_else(|e| panic!("pair {i} (prec {}): {e}", pair.prec));
         if paths[0] != pair.cells1 || paths[1] != pair.cells2 {
             mismatches.push(format!(
@@ -190,7 +190,7 @@ fn cell_paths_match_upstream_exactly() {
 fn sowd_values_match_upstream() {
     let (pairs, _) = load_fixtures();
     for (i, pair) in pairs.iter().enumerate() {
-        let got = sowd_grid(&pair.t1, &pair.t2, pair.prec);
+        let got = sowd(&pair.t1, &pair.t2, pair.prec).unwrap();
         assert!(
             rel_dev(got, pair.sowd) < 1e-9,
             "pair {i} prec={}: got {got}, upstream {}",
@@ -206,7 +206,7 @@ fn shared_lattice_cell_paths_match_upstream() {
     assert!(!sets.is_empty());
     for (si, set) in sets.iter().enumerate() {
         let refs: Vec<&Vec<[f64; 2]>> = set.trajs.iter().collect();
-        let paths = trajectories_to_grid(&refs, set.prec)
+        let paths = trajectories_to_grid(refs.into_iter(), set.prec)
             .unwrap_or_else(|e| panic!("set {si} (prec {}): {e}", set.prec));
         assert_eq!(
             paths, set.cells,
@@ -221,14 +221,22 @@ fn pdist_sowd_matches_upstream_batch_matrix() {
     let (_, sets) = load_fixtures();
     for (si, set) in sets.iter().enumerate() {
         let metric = Metric::new(
-            DistanceAlgorithm::SOWD {
+            DistanceAlgorithm::Sowd {
                 precision: set.prec,
             },
             DistanceType::Spherical,
         )
         .unwrap();
         for parallel in [false, true] {
-            let got = pdist(&set.trajs, &metric, parallel, false).unwrap();
+            let got = pdist(
+                &set.trajs,
+                &metric,
+                BatchOptions {
+                    parallel,
+                    show_progress: false,
+                },
+            )
+            .unwrap();
             assert_eq!(got.len(), set.matrix.len(), "set {si} parallel={parallel}");
             for (k, (g, w)) in got.iter().zip(set.matrix.iter()).enumerate() {
                 assert!(
@@ -245,7 +253,7 @@ fn cdist_sowd_matches_upstream_batch_matrix() {
     let (_, sets) = load_fixtures();
     for (si, set) in sets.iter().enumerate() {
         let metric = Metric::new(
-            DistanceAlgorithm::SOWD {
+            DistanceAlgorithm::Sowd {
                 precision: set.prec,
             },
             DistanceType::Spherical,
@@ -255,7 +263,16 @@ fn cdist_sowd_matches_upstream_batch_matrix() {
         let a = &set.trajs[..n - 1];
         let b = &set.trajs[n - 1..];
         for parallel in [false, true] {
-            let got = cdist(a, b, &metric, parallel, false).unwrap();
+            let got = cdist(
+                a,
+                b,
+                &metric,
+                BatchOptions {
+                    parallel,
+                    show_progress: false,
+                },
+            )
+            .unwrap();
             // Union lattice == the set lattice, so row k of cdist equals the
             // pdist upper-triangle entry d(k, n-1).
             for (k, &got_v) in got.iter().enumerate() {
@@ -274,24 +291,24 @@ fn cdist_sowd_matches_upstream_batch_matrix() {
 fn metric_guards_reject_invalid_sowd_configuration() {
     assert!(
         Metric::new(
-            DistanceAlgorithm::SOWD { precision: 0 },
+            DistanceAlgorithm::Sowd { precision: 0 },
             DistanceType::Spherical
         )
         .is_err()
     );
     assert!(
         Metric::new(
-            DistanceAlgorithm::SOWD { precision: 13 },
+            DistanceAlgorithm::Sowd { precision: 13 },
             DistanceType::Spherical
         )
         .is_err()
     );
     // SOWD grids lon/lat: the Euclidean combination is rejected with guidance.
     let err = Metric::new(
-        DistanceAlgorithm::SOWD { precision: 5 },
+        DistanceAlgorithm::Sowd { precision: 5 },
         DistanceType::Euclidean,
     )
     .unwrap_err()
     .to_string();
-    assert!(err.contains("Spherical"), "unexpected message: {err}");
+    assert!(err.contains("spherical"), "unexpected message: {err}");
 }

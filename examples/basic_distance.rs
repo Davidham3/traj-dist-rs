@@ -3,10 +3,9 @@
 //! This example demonstrates how to calculate distances between trajectories
 //! using various distance algorithms supported by traj-dist-rs.
 
-use traj_dist_rs::distance::{
-    base::TrajectoryCalculator, discret_frechet::discret_frechet, distance_type::DistanceType,
-    dtw::dtw, edr::edr, erp::erp_compat_traj_dist, erp::erp_standard, frechet::frechet,
-    hausdorff::hausdorff, lcss::lcss, sspd::sspd,
+use traj_dist_rs::{
+    DistanceType, discrete_frechet, dtw, edr, erp, erp_compat_traj_dist, frechet, hausdorff, lcss,
+    sspd,
 };
 
 fn main() {
@@ -24,22 +23,33 @@ fn main() {
     // SSPD (Symmetric Segment-Path Distance)
     println!("\n1. SSPD (Symmetric Segment-Path Distance)");
     println!("{}", "-".repeat(40));
-    let dist_euclidean = sspd(&traj1, &traj2, DistanceType::Euclidean);
-    let dist_spherical = sspd(&traj1, &traj2, DistanceType::Spherical);
+    let dist_euclidean = sspd(&traj1, &traj2, DistanceType::Euclidean).unwrap();
+    let dist_spherical = sspd(&traj1, &traj2, DistanceType::Spherical).unwrap();
     println!("  Euclidean: {:.6}", dist_euclidean);
     println!("  Spherical: {:.6}", dist_spherical);
 
     // DTW (Dynamic Time Warping)
     println!("\n2. DTW (Dynamic Time Warping)");
     println!("{}", "-".repeat(40));
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
 
     // DTW without matrix
-    let result_no_matrix = dtw(&calculator, false);
+    let result_no_matrix = dtw(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
     println!("  Distance (no matrix): {:.6}", result_no_matrix.distance);
 
     // DTW with matrix
-    let result_with_matrix = dtw(&calculator, true);
+    let result_with_matrix = dtw(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::WithMatrix,
+    )
+    .unwrap();
     println!(
         "  Distance (with matrix): {:.6}",
         result_with_matrix.distance
@@ -54,8 +64,8 @@ fn main() {
     // Hausdorff Distance
     println!("\n3. Hausdorff Distance");
     println!("{}", "-".repeat(40));
-    let dist_euclidean = hausdorff(&traj1, &traj3, DistanceType::Euclidean);
-    let dist_spherical = hausdorff(&traj1, &traj3, DistanceType::Spherical);
+    let dist_euclidean = hausdorff(&traj1, &traj3, DistanceType::Euclidean).unwrap();
+    let dist_spherical = hausdorff(&traj1, &traj3, DistanceType::Spherical).unwrap();
     println!("  Euclidean: {:.6}", dist_euclidean);
     println!("  Spherical: {:.6}", dist_spherical);
 
@@ -63,8 +73,15 @@ fn main() {
     println!("\n4. LCSS (Longest Common Subsequence)");
     println!("{}", "-".repeat(40));
     // LCSS with epsilon parameter (similarity threshold)
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-    let result = lcss(&calculator, 0.1, true);
+
+    let result = lcss(
+        &traj1,
+        &traj2,
+        0.1,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::WithMatrix,
+    )
+    .unwrap();
     println!("  Distance (epsilon=0.1): {:.6}", result.distance);
     if let Some(matrix) = &result.matrix {
         let rows = traj1.len() + 1;
@@ -74,15 +91,29 @@ fn main() {
     }
 
     // LCSS with different epsilon
-    let calculator = TrajectoryCalculator::new(&traj1, &traj3, DistanceType::Euclidean);
-    let result = lcss(&calculator, 0.5, false);
+
+    let result = lcss(
+        &traj1,
+        &traj3,
+        0.5,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
     println!("  Distance (epsilon=0.5): {:.6}", result.distance);
 
     // EDR (Edit Distance on Real sequence)
     println!("\n5. EDR (Edit Distance on Real sequence)");
     println!("{}", "-".repeat(40));
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-    let result = edr(&calculator, 0.1, true);
+
+    let result = edr(
+        &traj1,
+        &traj2,
+        0.1,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::WithMatrix,
+    )
+    .unwrap();
     println!("  Distance (epsilon=0.1): {:.6}", result.distance);
     if let Some(matrix) = &result.matrix {
         let rows = traj1.len() + 1;
@@ -96,14 +127,20 @@ fn main() {
     println!("{}", "-".repeat(40));
     // Frechet considers all continuous points along curve segments
     // Only supports Euclidean distance
-    let dist_frechet = frechet(&traj1, &traj2);
+    let dist_frechet = frechet(&traj1, &traj2).unwrap();
     println!("  Distance: {:.6}", dist_frechet);
 
     // Discret Frechet Distance
     println!("\n7. Discret Frechet Distance");
     println!("{}", "-".repeat(40));
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-    let result = discret_frechet(&calculator, true);
+
+    let result = discrete_frechet(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::WithMatrix,
+    )
+    .unwrap();
     println!("  Distance: {:.6}", result.distance);
     if let Some(matrix) = &result.matrix {
         let rows = traj1.len() + 1;
@@ -121,9 +158,16 @@ fn main() {
     println!("\n8. ERP (Edit distance with Real Penalty)");
     println!("{}", "-".repeat(40));
     // Standard ERP implementation
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
+
     let gap_point = [0.0, 0.0]; // Gap point for ERP
-    let result_standard = erp_standard(&calculator, &gap_point, true);
+    let result_standard = erp(
+        &traj1,
+        &traj2,
+        &gap_point,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::WithMatrix,
+    )
+    .unwrap();
     println!("  Standard ERP distance: {:.6}", result_standard.distance);
     if let Some(matrix) = &result_standard.matrix {
         let rows = traj1.len() + 1;
@@ -133,8 +177,15 @@ fn main() {
     }
 
     // ERP compatible with traj-dist
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-    let result_compat = erp_compat_traj_dist(&calculator, &gap_point, false);
+
+    let result_compat = erp_compat_traj_dist(
+        &traj1,
+        &traj2,
+        &gap_point,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
     println!("  Compatible ERP distance: {:.6}", result_compat.distance);
 
     println!("\n============================================================");

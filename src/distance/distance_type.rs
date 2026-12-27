@@ -14,7 +14,7 @@ use crate::{
 /// ## Examples
 ///
 /// ```rust
-/// use traj_dist_rs::distance::distance_type::DistanceType;
+/// use traj_dist_rs::DistanceType;
 /// use std::str::FromStr;
 ///
 /// let euclidean = DistanceType::Euclidean;
@@ -25,6 +25,7 @@ use crate::{
 /// assert_eq!(parsed, DistanceType::Euclidean);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum DistanceType {
     /// Euclidean distance (2D Cartesian space)
     ///
@@ -40,7 +41,7 @@ pub enum DistanceType {
 }
 
 impl DistanceType {
-    pub fn distance<C: AsCoord, D: AsCoord>(&self, p1: &C, p2: &D) -> f64 {
+    pub(crate) fn distance<C: AsCoord, D: AsCoord>(&self, p1: &C, p2: &D) -> f64 {
         match self {
             DistanceType::Euclidean => euclidean_distance(p1, p2),
             DistanceType::Spherical => great_circle_distance(p1, p2),

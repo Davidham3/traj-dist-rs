@@ -21,15 +21,6 @@
 //!
 //! ## Usage
 //!
-//! ```rust
-//! use traj_dist_rs::distance::spherical::great_circle_distance;
-//!
-//! // New York to London
-//! let nyc = [-74.006, 40.7128];
-//! let london = [-0.1278, 51.5074];
-//! let dist = great_circle_distance(&nyc, &london);
-//! // Approximately 5570 km
-//! ```
 //!
 //! ## Coordinate Format
 //!
@@ -76,12 +67,6 @@ fn clamp_domain(x: f64, lo: f64, hi: f64) -> f64 {
 ///
 /// # Example
 ///
-/// ```rust
-/// use traj_dist_rs::distance::spherical::SphericalTrajectoryCache;
-///
-/// let trajectory = vec![[0.0, 40.0], [1.0, 41.0], [2.0, 42.0]];
-/// let cache = SphericalTrajectoryCache::from_trajectory(&trajectory);
-/// ```
 pub struct SphericalTrajectoryCache {
     /// Longitude in radians
     lng_rad: Vec<f64>,
@@ -146,6 +131,7 @@ impl SphericalTrajectoryCache {
     }
 
     /// Check if the cached trajectory is empty
+    #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.lat_rad.is_empty()
     }

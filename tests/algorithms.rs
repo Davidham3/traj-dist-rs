@@ -2,16 +2,9 @@
 //!
 //! Tests correctness of all distance algorithms
 
-use traj_dist_rs::distance::base::TrajectoryCalculator;
-use traj_dist_rs::distance::discret_frechet::discret_frechet;
-use traj_dist_rs::distance::distance_type::DistanceType;
-use traj_dist_rs::distance::dtw::dtw;
-use traj_dist_rs::distance::edr::edr;
-use traj_dist_rs::distance::erp::erp_compat_traj_dist;
-use traj_dist_rs::distance::erp::erp_standard;
-use traj_dist_rs::distance::hausdorff::hausdorff;
-use traj_dist_rs::distance::lcss::lcss;
-use traj_dist_rs::distance::sspd::sspd;
+use traj_dist_rs::{
+    DistanceType, discrete_frechet, dtw, edr, erp, erp_compat_traj_dist, hausdorff, lcss, sspd,
+};
 
 mod common;
 use common::{assert_valid_distance, assert_valid_dp_result};
@@ -22,7 +15,7 @@ fn test_sspd_euclidean() {
     let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]];
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0], [2.0, 3.0]];
 
-    let dist = sspd(&traj1, &traj2, DistanceType::Euclidean);
+    let dist = sspd(&traj1, &traj2, DistanceType::Euclidean).unwrap();
     assert_valid_distance(dist);
     assert!(
         dist > 0.0,
@@ -36,7 +29,7 @@ fn test_sspd_spherical() {
     let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0]];
 
-    let dist = sspd(&traj1, &traj2, DistanceType::Spherical);
+    let dist = sspd(&traj1, &traj2, DistanceType::Spherical).unwrap();
     assert_valid_distance(dist);
     assert!(
         dist > 0.0,
@@ -50,8 +43,8 @@ fn test_sspd_symmetry() {
     let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0]];
 
-    let dist12 = sspd(&traj1, &traj2, DistanceType::Euclidean);
-    let dist21 = sspd(&traj2, &traj1, DistanceType::Euclidean);
+    let dist12 = sspd(&traj1, &traj2, DistanceType::Euclidean).unwrap();
+    let dist21 = sspd(&traj2, &traj1, DistanceType::Euclidean).unwrap();
 
     // SSPD should be symmetric
     assert!(
@@ -68,8 +61,13 @@ fn test_dtw_euclidean() {
     let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]];
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0], [2.0, 3.0]];
 
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-    let result = dtw(&calculator, false);
+    let result = dtw(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
 
     assert_valid_dp_result(&result);
     assert!(
@@ -84,8 +82,13 @@ fn test_dtw_spherical() {
     let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0]];
 
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Spherical);
-    let result = dtw(&calculator, false);
+    let result = dtw(
+        &traj1,
+        &traj2,
+        DistanceType::Spherical,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
 
     assert_valid_dp_result(&result);
     assert!(
@@ -100,11 +103,21 @@ fn test_dtw_symmetry() {
     let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0]];
 
-    let calc1 = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-    let result1 = dtw(&calc1, false);
+    let result1 = dtw(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
 
-    let calc2 = TrajectoryCalculator::new(&traj2, &traj1, DistanceType::Euclidean);
-    let result2 = dtw(&calc2, false);
+    let result2 = dtw(
+        &traj2,
+        &traj1,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
 
     // DTW should be symmetric
     assert!(
@@ -117,12 +130,17 @@ fn test_dtw_symmetry() {
 
 /// Test Discret Frechet algorithm
 #[test]
-fn test_discret_frechet_euclidean() {
+fn test_discrete_frechet_euclidean() {
     let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]];
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0], [2.0, 3.0]];
 
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-    let result = discret_frechet(&calculator, false);
+    let result = discrete_frechet(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
 
     assert_valid_dp_result(&result);
     assert!(
@@ -133,19 +151,44 @@ fn test_discret_frechet_euclidean() {
 
 /// Test Discret Frechet symmetry property
 #[test]
-fn test_discret_frechet_integer_grid_regression() {
+fn test_discrete_frechet_integer_grid_regression() {
     let a = [[2.0, 0.0], [0.0, 1.0], [1.0, 4.0], [4.0, 4.0], [3.0, 3.0]];
     let b = [[1.0, 3.0], [2.0, 0.0], [0.0, 2.0], [2.0, 1.0]];
 
     // The standard min-max recurrence gives sqrt(10). Shapely 2.2.0 with
     // GEOS 3.14.1 returned sqrt(13) for this pair without densification.
     let expected = 10.0_f64.sqrt();
-    let ab = TrajectoryCalculator::new(&a, &b, DistanceType::Euclidean);
-    let ba = TrajectoryCalculator::new(&b, &a, DistanceType::Euclidean);
+
     for use_full_matrix in [false, true] {
         for (order, result) in [
-            ("a → b", discret_frechet(&ab, use_full_matrix)),
-            ("b → a", discret_frechet(&ba, use_full_matrix)),
+            (
+                "a → b",
+                discrete_frechet(
+                    &a,
+                    &b,
+                    DistanceType::Euclidean,
+                    if use_full_matrix {
+                        traj_dist_rs::DpOutput::WithMatrix
+                    } else {
+                        traj_dist_rs::DpOutput::DistanceOnly
+                    },
+                )
+                .unwrap(),
+            ),
+            (
+                "b → a",
+                discrete_frechet(
+                    &b,
+                    &a,
+                    DistanceType::Euclidean,
+                    if use_full_matrix {
+                        traj_dist_rs::DpOutput::WithMatrix
+                    } else {
+                        traj_dist_rs::DpOutput::DistanceOnly
+                    },
+                )
+                .unwrap(),
+            ),
         ] {
             assert!(
                 (result.distance - expected).abs() <= 1e-12,
@@ -158,15 +201,25 @@ fn test_discret_frechet_integer_grid_regression() {
 }
 
 #[test]
-fn test_discret_frechet_symmetry() {
+fn test_discrete_frechet_symmetry() {
     let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0]];
 
-    let calc1 = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-    let result1 = discret_frechet(&calc1, false);
+    let result1 = discrete_frechet(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
 
-    let calc2 = TrajectoryCalculator::new(&traj2, &traj1, DistanceType::Euclidean);
-    let result2 = discret_frechet(&calc2, false);
+    let result2 = discrete_frechet(
+        &traj2,
+        &traj1,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
 
     // Discret Frechet should be symmetric
     assert!(
@@ -183,7 +236,7 @@ fn test_hausdorff_euclidean() {
     let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]];
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0], [2.0, 3.0]];
 
-    let dist = hausdorff(&traj1, &traj2, DistanceType::Euclidean);
+    let dist = hausdorff(&traj1, &traj2, DistanceType::Euclidean).unwrap();
 
     assert_valid_distance(dist);
     assert!(
@@ -198,7 +251,7 @@ fn test_hausdorff_spherical() {
     let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0]];
 
-    let dist = hausdorff(&traj1, &traj2, DistanceType::Spherical);
+    let dist = hausdorff(&traj1, &traj2, DistanceType::Spherical).unwrap();
 
     assert_valid_distance(dist);
     assert!(
@@ -213,8 +266,8 @@ fn test_hausdorff_symmetry() {
     let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0]];
 
-    let dist12 = hausdorff(&traj1, &traj2, DistanceType::Euclidean);
-    let dist21 = hausdorff(&traj2, &traj1, DistanceType::Euclidean);
+    let dist12 = hausdorff(&traj1, &traj2, DistanceType::Euclidean).unwrap();
+    let dist21 = hausdorff(&traj2, &traj1, DistanceType::Euclidean).unwrap();
 
     // Hausdorff should be symmetric
     assert!(
@@ -232,8 +285,15 @@ fn test_lcss_euclidean() {
     let traj2: Vec<[f64; 2]> = vec![[0.0, 0.1], [1.0, 1.1], [2.0, 2.1]];
 
     let eps = 0.2;
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-    let result = lcss(&calculator, eps, false);
+
+    let result = lcss(
+        &traj1,
+        &traj2,
+        eps,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
 
     assert_valid_dp_result(&result);
     // With small epsilon, distance should be positive
@@ -250,8 +310,15 @@ fn test_lcss_spherical() {
     let traj2: Vec<[f64; 2]> = vec![[0.0, 0.01], [1.0, 1.01]];
 
     let eps = 0.1;
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Spherical);
-    let result = lcss(&calculator, eps, false);
+
+    let result = lcss(
+        &traj1,
+        &traj2,
+        eps,
+        DistanceType::Spherical,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
 
     assert_valid_dp_result(&result);
     assert!(
@@ -267,11 +334,24 @@ fn test_lcss_symmetry() {
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0]];
 
     let eps = 0.1;
-    let calc1 = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-    let result1 = lcss(&calc1, eps, false);
 
-    let calc2 = TrajectoryCalculator::new(&traj2, &traj1, DistanceType::Euclidean);
-    let result2 = lcss(&calc2, eps, false);
+    let result1 = lcss(
+        &traj1,
+        &traj2,
+        eps,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
+
+    let result2 = lcss(
+        &traj2,
+        &traj1,
+        eps,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
 
     // LCSS should be symmetric
     assert!(
@@ -289,8 +369,15 @@ fn test_edr_euclidean() {
     let traj2: Vec<[f64; 2]> = vec![[0.0, 0.1], [1.0, 1.1], [2.0, 2.1]];
 
     let eps = 0.2;
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-    let result = edr(&calculator, eps, false);
+
+    let result = edr(
+        &traj1,
+        &traj2,
+        eps,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
 
     assert_valid_dp_result(&result);
     // With small epsilon, distance should be small
@@ -307,8 +394,15 @@ fn test_edr_spherical() {
     let traj2: Vec<[f64; 2]> = vec![[0.0, 0.01], [1.0, 1.01]];
 
     let eps = 0.1;
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Spherical);
-    let result = edr(&calculator, eps, false);
+
+    let result = edr(
+        &traj1,
+        &traj2,
+        eps,
+        DistanceType::Spherical,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
 
     assert_valid_dp_result(&result);
     assert!(
@@ -324,11 +418,24 @@ fn test_edr_symmetry() {
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0]];
 
     let eps = 0.1;
-    let calc1 = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-    let result1 = edr(&calc1, eps, false);
 
-    let calc2 = TrajectoryCalculator::new(&traj2, &traj1, DistanceType::Euclidean);
-    let result2 = edr(&calc2, eps, false);
+    let result1 = edr(
+        &traj1,
+        &traj2,
+        eps,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
+
+    let result2 = edr(
+        &traj2,
+        &traj1,
+        eps,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
 
     // EDR should be symmetric
     assert!(
@@ -341,13 +448,20 @@ fn test_edr_symmetry() {
 
 /// Test ERP standard algorithm
 #[test]
-fn test_erp_standard_euclidean() {
+fn test_erp_euclidean() {
     let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]];
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0], [2.0, 3.0]];
 
     let g = [0.0, 0.0];
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-    let result = erp_standard(&calculator, &g, false);
+
+    let result = erp(
+        &traj1,
+        &traj2,
+        &g,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
 
     assert_valid_dp_result(&result);
     assert!(
@@ -358,13 +472,20 @@ fn test_erp_standard_euclidean() {
 
 /// Test ERP with spherical distance
 #[test]
-fn test_erp_standard_spherical() {
+fn test_erp_spherical() {
     let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0]];
 
     let g = [0.0, 0.0];
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Spherical);
-    let result = erp_standard(&calculator, &g, false);
+
+    let result = erp(
+        &traj1,
+        &traj2,
+        &g,
+        DistanceType::Spherical,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
 
     assert_valid_dp_result(&result);
     assert!(
@@ -380,8 +501,15 @@ fn test_erp_compat_traj_dist() {
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0], [2.0, 3.0]];
 
     let g = [0.0, 0.0];
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-    let result = erp_compat_traj_dist(&calculator, &g, false);
+
+    let result = erp_compat_traj_dist(
+        &traj1,
+        &traj2,
+        &g,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
 
     assert_valid_dp_result(&result);
     assert!(
@@ -398,11 +526,24 @@ fn test_algorithm_monotonicity() {
     let traj3: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0], [2.0, 3.0]];
 
     // DTW
-    let calc_12 = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-    let dist_12 = dtw(&calc_12, false).distance;
 
-    let calc_13 = TrajectoryCalculator::new(&traj1, &traj3, DistanceType::Euclidean);
-    let dist_13 = dtw(&calc_13, false).distance;
+    let dist_12 = dtw(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap()
+    .distance;
+
+    let dist_13 = dtw(
+        &traj1,
+        &traj3,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap()
+    .distance;
 
     assert!(
         dist_12 < dist_13,
@@ -410,8 +551,8 @@ fn test_algorithm_monotonicity() {
     );
 
     // Hausdorff
-    let dist_12 = hausdorff(&traj1, &traj2, DistanceType::Euclidean);
-    let dist_13 = hausdorff(&traj1, &traj3, DistanceType::Euclidean);
+    let dist_12 = hausdorff(&traj1, &traj2, DistanceType::Euclidean).unwrap();
+    let dist_13 = hausdorff(&traj1, &traj3, DistanceType::Euclidean).unwrap();
 
     assert!(
         dist_12 < dist_13,
@@ -426,32 +567,70 @@ fn test_all_algorithms_same_pair() {
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0], [2.0, 3.0]];
 
     // SSPD
-    let dist_sspd = sspd(&traj1, &traj2, DistanceType::Euclidean);
+    let dist_sspd = sspd(&traj1, &traj2, DistanceType::Euclidean).unwrap();
     assert_valid_distance(dist_sspd);
 
     // DTW
-    let calc = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-    let dist_dtw = dtw(&calc, false).distance;
+
+    let dist_dtw = dtw(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap()
+    .distance;
     assert_valid_distance(dist_dtw);
 
     // Discret Frechet
-    let dist_frechet = discret_frechet(&calc, false).distance;
+    let dist_frechet = discrete_frechet(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap()
+    .distance;
     assert_valid_distance(dist_frechet);
 
     // Hausdorff
-    let dist_hausdorff = hausdorff(&traj1, &traj2, DistanceType::Euclidean);
+    let dist_hausdorff = hausdorff(&traj1, &traj2, DistanceType::Euclidean).unwrap();
     assert_valid_distance(dist_hausdorff);
 
     // LCSS
-    let dist_lcss = lcss(&calc, 0.1, false).distance;
+    let dist_lcss = lcss(
+        &traj1,
+        &traj2,
+        0.1,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap()
+    .distance;
     assert!((0.0..=1.0).contains(&dist_lcss));
 
     // EDR
-    let dist_edr = edr(&calc, 0.1, false).distance;
+    let dist_edr = edr(
+        &traj1,
+        &traj2,
+        0.1,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap()
+    .distance;
     assert_valid_distance(dist_edr);
 
     // ERP
-    let dist_erp = erp_standard(&calc, &[0.0, 0.0], false).distance;
+    let dist_erp = erp(
+        &traj1,
+        &traj2,
+        &[0.0, 0.0],
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap()
+    .distance;
     assert_valid_distance(dist_erp);
 }
 
@@ -465,24 +644,37 @@ fn test_algorithms_increasing_length() {
     let traj3: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0], [3.0, 3.0], [4.0, 4.0]];
 
     // SSPD
-    let dist_2 = sspd(&base_traj, &traj2, DistanceType::Euclidean);
-    let dist_3 = sspd(&base_traj, &traj3, DistanceType::Euclidean);
+    let dist_2 = sspd(&base_traj, &traj2, DistanceType::Euclidean).unwrap();
+    let dist_3 = sspd(&base_traj, &traj3, DistanceType::Euclidean).unwrap();
     assert_valid_distance(dist_2);
     assert_valid_distance(dist_3);
 
     // DTW
-    let calc_2 = TrajectoryCalculator::new(&base_traj, &traj2, DistanceType::Euclidean);
-    let dtw_2 = dtw(&calc_2, false).distance;
 
-    let calc_3 = TrajectoryCalculator::new(&base_traj, &traj3, DistanceType::Euclidean);
-    let dtw_3 = dtw(&calc_3, false).distance;
+    let dtw_2 = dtw(
+        &base_traj,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap()
+    .distance;
+
+    let dtw_3 = dtw(
+        &base_traj,
+        &traj3,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap()
+    .distance;
 
     assert_valid_distance(dtw_2);
     assert_valid_distance(dtw_3);
 
     // Hausdorff
-    let hausdorff_2 = hausdorff(&base_traj, &traj2, DistanceType::Euclidean);
-    let hausdorff_3 = hausdorff(&base_traj, &traj3, DistanceType::Euclidean);
+    let hausdorff_2 = hausdorff(&base_traj, &traj2, DistanceType::Euclidean).unwrap();
+    let hausdorff_3 = hausdorff(&base_traj, &traj3, DistanceType::Euclidean).unwrap();
 
     assert_valid_distance(hausdorff_2);
     assert_valid_distance(hausdorff_3);
@@ -495,22 +687,28 @@ fn test_algorithms_very_close_trajectories() {
     let traj2: Vec<[f64; 2]> = vec![[0.001, 0.001], [1.001, 1.001], [2.001, 2.001]];
 
     // SSPD
-    let dist = sspd(&traj1, &traj2, DistanceType::Euclidean);
+    let dist = sspd(&traj1, &traj2, DistanceType::Euclidean).unwrap();
     assert!(
         dist < 0.01,
         "Very close trajectories should have small distance"
     );
 
     // DTW
-    let calc = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-    let result = dtw(&calc, false);
+
+    let result = dtw(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
     assert!(
         result.distance < 0.01,
         "Very close trajectories should have small distance"
     );
 
     // Hausdorff
-    let dist = hausdorff(&traj1, &traj2, DistanceType::Euclidean);
+    let dist = hausdorff(&traj1, &traj2, DistanceType::Euclidean).unwrap();
     assert!(
         dist < 0.01,
         "Very close trajectories should have small distance"
@@ -524,16 +722,22 @@ fn test_algorithms_orthogonal_trajectories() {
     let traj2: Vec<[f64; 2]> = vec![[0.0, 0.0], [0.0, 1.0], [0.0, 2.0]]; // Vertical
 
     // SSPD
-    let dist = sspd(&traj1, &traj2, DistanceType::Euclidean);
+    let dist = sspd(&traj1, &traj2, DistanceType::Euclidean).unwrap();
     assert_valid_distance(dist);
 
     // DTW
-    let calc = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-    let result = dtw(&calc, false);
+
+    let result = dtw(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
     assert_valid_dp_result(&result);
 
     // Hausdorff
-    let dist = hausdorff(&traj1, &traj2, DistanceType::Euclidean);
+    let dist = hausdorff(&traj1, &traj2, DistanceType::Euclidean).unwrap();
     assert_valid_distance(dist);
 }
 
@@ -543,7 +747,13 @@ fn test_edwp_euclidean() {
     let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]];
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0], [2.0, 3.0]];
 
-    let result = traj_dist_rs::distance::edwp::edwp(&traj1, &traj2, false);
+    let result = traj_dist_rs::edwp(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
 
     assert_valid_dp_result(&result);
     assert!(
@@ -558,8 +768,20 @@ fn test_edwp_symmetry() {
     let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0]];
 
-    let result1 = traj_dist_rs::distance::edwp::edwp(&traj1, &traj2, false);
-    let result2 = traj_dist_rs::distance::edwp::edwp(&traj2, &traj1, false);
+    let result1 = traj_dist_rs::edwp(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
+    let result2 = traj_dist_rs::edwp(
+        &traj2,
+        &traj1,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
 
     // EDwP should be symmetric
     assert!(
@@ -576,8 +798,20 @@ fn test_edwp_consistency_between_modes() {
     let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]];
     let traj2: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0], [2.0, 3.0]];
 
-    let result_full = traj_dist_rs::distance::edwp::edwp(&traj1, &traj2, true);
-    let result_rolling = traj_dist_rs::distance::edwp::edwp(&traj1, &traj2, false);
+    let result_full = traj_dist_rs::edwp(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::WithMatrix,
+    )
+    .unwrap();
+    let result_rolling = traj_dist_rs::edwp(
+        &traj1,
+        &traj2,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
 
     // Both should produce the same distance
     assert!(
@@ -602,15 +836,30 @@ fn test_edwp_consistency_between_modes() {
 /// fixture, and the batch Metric paths must agree with the pairwise functions.
 #[test]
 fn test_edr_dual_convention_pairwise_vs_batch() {
-    use traj_dist_rs::distance::batch::{DistanceAlgorithm, Metric, pdist};
-    use traj_dist_rs::distance::edr::edr_compat_traj_dist;
+    use traj_dist_rs::edr_compat_traj_dist;
+    use traj_dist_rs::{DistanceAlgorithm, Metric, pdist};
 
     let t0: Vec<[f64; 2]> = vec![[0.0, 0.0], [10.0, 0.0], [11.0, 0.0], [12.0, 0.0]];
     let t1: Vec<[f64; 2]> = vec![[10.0, 0.0], [11.0, 0.0], [12.0, 0.0]];
 
-    let calc = TrajectoryCalculator::new(&t0, &t1, DistanceType::Euclidean);
-    let paper_pair = edr(&calc, 0.5, false).distance;
-    let compat_pair = edr_compat_traj_dist(&calc, 0.5, false).distance;
+    let paper_pair = edr(
+        &t0,
+        &t1,
+        0.5,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap()
+    .distance;
+    let compat_pair = edr_compat_traj_dist(
+        &t0,
+        &t1,
+        0.5,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap()
+    .distance;
 
     // Conventions diverge: dropping the leading point costs one edit (paper)
     // versus being free (traj-dist compat).
@@ -629,15 +878,20 @@ fn test_edr_dual_convention_pairwise_vs_batch() {
     let extra: Vec<[f64; 2]> = vec![[5.0, 5.0], [6.0, 6.0]];
     let trajs: Vec<Vec<[f64; 2]>> = vec![t0.clone(), t1.clone(), extra.clone()];
     let paper_metric =
-        Metric::new(DistanceAlgorithm::EDR { eps: 0.5 }, DistanceType::Euclidean).unwrap();
+        Metric::new(DistanceAlgorithm::Edr { eps: 0.5 }, DistanceType::Euclidean).unwrap();
     let compat_metric = Metric::new(
-        DistanceAlgorithm::EDRCompatTrajDist { eps: 0.5 },
+        DistanceAlgorithm::EdrCompatTrajDist { eps: 0.5 },
         DistanceType::Euclidean,
     )
     .unwrap();
 
-    let d_paper = pdist(&trajs, &paper_metric, false, false).unwrap();
-    let d_compat = pdist(&trajs, &compat_metric, false, false).unwrap();
+    let d_paper = pdist(&trajs, &paper_metric, traj_dist_rs::BatchOptions::default()).unwrap();
+    let d_compat = pdist(
+        &trajs,
+        &compat_metric,
+        traj_dist_rs::BatchOptions::default(),
+    )
+    .unwrap();
 
     // compressed index of (0,1) in a 3-element pdist is position 0
     assert!((d_paper[0] - paper_pair).abs() < 1e-12);
@@ -645,9 +899,24 @@ fn test_edr_dual_convention_pairwise_vs_batch() {
 
     // Cross-check all pairs pairwise vs batch for both conventions.
     for (idx, (i, j)) in [(0usize, 1usize), (0, 2), (1, 2)].iter().enumerate() {
-        let c = TrajectoryCalculator::new(&trajs[*i], &trajs[*j], DistanceType::Euclidean);
-        let p = edr(&c, 0.5, false).distance;
-        let q = edr_compat_traj_dist(&c, 0.5, false).distance;
+        let p = edr(
+            &trajs[*i],
+            &trajs[*j],
+            0.5,
+            DistanceType::Euclidean,
+            traj_dist_rs::DpOutput::DistanceOnly,
+        )
+        .unwrap()
+        .distance;
+        let q = edr_compat_traj_dist(
+            &trajs[*i],
+            &trajs[*j],
+            0.5,
+            DistanceType::Euclidean,
+            traj_dist_rs::DpOutput::DistanceOnly,
+        )
+        .unwrap()
+        .distance;
         assert!(
             (d_paper[idx] - p).abs() < 1e-12,
             "paper batch/pairwise mismatch"
@@ -669,14 +938,21 @@ fn test_edr_dual_convention_pairwise_vs_batch() {
 /// this binding used to compute) yields a different distance.
 #[test]
 fn test_erp_compat_default_gap_point_reference() {
-    use traj_dist_rs::distance::batch::{DistanceAlgorithm, Metric, pdist};
+    use traj_dist_rs::{DistanceAlgorithm, Metric, pdist};
 
     // Unequal lengths -> the DP has to insert a gap, so `g` is observable.
     let traj1: Vec<[f64; 2]> = vec![[0.0, 0.0], [10.0, 0.0], [20.0, 0.0]];
     let traj2: Vec<[f64; 2]> = vec![[0.0, 0.0], [20.0, 0.0]];
-    let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
 
-    let at_origin = erp_compat_traj_dist(&calculator, &[0.0, 0.0], false).distance;
+    let at_origin = erp_compat_traj_dist(
+        &traj1,
+        &traj2,
+        &[0.0, 0.0],
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap()
+    .distance;
     assert!(
         (at_origin - 10.0).abs() < 1e-9,
         "ERP compat with the default gap point (0, 0) should be 10.0, got {at_origin}"
@@ -684,7 +960,15 @@ fn test_erp_compat_default_gap_point_reference() {
 
     // The centroid of the two trajectories, i.e. the previous default.
     let centroid = [10.0, 0.0];
-    let at_centroid = erp_compat_traj_dist(&calculator, &centroid, false).distance;
+    let at_centroid = erp_compat_traj_dist(
+        &traj1,
+        &traj2,
+        &centroid,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap()
+    .distance;
     assert_ne!(
         at_origin, at_centroid,
         "the gap point should be observable for this fixture, otherwise the test \
@@ -692,15 +976,14 @@ fn test_erp_compat_default_gap_point_reference() {
     );
 
     // Same reference value through the batch Metric entry point, which has no
-    // default at all (g is part of DistanceAlgorithm::ERPCompatTrajDist).
+    // default at all (g is part of DistanceAlgorithm::ErpCompatTrajDist).
     let metric = Metric::new(
-        DistanceAlgorithm::ERPCompatTrajDist { g: [0.0, 0.0] },
+        DistanceAlgorithm::ErpCompatTrajDist { g: [0.0, 0.0] },
         DistanceType::Euclidean,
     )
     .unwrap();
-    drop(calculator);
     let trajs = vec![traj1, traj2];
-    let batch = pdist(&trajs, &metric, false, false).unwrap();
+    let batch = pdist(&trajs, &metric, traj_dist_rs::BatchOptions::default()).unwrap();
     assert!(
         (batch[0] - at_origin).abs() < 1e-9,
         "batch and pairwise ERP compat should agree: batch={}, pairwise={}",

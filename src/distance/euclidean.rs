@@ -17,14 +17,6 @@
 //!
 //! ## Usage
 //!
-//! ```rust
-//! use traj_dist_rs::distance::euclidean::euclidean_distance;
-//!
-//! let p1 = [0.0, 0.0];
-//! let p2 = [3.0, 4.0];
-//! let dist = euclidean_distance(&p1, &p2);
-//! assert_eq!(dist, 5.0);
-//! ```
 
 use crate::traits::{AsCoord, CoordSequence};
 
@@ -92,10 +84,10 @@ fn projection_parameter<C: AsCoord, D: AsCoord>(
 /// (2.2M segment evaluations) came out bit-identical with and without it. NaN
 /// coordinates never compare equal, so the "NaN dominates" policy is untouched.
 #[inline]
-pub(crate) fn point_to_segment<C: AsCoord>(
+pub(crate) fn point_to_segment<C: AsCoord, D: AsCoord>(
     point: &C,
-    seg_start: &C,
-    seg_end: &C,
+    seg_start: &D,
+    seg_end: &D,
     d_start: f64,
     d_end: f64,
     seg_len: f64,
@@ -151,16 +143,6 @@ pub(crate) fn point_to_segment<C: AsCoord>(
 ///
 /// # Examples
 ///
-/// ```rust
-/// use traj_dist_rs::distance::euclidean::project_point_to_segment;
-///
-/// let point = [0.0, 1.0];
-/// let seg_start = [0.0, 0.0];
-/// let seg_end = [2.0, 0.0];
-///
-/// let projected = project_point_to_segment(&point, &seg_start, &seg_end);
-/// assert_eq!(projected, (0.0, 0.0)); // Projects onto the segment at x=0
-/// ```
 pub fn project_point_to_segment<C: AsCoord, D: AsCoord, E: AsCoord>(
     point: &C,
     seg_start: &D,
@@ -196,8 +178,8 @@ pub fn project_point_to_segment<C: AsCoord, D: AsCoord, E: AsCoord>(
 
 /// Point to trajectory distance (minimum distance from point to any segment of trajectory)
 #[inline]
-pub(crate) fn point_to_trajectory<T: CoordSequence>(
-    point: &T::Coord,
+pub(crate) fn point_to_trajectory<T: CoordSequence, C: AsCoord>(
+    point: &C,
     trajectory: &T,
     mdist_p: &[f64],
     t_dist: &[f64],
@@ -206,16 +188,14 @@ pub(crate) fn point_to_trajectory<T: CoordSequence>(
 where
     T::Coord: AsCoord,
 {
-    if l_t == 0 {
-        return f64::MAX;
-    }
+    debug_assert!(l_t > 0);
 
     if l_t == 1 {
         // Single point trajectory: distance is the distance to that point
         return mdist_p[0];
     }
 
-    let mut min_dist = f64::MAX;
+    let mut min_dist = f64::INFINITY;
 
     for i in 0..(l_t - 1) {
         let seg_start = trajectory.get(i);
@@ -245,7 +225,7 @@ where
         return f64::MAX;
     }
 
-    let mut min_dist = f64::MAX;
+    let mut min_dist = f64::INFINITY;
 
     for i in 0..(l_t - 1) {
         let p1 = trajectory.get(i);

@@ -34,17 +34,6 @@ use crate::traits::{AsCoord, CoordSequence};
 ///
 /// # Example
 ///
-/// ```rust
-/// use traj_dist_rs::distance::utils::precompute_distance_matrix;
-/// use traj_dist_rs::distance::distance_type::DistanceType;
-///
-/// let traj1 = vec![[0.0, 0.0], [1.0, 1.0]];
-/// let traj2 = vec![[0.0, 1.0], [1.0, 0.0]];
-///
-/// let matrix = precompute_distance_matrix(&traj1, &traj2, DistanceType::Euclidean);
-/// println!("Distance between traj1[0] and traj2[0]: {}", matrix[0]);
-/// println!("Distance between traj1[0] and traj2[1]: {}", matrix[1]);
-/// ```
 pub fn precompute_distance_matrix<T: CoordSequence, U: CoordSequence>(
     t0: &T,
     t1: &U,

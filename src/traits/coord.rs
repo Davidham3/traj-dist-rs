@@ -10,7 +10,7 @@
 /// ## Example
 ///
 /// ```rust
-/// use traj_dist_rs::traits::AsCoord;
+/// use traj_dist_rs::AsCoord;
 ///
 /// let point = [1.0, 2.0];
 /// assert_eq!(point.x(), 1.0);
@@ -37,7 +37,7 @@ pub trait AsCoord {
 /// ## Example
 ///
 /// ```rust
-/// use traj_dist_rs::traits::{CoordSequence, AsCoord};
+/// use traj_dist_rs::{CoordSequence, AsCoord};
 ///
 /// let trajectory = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]];
 /// assert_eq!(trajectory.len(), 3);

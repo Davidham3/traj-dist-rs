@@ -58,7 +58,7 @@ impl ProgressTracker {
 
             let monitor_handle = std::thread::spawn(move || {
                 while !monitor_stop.load(Ordering::Relaxed) {
-                    std::thread::sleep(std::time::Duration::from_secs(10));
+                    std::thread::park_timeout(std::time::Duration::from_secs(10));
                     if monitor_stop.load(Ordering::Relaxed) {
                         break;
                     }
@@ -158,7 +158,6 @@ impl Drop for ProgressTracker {
 pub(super) enum SyncProgressRef<'a> {
     Terminal(&'a ProgressBar),
     Logging(&'a Arc<AtomicU64>),
-    None,
 }
 
 #[cfg(all(feature = "progress", feature = "parallel"))]
@@ -169,7 +168,6 @@ impl SyncProgressRef<'_> {
             Self::Logging(counter) => {
                 counter.fetch_add(delta, Ordering::Relaxed);
             }
-            Self::None => {}
         }
     }
 }

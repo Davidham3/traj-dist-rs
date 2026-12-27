@@ -20,13 +20,13 @@ fn dp_metrics() -> Vec<Metric> {
             1.5
         };
         let algorithms = [
-            DistanceAlgorithm::DTW,
-            DistanceAlgorithm::LCSS { eps },
-            DistanceAlgorithm::EDR { eps },
-            DistanceAlgorithm::EDRCompatTrajDist { eps },
-            DistanceAlgorithm::ERP { g: [0.0, 0.0] },
-            DistanceAlgorithm::ERPCompatTrajDist { g: [0.0, 0.0] },
-            DistanceAlgorithm::DiscretFrechet,
+            DistanceAlgorithm::Dtw,
+            DistanceAlgorithm::Lcss { eps },
+            DistanceAlgorithm::Edr { eps },
+            DistanceAlgorithm::EdrCompatTrajDist { eps },
+            DistanceAlgorithm::Erp { g: [0.0, 0.0] },
+            DistanceAlgorithm::ErpCompatTrajDist { g: [0.0, 0.0] },
+            DistanceAlgorithm::DiscreteFrechet,
         ];
         for algorithm in algorithms {
             metrics.push(Metric::new(algorithm, distance_type).unwrap());
@@ -38,7 +38,7 @@ fn dp_metrics() -> Vec<Metric> {
 fn sspd_hausdorff_metrics() -> Vec<Metric> {
     let mut metrics = Vec::new();
     for distance_type in [DistanceType::Euclidean, DistanceType::Spherical] {
-        for algorithm in [DistanceAlgorithm::SSPD, DistanceAlgorithm::Hausdorff] {
+        for algorithm in [DistanceAlgorithm::Sspd, DistanceAlgorithm::Hausdorff] {
             metrics.push(Metric::new(algorithm, distance_type).unwrap());
         }
     }
@@ -47,11 +47,11 @@ fn sspd_hausdorff_metrics() -> Vec<Metric> {
 
 fn remaining_metrics() -> Vec<Metric> {
     vec![
-        Metric::new(DistanceAlgorithm::EDwP, DistanceType::Euclidean).unwrap(),
-        Metric::new(DistanceAlgorithm::EDwP, DistanceType::Spherical).unwrap(),
+        Metric::new(DistanceAlgorithm::Edwp, DistanceType::Euclidean).unwrap(),
+        Metric::new(DistanceAlgorithm::Edwp, DistanceType::Spherical).unwrap(),
         Metric::new(DistanceAlgorithm::Frechet, DistanceType::Euclidean).unwrap(),
         Metric::new(
-            DistanceAlgorithm::SOWD { precision: 5 },
+            DistanceAlgorithm::Sowd { precision: 5 },
             DistanceType::Spherical,
         )
         .unwrap(),
@@ -76,7 +76,7 @@ fn small_trajectory(len: usize, seed: usize) -> Vec<[f64; 2]> {
 }
 
 fn metric_trajectory(metric: &Metric, len: usize, seed: usize) -> Vec<[f64; 2]> {
-    if matches!(metric.algorithm(), DistanceAlgorithm::SOWD { .. }) {
+    if matches!(metric.algorithm(), DistanceAlgorithm::Sowd { .. }) {
         small_trajectory(len, seed)
     } else {
         trajectory(len, seed, metric.distance_type() == DistanceType::Spherical)
@@ -157,9 +157,17 @@ fn dp_metrics_degenerate_inputs_match_distance() {
         ];
         let mut scratch = Scratch::new();
         for (a, b, label) in cases {
-            let expected = metric.distance(&a, &b).unwrap();
-            let got = metric.distance_with_scratch(&mut scratch, &a, &b).unwrap();
-            assert_bits_eq(got, expected, &format!("{metric:?} {label}"));
+            let expected = metric.distance(&a, &b);
+            let got = metric.distance_with_scratch(&mut scratch, &a, &b);
+            match (got, expected) {
+                (Ok(got), Ok(expected)) => {
+                    assert_bits_eq(got, expected, &format!("{metric:?} {label}"))
+                }
+                (Err(got), Err(expected)) => {
+                    assert_eq!(got.to_string(), expected.to_string(), "{metric:?} {label}")
+                }
+                both => panic!("{metric:?} {label}: mismatched outcomes {both:?}"),
+            }
         }
     }
 }
@@ -222,9 +230,17 @@ fn sspd_hausdorff_degenerate_inputs_match_distance() {
         ];
         let mut scratch = Scratch::new();
         for (a, b, label) in cases {
-            let expected = metric.distance(&a, &b).unwrap();
-            let got = metric.distance_with_scratch(&mut scratch, &a, &b).unwrap();
-            assert_bits_eq(got, expected, &format!("{metric:?} {label}"));
+            let expected = metric.distance(&a, &b);
+            let got = metric.distance_with_scratch(&mut scratch, &a, &b);
+            match (got, expected) {
+                (Ok(got), Ok(expected)) => {
+                    assert_bits_eq(got, expected, &format!("{metric:?} {label}"))
+                }
+                (Err(got), Err(expected)) => {
+                    assert_eq!(got.to_string(), expected.to_string(), "{metric:?} {label}")
+                }
+                both => panic!("{metric:?} {label}: mismatched outcomes {both:?}"),
+            }
         }
     }
 }
@@ -275,7 +291,7 @@ fn remaining_metrics_degenerate_inputs_match_distance() {
         let mut inf = metric_trajectory(&metric, 5, 4);
         inf[1][1] = f64::INFINITY;
         let mut out_of_domain = metric_trajectory(&metric, 5, 5);
-        if matches!(metric.algorithm(), DistanceAlgorithm::SOWD { .. }) {
+        if matches!(metric.algorithm(), DistanceAlgorithm::Sowd { .. }) {
             out_of_domain[0] = [200.0, 0.0];
         }
 
@@ -295,9 +311,17 @@ fn remaining_metrics_degenerate_inputs_match_distance() {
         ];
         let mut scratch = Scratch::new();
         for (a, b, label) in cases {
-            let expected = metric.distance(&a, &b).unwrap();
-            let got = metric.distance_with_scratch(&mut scratch, &a, &b).unwrap();
-            assert_bits_eq(got, expected, &format!("{metric:?} {label}"));
+            let expected = metric.distance(&a, &b);
+            let got = metric.distance_with_scratch(&mut scratch, &a, &b);
+            match (got, expected) {
+                (Ok(got), Ok(expected)) => {
+                    assert_bits_eq(got, expected, &format!("{metric:?} {label}"))
+                }
+                (Err(got), Err(expected)) => {
+                    assert_eq!(got.to_string(), expected.to_string(), "{metric:?} {label}")
+                }
+                both => panic!("{metric:?} {label}: mismatched outcomes {both:?}"),
+            }
         }
     }
 }
@@ -341,14 +365,17 @@ fn all_metric_variants_reuse_scratch() {
 
 #[test]
 fn scratch_does_not_alias_dp_result() {
-    let metric = Metric::new(DistanceAlgorithm::DTW, DistanceType::Euclidean).unwrap();
+    let metric = Metric::new(DistanceAlgorithm::Dtw, DistanceType::Euclidean).unwrap();
     let mut scratch = Scratch::new();
     let a = trajectory(6, 1, false);
     let b = trajectory(5, 2, false);
     let d1: f64 = metric.distance_with_scratch(&mut scratch, &a, &b).unwrap();
     let d2: DpResult = traj_dist_rs::dtw(
-        &traj_dist_rs::TrajectoryCalculator::new(&a, &b, DistanceType::Euclidean),
-        false,
-    );
+        &a,
+        &b,
+        DistanceType::Euclidean,
+        traj_dist_rs::DpOutput::DistanceOnly,
+    )
+    .unwrap();
     assert_eq!(d1, d2.distance);
 }

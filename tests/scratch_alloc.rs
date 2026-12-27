@@ -65,13 +65,13 @@ fn dp_metrics() -> Vec<Metric> {
             1.5
         };
         let algorithms = [
-            DistanceAlgorithm::DTW,
-            DistanceAlgorithm::LCSS { eps },
-            DistanceAlgorithm::EDR { eps },
-            DistanceAlgorithm::EDRCompatTrajDist { eps },
-            DistanceAlgorithm::ERP { g: [0.0, 0.0] },
-            DistanceAlgorithm::ERPCompatTrajDist { g: [0.0, 0.0] },
-            DistanceAlgorithm::DiscretFrechet,
+            DistanceAlgorithm::Dtw,
+            DistanceAlgorithm::Lcss { eps },
+            DistanceAlgorithm::Edr { eps },
+            DistanceAlgorithm::EdrCompatTrajDist { eps },
+            DistanceAlgorithm::Erp { g: [0.0, 0.0] },
+            DistanceAlgorithm::ErpCompatTrajDist { g: [0.0, 0.0] },
+            DistanceAlgorithm::DiscreteFrechet,
         ];
         for algorithm in algorithms {
             metrics.push(Metric::new(algorithm, distance_type).unwrap());
@@ -83,7 +83,7 @@ fn dp_metrics() -> Vec<Metric> {
 fn sspd_hausdorff_metrics() -> Vec<Metric> {
     let mut metrics = Vec::new();
     for distance_type in [DistanceType::Euclidean, DistanceType::Spherical] {
-        for algorithm in [DistanceAlgorithm::SSPD, DistanceAlgorithm::Hausdorff] {
+        for algorithm in [DistanceAlgorithm::Sspd, DistanceAlgorithm::Hausdorff] {
             metrics.push(Metric::new(algorithm, distance_type).unwrap());
         }
     }
@@ -92,11 +92,11 @@ fn sspd_hausdorff_metrics() -> Vec<Metric> {
 
 fn remaining_metrics() -> Vec<Metric> {
     vec![
-        Metric::new(DistanceAlgorithm::EDwP, DistanceType::Euclidean).unwrap(),
-        Metric::new(DistanceAlgorithm::EDwP, DistanceType::Spherical).unwrap(),
+        Metric::new(DistanceAlgorithm::Edwp, DistanceType::Euclidean).unwrap(),
+        Metric::new(DistanceAlgorithm::Edwp, DistanceType::Spherical).unwrap(),
         Metric::new(DistanceAlgorithm::Frechet, DistanceType::Euclidean).unwrap(),
         Metric::new(
-            DistanceAlgorithm::SOWD { precision: 5 },
+            DistanceAlgorithm::Sowd { precision: 5 },
             DistanceType::Spherical,
         )
         .unwrap(),
@@ -121,7 +121,7 @@ fn small_trajectory(len: usize, seed: usize) -> Vec<[f64; 2]> {
 }
 
 fn metric_trajectory(metric: &Metric, len: usize, seed: usize) -> Vec<[f64; 2]> {
-    if matches!(metric.algorithm(), DistanceAlgorithm::SOWD { .. }) {
+    if matches!(metric.algorithm(), DistanceAlgorithm::Sowd { .. }) {
         small_trajectory(len, seed)
     } else {
         trajectory(len, seed, metric.distance_type() == DistanceType::Spherical)

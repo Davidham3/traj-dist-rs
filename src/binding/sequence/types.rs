@@ -56,12 +56,12 @@ impl<'a> TryFrom<&Bound<'a, PyAny>> for PyTrajectoryType<'a> {
         // Otherwise try to convert to Python List
         else if let Ok(loc_list) = seq.downcast::<PyList>() {
             let owned_vec = loc_list.extract::<Vec<[f64; 2]>>()
-                .map_err(|_| TrajDistError::DataConvertionError(
+                .map_err(|_| TrajDistError::DataConversionError(
                     "Failed to extract List[List[float]] into Vec<[f64; 2]>. Check list structure and element types.".to_string()
                 ))?;
             Ok(Self::Owned(owned_vec))
         } else {
-            Err(TrajDistError::DataConvertionError(format!(
+            Err(TrajDistError::DataConversionError(format!(
                 "Input must be a 2D numpy.ndarray of float64 or a List[List[float]], not a {:?}",
                 seq.get_type()
             )))

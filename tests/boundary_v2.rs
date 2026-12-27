@@ -1,0 +1,431 @@
+use DistanceType::{Euclidean, Spherical};
+use DpOutput::{DistanceOnly, WithMatrix};
+use traj_dist_rs::{
+    BatchOptions, DistanceAlgorithm, DistanceType, DpOutput, Metric, Scratch, SoACoords,
+    TrajDistError, TrajectoryIssue, TrajectoryLocation, cdist, dtw, dtw_from_cost_matrix, edr,
+    edwp, erp, erp_from_cost_matrix, is_frechet_distance_at_most, pdist, sowd, sspd,
+};
+
+const FIRST: [[f64; 2]; 1] = [[0.0, 0.0]];
+const EMPTY: [[f64; 2]; 0] = [];
+
+#[test]
+fn checked_pair_reports_caller_side() {
+    assert!(matches!(
+        dtw(&FIRST, &EMPTY, Euclidean, DistanceOnly),
+        Err(TrajDistError::InvalidTrajectory {
+            location: TrajectoryLocation::SecondInput,
+            issue: TrajectoryIssue::Empty
+        })
+    ));
+    assert!(matches!(
+        sspd(&FIRST, &[FIRST[0]; 2], Euclidean),
+        Err(TrajDistError::InvalidTrajectory {
+            location: TrajectoryLocation::FirstInput,
+            issue: TrajectoryIssue::TooFewPoints {
+                required: 2,
+                actual: 1
+            }
+        })
+    ));
+}
+
+#[test]
+fn configuration_precedes_bad_input() {
+    assert!(matches!(
+        edr(&EMPTY, &EMPTY, f64::NAN, Euclidean, DistanceOnly),
+        Err(TrajDistError::InvalidParams(_))
+    ));
+    assert!(matches!(
+        erp(&EMPTY, &EMPTY, &[0.0, 91.0], Spherical, DistanceOnly),
+        Err(TrajDistError::InvalidParams(_))
+    ));
+    assert!(matches!(
+        edwp(&EMPTY, &EMPTY, Spherical, DistanceOnly),
+        Err(TrajDistError::InvalidTrajectory { .. })
+    ));
+}
+
+#[test]
+fn bad_cost_shapes_do_not_index() {
+    for shape in [(usize::MAX, 2), (2, 1), (0, 1), (1, 0)] {
+        assert!(matches!(
+            dtw_from_cost_matrix(&[], shape, WithMatrix),
+            Err(TrajDistError::InvalidMatrix(_))
+        ));
+    }
+    assert!(matches!(
+        dtw_from_cost_matrix(&[-1.0], (1, 1), DistanceOnly),
+        Err(TrajDistError::InvalidMatrixCell {
+            index: 0,
+            value: -1.0
+        })
+    ));
+}
+
+#[test]
+fn oversized_coordinate_shape_does_not_read_points() {
+    struct RepeatedOrigin(usize);
+    impl traj_dist_rs::CoordSequence for RepeatedOrigin {
+        type Coord = [f64; 2];
+        fn len(&self) -> usize {
+            self.0
+        }
+        fn get(&self, _: usize) -> Self::Coord {
+            panic!("oversized shape must be rejected first")
+        }
+    }
+    assert!(dtw(&RepeatedOrigin(usize::MAX), &FIRST, Euclidean, WithMatrix).is_err());
+    assert!(is_frechet_distance_at_most(&FIRST, &RepeatedOrigin(usize::MAX), 0.0).is_err());
+}
+
+#[test]
+fn bad_gap_data_is_rejected() {
+    assert!(matches!(
+        erp_from_cost_matrix(&[0.0], (1, 1), &[], &[0.0], DistanceOnly),
+        Err(TrajDistError::InvalidMatrix(_))
+    ));
+    for bad in [-1.0, f64::NAN, f64::INFINITY] {
+        assert!(matches!(
+            erp_from_cost_matrix(&[0.0], (1, 1), &[0.0], &[bad], DistanceOnly),
+            Err(TrajDistError::InvalidMatrixCell { index: 0, .. })
+        ));
+    }
+}
+
+#[test]
+fn stationary_edwp_has_no_table() {
+    let out = edwp(&[FIRST[0]; 3], &[[3.0, 4.0]; 2], Euclidean, WithMatrix).unwrap();
+    assert_eq!(out.distance, 5.0);
+    assert!(out.matrix.is_none());
+    let out = edwp(&[FIRST[0]; 2], &[[0.0, 1.0]; 2], Spherical, WithMatrix).unwrap();
+    assert!((111_000.0..112_000.0).contains(&out.distance));
+    assert!(out.matrix.is_none());
+}
+
+#[test]
+fn edwp_reports_underflow_instead_of_treating_moving_paths_as_stationary() {
+    let fixed = [[0.0, 0.0]; 2];
+    let moving = [[0.0, 0.0], [1e-200, 0.0]];
+    let mut scratch = Scratch::new();
+    for model in [Euclidean, Spherical] {
+        for output in [DistanceOnly, WithMatrix] {
+            let result = edwp(&fixed, &moving, model, output);
+            assert!(
+                matches!(result, Err(TrajDistError::NonFiniteResult(_))),
+                "{model:?}/{output:?}: {result:?}"
+            );
+        }
+        let metric = Metric::new(DistanceAlgorithm::Edwp, model).unwrap();
+        let result = metric.distance_with_scratch(&mut scratch, &fixed, &moving);
+        assert!(
+            matches!(result, Err(TrajDistError::NonFiniteResult(_))),
+            "{model:?}: {result:?}"
+        );
+        assert_eq!(
+            metric
+                .distance_with_scratch(&mut scratch, &fixed, &fixed)
+                .unwrap(),
+            0.0
+        );
+    }
+}
+
+#[test]
+fn predicate_validates_before_answering_threshold() {
+    assert!(matches!(
+        is_frechet_distance_at_most(&FIRST, &EMPTY, f64::INFINITY),
+        Err(TrajDistError::InvalidTrajectory {
+            location: TrajectoryLocation::SecondInput,
+            issue: TrajectoryIssue::Empty
+        })
+    ));
+    assert!(matches!(
+        is_frechet_distance_at_most(&FIRST, &FIRST, f64::NAN),
+        Err(TrajDistError::InvalidParams(_))
+    ));
+    assert!(is_frechet_distance_at_most(&FIRST, &FIRST, f64::INFINITY).unwrap());
+    assert!(!is_frechet_distance_at_most(&FIRST, &FIRST, -1.0).unwrap());
+}
+
+#[test]
+fn spherical_and_geohash_bounds_differ() {
+    assert!(matches!(
+        dtw(&FIRST, &[[0.0, 91.0]], Spherical, DistanceOnly),
+        Err(TrajDistError::InvalidTrajectory {
+            location: TrajectoryLocation::SecondInput,
+            issue: TrajectoryIssue::LatitudeOutOfRange {
+                index: 0,
+                value: 91.0
+            }
+        })
+    ));
+    assert!(matches!(
+        sowd(&[[181.0, 0.0]], &FIRST, 7),
+        Err(TrajDistError::InvalidTrajectory {
+            location: TrajectoryLocation::FirstInput,
+            issue: TrajectoryIssue::LongitudeOutOfRange {
+                index: 0,
+                value: 181.0
+            }
+        })
+    ));
+    assert!(dtw(&FIRST, &[[181.0, 0.0]], Spherical, DistanceOnly).is_ok());
+    assert!(sowd(&FIRST, &FIRST, 7).is_ok());
+    assert!(matches!(
+        dtw(&FIRST, &[[f64::NAN, 0.0]], Euclidean, DistanceOnly),
+        Err(TrajDistError::InvalidTrajectory {
+            issue: TrajectoryIssue::NonFiniteCoordinate { index: 0, .. },
+            ..
+        })
+    ));
+}
+
+#[test]
+fn mixed_views_preserve_duplicate_and_zero_distances() {
+    let soa = SoACoords::new(&[0.0, 0.0], &[0.0, 0.0]);
+    let aos = vec![FIRST[0]; 2];
+    let metric = Metric::new(DistanceAlgorithm::Dtw, Euclidean).unwrap();
+    assert_eq!(metric.distance(&soa, &aos).unwrap(), 0.0);
+    assert_eq!(
+        metric
+            .distance_with_scratch(&mut Scratch::new(), &aos, &soa)
+            .unwrap(),
+        0.0
+    );
+    assert_eq!(sspd(&aos, &soa, Euclidean).unwrap(), 0.0);
+    assert_eq!(
+        dtw_from_cost_matrix(&[0.0], (1, 1), WithMatrix)
+            .unwrap()
+            .distance,
+        0.0
+    );
+}
+
+#[test]
+fn scalar_and_batch_propagate_nonfinite_results() {
+    let first = [[f64::MAX, 0.0]];
+    let second = [[-f64::MAX, 0.0]];
+    let metric = Metric::new(DistanceAlgorithm::Dtw, Euclidean).unwrap();
+    assert!(matches!(
+        dtw(&first, &second, Euclidean, WithMatrix),
+        Err(TrajDistError::NonFiniteResult(_))
+    ));
+    assert!(matches!(
+        metric.distance(&first, &second),
+        Err(TrajDistError::NonFiniteResult(_))
+    ));
+    for parallel in [false, cfg!(feature = "parallel")] {
+        let opts = BatchOptions {
+            parallel,
+            ..BatchOptions::default()
+        };
+        assert!(matches!(
+            pdist(&[first, second], &metric, opts),
+            Err(TrajDistError::NonFiniteResult(_))
+        ));
+        assert!(matches!(
+            cdist(&[first, second], &[first, second], &metric, opts),
+            Err(TrajDistError::NonFiniteResult(_))
+        ));
+    }
+}
+
+#[test]
+fn segment_measures_do_not_turn_overflow_into_legacy_sentinel() {
+    let first = [[f64::MAX, 0.0]; 2];
+    let second = [[-f64::MAX, 0.0]; 2];
+    assert!(matches!(
+        traj_dist_rs::hausdorff(&first, &second, Euclidean),
+        Err(TrajDistError::NonFiniteResult(_))
+    ));
+    // Each curve has finite length, but neither endpoint distance fits f64.
+    let first = [[f64::MAX, 0.0], [f64::MAX, 1.0]];
+    let second = [[-f64::MAX, 0.0], [-f64::MAX, 1.0]];
+    for output in [DistanceOnly, WithMatrix] {
+        assert!(matches!(
+            edwp(&first, &second, Euclidean, output),
+            Err(TrajDistError::NonFiniteResult(_))
+        ));
+    }
+}
+
+#[test]
+fn batch_validates_cardinality_then_collection_order() {
+    let metric = Metric::new(DistanceAlgorithm::Dtw, Euclidean).unwrap();
+    let bad = vec![vec![[0.0, 0.0]], vec![], vec![[f64::NAN, 0.0]]];
+    let opts = BatchOptions::default();
+    assert!(matches!(
+        pdist(&bad[1..2], &metric, opts),
+        Err(TrajDistError::InvalidParams(_))
+    ));
+    assert!(matches!(
+        cdist(&bad, &[], &metric, opts),
+        Err(TrajDistError::InvalidParams(_))
+    ));
+    assert!(matches!(
+        pdist(&bad, &metric, opts),
+        Err(TrajDistError::InvalidTrajectory {
+            location: TrajectoryLocation::Collection { index: 1 },
+            ..
+        })
+    ));
+    assert!(matches!(
+        cdist(&bad, &bad[2..], &metric, opts),
+        Err(TrajDistError::InvalidTrajectory {
+            location: TrajectoryLocation::CdistFirst { index: 1 },
+            ..
+        })
+    ));
+    assert!(matches!(
+        cdist(&bad[..1], &bad, &metric, opts),
+        Err(TrajDistError::InvalidTrajectory {
+            location: TrajectoryLocation::CdistSecond { index: 1 },
+            ..
+        })
+    ));
+}
+
+#[test]
+fn precision_twelve_sowd_handles_a_wide_lattice_without_allocating_its_axes() {
+    // Centres of the first and last cells, away from exact domain-boundary ties.
+    let axis_cells = (1u64 << 30) as f64;
+    let dx = 180.0 / axis_cells;
+    let dy = 90.0 / axis_cells;
+    let lower = [[-180.0 + dx, -90.0 + dy]];
+    let upper = [[180.0 - dx, 90.0 - dy]];
+    let last_cell = axis_cells - 1.0;
+    let expected = last_cell.hypot(last_cell);
+    assert_eq!(sowd(&lower, &upper, 12).unwrap(), expected);
+    let metric = Metric::new(DistanceAlgorithm::Sowd { precision: 12 }, Spherical).unwrap();
+    assert_eq!(
+        pdist(&[lower, upper], &metric, BatchOptions::default()).unwrap(),
+        [expected]
+    );
+}
+
+#[test]
+fn sowd_positive_limits_preserve_cell_paths() {
+    let axis_cells = (1u64 << 30) as f64;
+    let dx = 180.0 / axis_cells;
+    let dy = 90.0 / axis_cells;
+    let metric = Metric::new(DistanceAlgorithm::Sowd { precision: 12 }, Spherical).unwrap();
+    for (first, second) in [
+        (
+            [[180.0 - 3.0 * dx, 0.01], [180.0 - dx, 0.01]],
+            [[180.0, 0.01]],
+        ),
+        ([[0.01, 90.0 - 3.0 * dy], [0.01, 90.0 - dy]], [[0.01, 90.0]]),
+    ] {
+        // The two-cell path [0,1] and singleton [1] have directional
+        // mean distances 0.5 and 0, giving SOWD 0.25.
+        assert_eq!(sowd(&first, &second, 12).unwrap(), 0.25);
+        let rows: [&[[f64; 2]]; 2] = [&first, &second];
+        for parallel in [false, cfg!(feature = "parallel")] {
+            let opts = BatchOptions {
+                parallel,
+                ..BatchOptions::default()
+            };
+            assert_eq!(pdist(&rows, &metric, opts).unwrap(), [0.25]);
+            assert_eq!(
+                cdist(&rows[..1], &rows[1..], &metric, opts).unwrap(),
+                [0.25]
+            );
+        }
+    }
+}
+
+#[test]
+fn sowd_exact_opposite_corners_are_not_adjacent() {
+    let corners = [[[-180.0, -90.0]], [[180.0, 90.0]]];
+    let span = ((1u64 << 30) - 1) as f64;
+    let expected = span.hypot(span);
+    assert_eq!(sowd(&corners[0], &corners[1], 12).unwrap(), expected);
+    let metric = Metric::new(DistanceAlgorithm::Sowd { precision: 12 }, Spherical).unwrap();
+    assert_eq!(
+        pdist(&corners, &metric, BatchOptions::default()).unwrap(),
+        [expected]
+    );
+}
+
+#[test]
+fn oversized_batch_shape_does_not_read_trajectories() {
+    #[derive(Clone, Copy)]
+    struct Unread;
+    impl traj_dist_rs::CoordSequence for Unread {
+        type Coord = [f64; 2];
+        fn len(&self) -> usize {
+            panic!("check output shape before trajectories")
+        }
+        fn get(&self, _: usize) -> Self::Coord {
+            unreachable!()
+        }
+    }
+    // A zero-sized element gives a huge logical slice without allocating.
+    let huge = [Unread; isize::MAX as usize / 2];
+    let metric = Metric::new(DistanceAlgorithm::Dtw, Euclidean).unwrap();
+    assert!(matches!(
+        pdist(&huge, &metric, BatchOptions::default()),
+        Err(TrajDistError::InvalidMatrix(_))
+    ));
+    assert!(matches!(
+        cdist(&huge, &[Unread], &metric, BatchOptions::default()),
+        Err(TrajDistError::InvalidMatrix(_))
+    ));
+}
+
+#[test]
+fn batch_coordinate_scan_is_once_per_entry() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    struct CountedPoint<'a>(&'a AtomicUsize);
+    impl traj_dist_rs::CoordSequence for CountedPoint<'_> {
+        type Coord = [f64; 2];
+        fn len(&self) -> usize {
+            1
+        }
+        fn get(&self, index: usize) -> Self::Coord {
+            assert_eq!(index, 0);
+            self.0.fetch_add(1, Ordering::Relaxed);
+            [0.0, 0.0]
+        }
+    }
+    let reads = AtomicUsize::new(0);
+    let rows = std::array::from_fn::<_, 20, _>(|_| CountedPoint(&reads));
+    let metric = Metric::new(DistanceAlgorithm::Dtw, Euclidean).unwrap();
+    for parallel in [false, cfg!(feature = "parallel")] {
+        let opts = BatchOptions {
+            parallel,
+            ..BatchOptions::default()
+        };
+        let condensed = pdist(&rows, &metric, opts).unwrap();
+        assert_eq!(
+            reads.swap(0, Ordering::Relaxed),
+            rows.len() + 2 * condensed.len()
+        );
+        let cross = cdist(&rows[..8], &rows[8..], &metric, opts).unwrap();
+        assert_eq!(
+            reads.swap(0, Ordering::Relaxed),
+            rows.len() + 2 * cross.len()
+        );
+    }
+}
+
+#[test]
+fn batch_preserves_condensed_and_row_major_order() {
+    let metric = Metric::new(DistanceAlgorithm::Dtw, Euclidean).unwrap();
+    let rows = [FIRST, [[1.0, 0.0]], [[4.0, 0.0]], [[9.0, 0.0]]];
+    for parallel in [false, cfg!(feature = "parallel")] {
+        let opts = BatchOptions {
+            parallel,
+            ..BatchOptions::default()
+        };
+        assert_eq!(
+            pdist(&rows, &metric, opts).unwrap(),
+            [1.0, 4.0, 9.0, 3.0, 8.0, 5.0]
+        );
+        assert_eq!(
+            cdist(&rows[..2], &rows[2..], &metric, opts).unwrap(),
+            [4.0, 9.0, 3.0, 8.0]
+        );
+    }
+}

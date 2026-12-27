@@ -119,8 +119,12 @@ pub(crate) fn encode_into(
         return Err(GeohashError::Length(precision));
     }
 
-    let lat32 = ((lat * 0.005555555555555556 + 1.5).to_bits() >> 20) as u32;
-    let lon32 = ((lon * 0.002777777777777778 + 1.5).to_bits() >> 20) as u32;
+    // Geohash uses the mantissa bits of a normalized value in [1, 2).
+    // At the inclusive positive bounds (or if rounding reaches 2.0),
+    // its mantissa would wrap to zero. Use the last representable cell.
+    let last = 2.0_f64.to_bits() - 1;
+    let lat32 = ((lat * 0.005555555555555556 + 1.5).to_bits().min(last) >> 20) as u32;
+    let lon32 = ((lon * 0.002777777777777778 + 1.5).to_bits().min(last) >> 20) as u32;
     let mut interleaved_int = interleave(lat32, lon32);
 
     for slot in out.iter_mut().take(precision) {
@@ -242,6 +246,26 @@ mod tests {
                 let hash = encode(lon, lat, precision).unwrap();
                 assert_eq!(hash.len(), precision);
                 assert!(decode(&hash).is_ok());
+            }
+        }
+    }
+
+    #[test]
+    fn positive_domain_limits_encode_the_last_cell_on_each_axis() {
+        for precision in 1..=12 {
+            assert_eq!(
+                encode(180.0, 90.0, precision).unwrap(),
+                "z".repeat(precision)
+            );
+            let (lat_width, lon_width) = error_with_precision((precision * 5) as u32);
+            for (lon, lat, interior_lon, interior_lat) in [
+                (180.0, 1.0, 180.0 - lon_width / 2.0, 1.0),
+                (1.0, 90.0, 1.0, 90.0 - lat_width / 2.0),
+            ] {
+                assert_eq!(
+                    encode(lon, lat, precision),
+                    encode(interior_lon, interior_lat, precision)
+                );
             }
         }
     }

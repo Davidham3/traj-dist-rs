@@ -196,15 +196,15 @@ impl Rng {
 /// Assert the self-certification triple for one curve pair.
 #[allow(clippy::ptr_arg)] // the kernel is generic over CoordSequence, only Vec impls it
 fn assert_self_certified(tag: &str, a: &Vec<[f64; 2]>, b: &Vec<[f64; 2]>) -> f64 {
-    use traj_dist_rs::distance::frechet::{frechet, is_frechet_distance_at_most};
-    let d = frechet(a, b);
+    use traj_dist_rs::{frechet, is_frechet_distance_at_most};
+    let d = frechet(a, b).unwrap();
     assert!(d.is_finite() && d >= 0.0, "{tag}: bad distance {d}");
     assert!(
-        is_frechet_distance_at_most(a, b, d),
+        is_frechet_distance_at_most(a, b, d).unwrap(),
         "{tag}: predicate rejects at d={d}"
     );
     assert!(
-        is_frechet_distance_at_most(a, b, d.next_up()),
+        is_frechet_distance_at_most(a, b, d.next_up()).unwrap(),
         "{tag}: predicate rejects above d={d}"
     );
     if d > 0.0 {
@@ -220,7 +220,7 @@ fn assert_self_certified(tag: &str, a: &Vec<[f64; 2]>, b: &Vec<[f64; 2]>) -> f64
         let below = d - 1e-11 * d.max(1.0);
         if below > 0.0 {
             assert!(
-                !is_frechet_distance_at_most(a, b, below),
+                !is_frechet_distance_at_most(a, b, below).unwrap(),
                 "{tag}: predicate accepts below d={d} (at {below})"
             );
         }
@@ -237,14 +237,17 @@ fn self_certification_on_all_fixtures() {
 
 #[test]
 fn continuous_never_exceeds_discrete() {
-    use traj_dist_rs::distance::frechet::frechet;
-    use traj_dist_rs::{DistanceType, TrajectoryCalculator, discret_frechet};
+    use traj_dist_rs::frechet;
+    use traj_dist_rs::{DistanceType, discrete_frechet};
     for (name, a, b) in all_fixtures() {
-        let cont = frechet(&a, &b);
-        let disc = discret_frechet(
-            &TrajectoryCalculator::new(&a, &b, DistanceType::Euclidean),
-            false,
+        let cont = frechet(&a, &b).unwrap();
+        let disc = discrete_frechet(
+            &a,
+            &b,
+            DistanceType::Euclidean,
+            traj_dist_rs::DpOutput::DistanceOnly,
         )
+        .unwrap()
         .distance;
         assert!(
             cont <= disc + 1e-9,
@@ -255,10 +258,10 @@ fn continuous_never_exceeds_discrete() {
 
 #[test]
 fn symmetry_and_identity() {
-    use traj_dist_rs::distance::frechet::frechet;
+    use traj_dist_rs::frechet;
     for (name, a, b) in all_fixtures() {
-        let ab = frechet(&a, &b);
-        let ba = frechet(&b, &a);
+        let ab = frechet(&a, &b).unwrap();
+        let ba = frechet(&b, &a).unwrap();
         // The transposed call replays identical interval arithmetic through
         // mirrored tables, but the sweep may clamp differently per direction,
         // so the tolerance is exactly 1 ULP.
@@ -266,8 +269,16 @@ fn symmetry_and_identity() {
             ab == ba || (ab - ba).abs() <= ab * f64::EPSILON,
             "{name}: asymmetric {ab} vs {ba}"
         );
-        assert_eq!(frechet(&a, &a), 0.0, "{name}: self-distance not zero (a)");
-        assert_eq!(frechet(&b, &b), 0.0, "{name}: self-distance not zero (b)");
+        assert_eq!(
+            frechet(&a, &a).unwrap(),
+            0.0,
+            "{name}: self-distance not zero (a)"
+        );
+        assert_eq!(
+            frechet(&b, &b).unwrap(),
+            0.0,
+            "{name}: self-distance not zero (b)"
+        );
     }
 }
 
@@ -417,7 +428,7 @@ fn nudge(v: f64, steps: i32) -> f64 {
 
 #[test]
 fn mesh_sampler_agreement() {
-    use traj_dist_rs::distance::frechet::{frechet, is_frechet_distance_at_most};
+    use traj_dist_rs::{frechet, is_frechet_distance_at_most};
     let fixtures = all_fixtures();
     // Deterministic selection: the first 8 fixtures by name.
     let picked: Vec<_> = fixtures.into_iter().take(8).collect();
@@ -431,11 +442,11 @@ fn mesh_sampler_agreement() {
     let mut reverse_agreed = 0;
     let margin = |v: f64| v * 1e-9;
     for (name, a, b) in &picked {
-        let d = frechet(a, b);
+        let d = frechet(a, b).unwrap();
         let up = nudge(d, 1000) + margin(d);
         if mesh_reachable(a, b, up, 512) {
             assert!(
-                is_frechet_distance_at_most(a, b, up),
+                is_frechet_distance_at_most(a, b, up).unwrap(),
                 "{name}: mesh reaches at {up} but predicate rejects"
             );
         }
@@ -457,7 +468,7 @@ fn mesh_sampler_agreement() {
         // a path under d proves nothing. The ratio is recorded; the hard
         // check is the upward implication only.
         let down = nudge(d, -1000);
-        if down > 0.0 && d > 0.0 && !is_frechet_distance_at_most(a, b, down) {
+        if down > 0.0 && d > 0.0 && !is_frechet_distance_at_most(a, b, down).unwrap() {
             reverse_checked += 1;
             if !mesh_reachable(a, b, down, 512) {
                 reverse_agreed += 1;

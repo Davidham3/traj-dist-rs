@@ -23,57 +23,10 @@ use crate::distance::distance_type::DistanceType;
 use crate::distance::scratch::{Scratch, f64_rows_pair, trajectory_calculator};
 use crate::traits::{AsCoord, CoordSequence};
 
-/// DTW (Dynamic Time Warping) distance using a distance calculator
-///
-/// Computes the Dynamic Time Warping distance using the provided distance calculator.
-/// DTW finds the optimal alignment between two sequences by dynamically warping the time axis,
-/// allowing for similar patterns that are out of phase.
-///
-/// # Arguments
-///
-/// * `calculator` - A distance calculator that implements the `DistanceCalculator` trait
-/// * `use_full_matrix` - If true, compute and return the full (n0+1) x (n1+1) DP matrix;
-///   if false, use optimized 2-row matrix to save space (default recommended)
-///
-/// # Type Parameters
-///
-/// * `D` - A type that implements the `DistanceCalculator` trait
-///
-/// # Returns
-///
-/// Returns a `DpResult` containing the distance and optionally the full DP matrix.
-/// If either trajectory is empty, returns `DpResult` with `f64::MAX` as distance and `None` as matrix.
-///
-/// # Example
-///
-/// ```rust
-/// use traj_dist_rs::distance::dtw::dtw;
-/// use traj_dist_rs::distance::base::{DistanceCalculator, TrajectoryCalculator};
-/// use traj_dist_rs::distance::distance_type::DistanceType;
-///
-/// let traj1 = vec![[0.0, 0.0], [1.0, 1.0]];
-/// let traj2 = vec![[0.0, 1.0], [1.0, 0.0]];
-///
-/// let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-///
-/// // Without matrix
-/// let result = dtw(&calculator, false);
-/// println!("DTW distance: {}", result.distance);
-///
-/// // With matrix
-/// let result_with_matrix = dtw(&calculator, true);
-/// println!("DTW distance: {}", result_with_matrix.distance);
-/// if let Some(matrix) = result_with_matrix.matrix {
-///     println!("Matrix length: {}", matrix.len());
-/// }
-/// ```
-pub fn dtw<D: DistanceCalculator>(
+pub(crate) fn dtw<D: DistanceCalculator>(
     calculator: &D,
     use_full_matrix: bool,
 ) -> crate::distance::DpResult {
-    if let Some(v) = crate::distance::base::dp_degenerate_guard(calculator, f64::MAX) {
-        return v;
-    }
     let n0 = calculator.len_seq1();
     let n1 = calculator.len_seq2();
 
@@ -128,9 +81,9 @@ fn dtw_rolling_core<'a, D: DistanceCalculator>(
     prev_row[n1]
 }
 
-pub(crate) fn dtw_with_scratch<T: CoordSequence>(
+pub(crate) fn dtw_with_scratch<T: CoordSequence, U: CoordSequence>(
     traj1: &T,
-    traj2: &T,
+    traj2: &U,
     distance_type: DistanceType,
     scratch: &mut Scratch,
 ) -> crate::distance::DpResult
@@ -144,9 +97,6 @@ where
         ..
     } = scratch;
     let calculator = trajectory_calculator(traj1, traj2, distance_type, cache1, cache2);
-    if let Some(v) = crate::distance::base::dp_degenerate_guard(&calculator, f64::MAX) {
-        return v;
-    }
     let width = calculator.len_seq2() + 1;
     let (prev_row, curr_row) = f64_rows_pair(dp_rows, width);
     crate::distance::DpResult::new(dtw_rolling_core(&calculator, prev_row, curr_row))
@@ -231,17 +181,6 @@ mod tests {
             // Matrix should be (n0+1) x (n1+1) = 4 x 4 = 16
             assert_eq!(matrix.len(), 16);
         }
-    }
-
-    #[test]
-    fn test_dtw_empty_trajectories() {
-        let t0: Vec<[f64; 2]> = vec![];
-        let t1: Vec<[f64; 2]> = vec![[0.0, 0.0]];
-
-        let calculator = TrajectoryCalculator::new(&t0, &t1, DistanceType::Euclidean);
-        let result = dtw(&calculator, false);
-        assert_eq!(result.distance, f64::MAX);
-        assert!(result.matrix.is_none());
     }
 
     #[test]

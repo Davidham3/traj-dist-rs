@@ -22,49 +22,11 @@ use crate::distance::distance_type::DistanceType;
 use crate::distance::scratch::{Scratch, trajectory_calculator, usize_rows_pair};
 use crate::traits::{AsCoord, CoordSequence};
 
-/// LCSS (Longest Common Subsequence) distance using a distance calculator
-///
-/// The LCSS distance is calculated as 1 - (length of longest common subsequence) / min(len(t0), len(t1))
-/// where two points are considered matching if their distance is less than eps according to the specified distance type.
-///
-/// # Arguments
-///
-/// * `calculator` - A distance calculator that implements the `DistanceCalculator` trait
-/// * `eps` - The distance threshold for considering two points as matching
-/// * `use_full_matrix` - If true, compute and return the full DP matrix;
-///   if false (default), return None for the matrix to save space
-///
-/// # Type Parameters
-///
-/// * `D` - A type that implements the `DistanceCalculator` trait
-///
-/// # Returns
-///
-/// Returns a `DpResult` containing the LCSS distance (value between 0 and 1) and optionally the full DP matrix.
-/// If either trajectory is empty, returns `DpResult` with 1.0 as distance and `None` as matrix.
-///
-/// # Example
-///
-/// ```rust
-/// use traj_dist_rs::distance::lcss::lcss;
-/// use traj_dist_rs::distance::base::{DistanceCalculator, TrajectoryCalculator};
-/// use traj_dist_rs::distance::distance_type::DistanceType;
-///
-/// let traj1 = vec![[0.0, 0.0], [1.0, 1.0]];
-/// let traj2 = vec![[0.0, 0.1], [1.0, 1.1]];
-///
-/// let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-/// let result = lcss(&calculator, 0.5, false);
-/// println!("LCSS distance: {}", result.distance);
-/// ```
-pub fn lcss<D: DistanceCalculator>(
+pub(crate) fn lcss<D: DistanceCalculator>(
     calculator: &D,
     eps: f64,
     use_full_matrix: bool,
 ) -> crate::distance::DpResult {
-    if let Some(v) = crate::distance::base::dp_degenerate_guard(calculator, 1.0) {
-        return v;
-    }
     let n0 = calculator.len_seq1();
     let n1 = calculator.len_seq2();
 
@@ -136,9 +98,9 @@ fn lcss_rolling_core<'a, D: DistanceCalculator>(
     1.0 - lcss_value / min_len as f64
 }
 
-pub(crate) fn lcss_with_scratch<T: CoordSequence>(
+pub(crate) fn lcss_with_scratch<T: CoordSequence, U: CoordSequence>(
     traj1: &T,
-    traj2: &T,
+    traj2: &U,
     distance_type: DistanceType,
     eps: f64,
     scratch: &mut Scratch,
@@ -153,9 +115,6 @@ where
         ..
     } = scratch;
     let calculator = trajectory_calculator(traj1, traj2, distance_type, cache1, cache2);
-    if let Some(v) = crate::distance::base::dp_degenerate_guard(&calculator, 1.0) {
-        return v;
-    }
     let width = calculator.len_seq2() + 1;
     let (prev_row, curr_row) = usize_rows_pair(lcss_rows, width);
     crate::distance::DpResult::new(lcss_rolling_core(&calculator, eps, prev_row, curr_row))
@@ -232,20 +191,6 @@ mod tests {
             result.distance
         );
         assert!(result.distance < 1e-6);
-    }
-
-    #[test]
-    fn test_lcss_empty_trajectory() {
-        let t0: Vec<[f64; 2]> = vec![];
-        let t1: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0]];
-
-        let calc_euclid = TrajectoryCalculator::new(&t0, &t1, DistanceType::Euclidean);
-        let result = lcss(&calc_euclid, 1.0, false);
-        assert_eq!(result.distance, 1.0);
-
-        let calc_spherical = TrajectoryCalculator::new(&t0, &t1, DistanceType::Spherical);
-        let result = lcss(&calc_spherical, 1.0, false);
-        assert_eq!(result.distance, 1.0);
     }
 
     #[test]

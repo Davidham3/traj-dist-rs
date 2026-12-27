@@ -25,7 +25,7 @@ use crate::traits::{AsCoord, CoordSequence};
 /// ```
 /// use traj_dist_rs::{DistanceAlgorithm, DistanceType, Metric, Scratch};
 ///
-/// let metric = Metric::new(DistanceAlgorithm::DTW, DistanceType::Euclidean).unwrap();
+/// let metric = Metric::new(DistanceAlgorithm::Dtw, DistanceType::Euclidean).unwrap();
 /// let mut scratch = Scratch::new();
 /// let a = vec![[0.0, 0.0], [1.0, 1.0]];
 /// let b = vec![[0.0, 1.0], [1.0, 0.0]];
@@ -122,7 +122,7 @@ impl Scratch {
         self.frechet_v = Vec::new();
         self.frechet_rr_a = Vec::new();
         self.frechet_rr_b = Vec::new();
-        self.sowd_lattice.release_capacity();
+        self.sowd_lattice = Lattice::new_empty();
         self.sowd_cells_a = Vec::new();
         self.sowd_cells_b = Vec::new();
         self.sowd_segment = Vec::new();

@@ -22,15 +22,15 @@
 //!   - O(n*m) when using full matrix (use_full_matrix=true)
 //!   - O(min(n,m)) when using optimized 2-row matrix (use_full_matrix=false, default)
 
-use crate::distance::base::DistanceCalculator;
+use crate::distance::base::{DistanceCalculator, TrajectoryCalculator};
 use crate::distance::distance_type::DistanceType;
 use crate::distance::scratch::{Scratch, f64_rows_pair, f64_slice, trajectory_calculator};
 use crate::traits::{AsCoord, CoordSequence};
 
 /// Precompute the distances from every point of both sequences to the gap
 /// point `g` (the `gt0_dist` / `gt1_dist` vectors ERP needs).
-fn distances_to_gap_point<D: DistanceCalculator, C: AsCoord>(
-    calculator: &D,
+fn distances_to_gap_point<T: CoordSequence, U: CoordSequence, C: AsCoord>(
+    calculator: &TrajectoryCalculator<'_, T, U>,
     g: &C,
 ) -> (Vec<f64>, Vec<f64>) {
     let n0 = calculator.len_seq1();
@@ -38,111 +38,28 @@ fn distances_to_gap_point<D: DistanceCalculator, C: AsCoord>(
     let mut gt0_dist = Vec::with_capacity(n0);
     let mut gt1_dist = Vec::with_capacity(n1);
     for i in 0..n0 {
-        gt0_dist.push(calculator.compute_dis_for_extra_point(0, i, Some(g)));
+        gt0_dist.push(calculator.first_gap(g, i));
     }
     for j in 0..n1 {
-        gt1_dist.push(calculator.compute_dis_for_extra_point(1, j, Some(g)));
+        gt1_dist.push(calculator.second_gap(g, j));
     }
     (gt0_dist, gt1_dist)
 }
 
-/// ERP (Edit distance with Real Penalty) distance using a distance calculator
-///
-/// This is the standard ERP implementation that correctly accumulates distances by index.
-/// This function uses the correct algorithm where the initialization of the first row and column
-/// uses cumulative sums rather than total sums, avoiding the bug present in the original traj-dist library.
-///
-/// # Arguments
-///
-/// * `calculator` - A distance calculator that implements the `DistanceCalculator` trait
-/// * `g` - The reference point used for penalty calculations
-/// * `use_full_matrix` - If true, use full (n0+1) x (n1+1) DP matrix (for future matrix return support);
-///   if false (default), use optimized 2-row matrix to save space
-///
-/// # Type Parameters
-///
-/// * `D` - A type that implements the `DistanceCalculator` trait
-/// * `C` - A type that implements the `AsCoord` trait (for the reference point g)
-///
-/// # Returns
-///
-/// Returns the ERP distance between the two trajectories, or `f64::MAX` if either trajectory is empty
-///
-/// # Example
-///
-/// ```rust
-/// use traj_dist_rs::distance::erp::erp_standard;
-/// use traj_dist_rs::distance::base::{DistanceCalculator, TrajectoryCalculator};
-/// use traj_dist_rs::distance::distance_type::DistanceType;
-///
-/// let traj1 = vec![[0.0, 0.0], [1.0, 1.0]];
-/// let traj2 = vec![[0.0, 1.0], [1.0, 0.0]];
-/// let reference_point = [0.0, 0.0];
-///
-/// let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-/// let distance = erp_standard(&calculator, &reference_point, false);
-/// println!("ERP distance (standard): {}", distance);
-/// ```
-pub fn erp_standard<D: DistanceCalculator, C: AsCoord>(
-    calculator: &D,
+pub(crate) fn erp_standard<T: CoordSequence, U: CoordSequence, C: AsCoord>(
+    calculator: &TrajectoryCalculator<'_, T, U>,
     g: &C,
     use_full_matrix: bool,
 ) -> crate::distance::DpResult {
-    if let Some(v) = crate::distance::base::dp_degenerate_guard(calculator, f64::MAX) {
-        return v;
-    }
     let (gt0_dist, gt1_dist) = distances_to_gap_point(calculator, g);
     erp_standard_with_distances(calculator, &gt0_dist, &gt1_dist, use_full_matrix)
 }
 
-/// ERP (Edit distance with Real Penalty) distance using a distance calculator (compat version)
-///
-/// This is the traj-dist compatible implementation that uses the INCORRECT initialization
-/// where all points to g distance sums are used instead of cumulative sums.
-/// This matches the bug in traj-dist's Python implementation.
-///
-/// Use this function when you need to maintain compatibility with the original traj-dist library.
-/// For correct ERP calculations, use `erp_standard` instead.
-///
-/// # Arguments
-///
-/// * `calculator` - A distance calculator that implements the `DistanceCalculator` trait
-/// * `g` - The reference point used for penalty calculations
-/// * `use_full_matrix` - If true, use full (n0+1) x (n1+1) DP matrix (for future matrix return support);
-///   if false (default), use optimized 2-row matrix to save space
-///
-/// # Type Parameters
-///
-/// * `D` - A type that implements the `DistanceCalculator` trait
-/// * `C` - A type that implements the `AsCoord` trait (for the reference point g)
-///
-/// # Returns
-///
-/// Returns the ERP distance between the two trajectories, or `f64::MAX` if either trajectory is empty
-///
-/// # Example
-///
-/// ```rust
-/// use traj_dist_rs::distance::erp::erp_compat_traj_dist;
-/// use traj_dist_rs::distance::base::{DistanceCalculator, TrajectoryCalculator};
-/// use traj_dist_rs::distance::distance_type::DistanceType;
-///
-/// let traj1 = vec![[0.0, 0.0], [1.0, 1.0]];
-/// let traj2 = vec![[0.0, 1.0], [1.0, 0.0]];
-/// let reference_point = [0.0, 0.0];
-///
-/// let calculator = TrajectoryCalculator::new(&traj1, &traj2, DistanceType::Euclidean);
-/// let distance = erp_compat_traj_dist(&calculator, &reference_point, false);
-/// println!("ERP distance (compat): {}", distance);
-/// ```
-pub fn erp_compat_traj_dist<D: DistanceCalculator, C: AsCoord>(
-    calculator: &D,
+pub(crate) fn erp_compat_traj_dist<T: CoordSequence, U: CoordSequence, C: AsCoord>(
+    calculator: &TrajectoryCalculator<'_, T, U>,
     g: &C,
     use_full_matrix: bool,
 ) -> crate::distance::DpResult {
-    if let Some(v) = crate::distance::base::dp_degenerate_guard(calculator, f64::MAX) {
-        return v;
-    }
     let (gt0_dist, gt1_dist) = distances_to_gap_point(calculator, g);
     erp_compat_traj_dist_with_distances(calculator, &gt0_dist, &gt1_dist, use_full_matrix)
 }
@@ -176,9 +93,6 @@ pub(crate) fn erp_compat_traj_dist_with_distances<D: DistanceCalculator>(
     gt1_dist: &[f64],
     use_full_matrix: bool,
 ) -> crate::distance::DpResult {
-    if let Some(v) = crate::distance::base::dp_degenerate_guard(calculator, f64::MAX) {
-        return v;
-    }
     let n0 = calculator.len_seq1();
     let n1 = calculator.len_seq2();
 
@@ -296,9 +210,6 @@ pub(crate) fn erp_standard_with_distances<D: DistanceCalculator>(
     gt1_dist: &[f64],
     use_full_matrix: bool,
 ) -> crate::distance::DpResult {
-    if let Some(v) = crate::distance::base::dp_degenerate_guard(calculator, f64::MAX) {
-        return v;
-    }
     let n0 = calculator.len_seq1();
     let n1 = calculator.len_seq2();
 
@@ -390,9 +301,9 @@ fn erp_standard_rolling_core<'a, D: DistanceCalculator>(
     prev_row[n1]
 }
 
-fn erp_with_scratch<T: CoordSequence>(
+fn erp_with_scratch<T: CoordSequence, U: CoordSequence>(
     traj1: &T,
-    traj2: &T,
+    traj2: &U,
     distance_type: DistanceType,
     g: &[f64; 2],
     compat: bool,
@@ -410,18 +321,15 @@ where
         ..
     } = scratch;
     let calculator = trajectory_calculator(traj1, traj2, distance_type, cache1, cache2);
-    if let Some(v) = crate::distance::base::dp_degenerate_guard(&calculator, f64::MAX) {
-        return v;
-    }
     let n0 = calculator.len_seq1();
     let n1 = calculator.len_seq2();
     let gt0_dist = f64_slice(gap0, n0);
     let gt1_dist = f64_slice(gap1, n1);
     for (i, slot) in gt0_dist.iter_mut().enumerate() {
-        *slot = calculator.compute_dis_for_extra_point(0, i, Some(g));
+        *slot = calculator.first_gap(g, i);
     }
     for (j, slot) in gt1_dist.iter_mut().enumerate() {
-        *slot = calculator.compute_dis_for_extra_point(1, j, Some(g));
+        *slot = calculator.second_gap(g, j);
     }
     let (prev_row, curr_row) = f64_rows_pair(dp_rows, n1 + 1);
     let distance = if compat {
@@ -432,9 +340,9 @@ where
     crate::distance::DpResult::new(distance)
 }
 
-pub(crate) fn erp_standard_with_scratch<T: CoordSequence>(
+pub(crate) fn erp_standard_with_scratch<T: CoordSequence, U: CoordSequence>(
     traj1: &T,
-    traj2: &T,
+    traj2: &U,
     distance_type: DistanceType,
     g: &[f64; 2],
     scratch: &mut Scratch,
@@ -445,9 +353,9 @@ where
     erp_with_scratch(traj1, traj2, distance_type, g, false, scratch)
 }
 
-pub(crate) fn erp_compat_traj_dist_with_scratch<T: CoordSequence>(
+pub(crate) fn erp_compat_traj_dist_with_scratch<T: CoordSequence, U: CoordSequence>(
     traj1: &T,
-    traj2: &T,
+    traj2: &U,
     distance_type: DistanceType,
     g: &[f64; 2],
     scratch: &mut Scratch,
@@ -661,15 +569,13 @@ mod tests {
             .map(|p| DistanceType::Euclidean.distance(&g, p))
             .collect();
 
-        let calculator = crate::distance::base::PrecomputedDistanceCalculator::with_extra_distances(
+        let calculator = crate::distance::base::PrecomputedDistanceCalculator::new(
             &distance_matrix,
             t0.len(),
             t1.len(),
-            Some(&gt0_dist),
-            Some(&gt1_dist),
         );
 
-        let result = erp_standard(&calculator, &g, false);
+        let result = erp_standard_with_distances(&calculator, &gt0_dist, &gt1_dist, false);
 
         println!(
             "ERP distance with precomputed distances: {}",
@@ -685,7 +591,6 @@ mod tests {
         // gt0/gt1 from the calculator and delegate to the shared kernels. Lock
         // bit equality across the delegation for both variants, both distance
         // types, and both matrix modes.
-        use crate::distance::base::DistanceCalculator;
 
         let t0: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 1.0], [2.0, 0.5]];
         let t1: Vec<[f64; 2]> = vec![[0.0, 1.0], [1.0, 0.0], [2.0, 3.0], [3.0, 1.0]];
@@ -693,11 +598,9 @@ mod tests {
 
         for dist_type in [DistanceType::Euclidean, DistanceType::Spherical] {
             let calculator = TrajectoryCalculator::new(&t0, &t1, dist_type);
-            let gt0: Vec<f64> = (0..t0.len())
-                .map(|i| calculator.compute_dis_for_extra_point(0, i, Some(&g)))
-                .collect();
+            let gt0: Vec<f64> = (0..t0.len()).map(|i| calculator.first_gap(&g, i)).collect();
             let gt1: Vec<f64> = (0..t1.len())
-                .map(|j| calculator.compute_dis_for_extra_point(1, j, Some(&g)))
+                .map(|j| calculator.second_gap(&g, j))
                 .collect();
 
             for use_full_matrix in [false, true] {

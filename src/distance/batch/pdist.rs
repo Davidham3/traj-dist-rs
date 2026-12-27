@@ -1,223 +1,144 @@
-//! Pairwise distance (`pdist`) computation.
+//! Condensed pairwise distances.
 
-use super::cells::{CellPath, sowd_batch_cells};
-use super::metric::Metric;
+use super::{
+    BatchOptions, Metric, allocate_output, cells::sowd_batch_cells,
+    progress::warn_if_parallel_ignored, validate_entry,
+};
+use crate::distance::{sowd::sowd_grid_cells, validation};
+use crate::{CoordSequence, DpOutput, Scratch, TrajDistError, TrajectoryLocation};
+
 #[cfg(feature = "progress")]
 use super::progress::ProgressTracker;
-#[cfg(all(feature = "progress", feature = "parallel"))]
-use super::progress::SyncProgressRef;
-use super::progress::warn_if_parallel_ignored;
-use crate::err::TrajDistError;
-use crate::traits::CoordSequence;
-
 #[cfg(feature = "parallel")]
 use rayon::prelude::*;
 
-/// Compute pairwise distances between trajectories
-///
-/// Returns a compressed distance matrix (1D array) containing
-/// distances for all unique pairs (i, j) where i < j.
-///
-/// # Symmetry Assumption
-///
-/// This function assumes that the distance metric is **symmetric**, i.e.,
-/// `distance(A, B) == distance(B, A)`. All standard distance algorithms
-/// in traj-dist-rs (SSPD, DTW, Hausdorff, LCSS, EDR, ERP, Discret Frechet)
-/// satisfy this property.
-///
-/// **Important**: If your distance metric is **asymmetric**, use `cdist` instead
-/// to compute the full distance matrix. Using `pdist` with asymmetric distances
-/// will only compute half of the distances and may produce incorrect results.
-///
-/// # Arguments
-/// * `trajectories` - Slice of trajectories
-/// * `metric` - Metric configuration for distance calculation
-/// * `parallel` - Whether to use parallel processing (default: true)
-///
-/// # Returns
-/// * Vector of distances in row-major order of upper triangle
-///
-/// # Output Format
-///
-/// For `n` trajectories, the result is a 1D array of length `n * (n - 1) / 2`.
-/// The distances are ordered as `d(0,1), d(0,2), ..., d(0,n-1), d(1,2), d(1,3), ..., d(n-2,n-1)`.
-///
-/// # Performance Notes
-///
-/// For large datasets (e.g., 10,000 trajectories), the parallel implementation
-/// creates an intermediate index vector containing all unique pairs. This can
-/// consume significant memory (~50 million tuples ≈ 400MB). For very large
-/// datasets, consider processing in smaller batches.
-///
-/// # Example
-///
-/// ```rust
-/// use traj_dist_rs::distance::batch::{pdist, Metric, DistanceAlgorithm, DistanceType};
-///
-/// let trajectories = vec![
-///     vec![[0.0, 0.0], [1.0, 1.0]],
-///     vec![[0.0, 1.0], [1.0, 0.0]],
-///     vec![[0.5, 0.5], [1.5, 1.5]],
-/// ];
-///
-/// let metric = Metric::new(
-///     DistanceAlgorithm::SSPD,
-///     DistanceType::Euclidean
-/// ).unwrap();
-/// let distances = pdist(&trajectories, &metric, true, false).unwrap();
-/// ```
-pub fn pdist<T>(
+/// Compute distances for all trajectory pairs `i < j`, in condensed row order.
+/// Requires at least two trajectories. Use [`crate::cdist`] when both directions
+/// are needed (in particular for asymmetric measures).
+pub fn pdist<T: CoordSequence + Sync>(
     trajectories: &[T],
     metric: &Metric,
-    parallel: bool,
-    show_progress: bool,
-) -> Result<Vec<f64>, TrajDistError>
-where
-    T: CoordSequence + Sync,
-{
+    options: BatchOptions,
+) -> Result<Vec<f64>, TrajDistError> {
     let n = trajectories.len();
     if n < 2 {
         return Err(TrajDistError::InvalidParams(
-            "pdist requires at least 2 trajectories".to_string(),
+            "pdist requires at least two trajectories".into(),
         ));
     }
-
-    // Fail fast on unsupported algorithm/distance-type combinations
-    // (pre-rc.6 this panicked deep inside the pair loop).
-    metric.check_supported()?;
-    warn_if_parallel_ignored(parallel);
-
-    // SOWD: grid the whole set once; other metrics see None.
-    let cells = sowd_batch_cells(trajectories, None, metric);
+    let total = validation::output_len(if n % 2 == 0 {
+        (n / 2).checked_mul(n - 1)
+    } else {
+        n.checked_mul((n - 1) / 2)
+    })?;
+    let mut largest = 0;
+    let mut next_largest = 0;
+    let mut max_second = 0;
+    for (index, trajectory) in trajectories.iter().enumerate() {
+        let len = validate_entry(trajectory, metric, TrajectoryLocation::Collection { index })?;
+        if index > 0 {
+            max_second = max_second.max(len);
+        }
+        if len >= largest {
+            next_largest = largest;
+            largest = len;
+        } else {
+            next_largest = next_largest.max(len);
+        }
+    }
+    // The quadratic workspaces are symmetric in storage shape, so their worst
+    // case is the two largest distinct entries. Rolling kernels only allocate
+    // rows for the right side, which can never be collection index 0.
+    let (max_left_len, max_right_len) = match metric.algorithm() {
+        crate::DistanceAlgorithm::Sspd
+        | crate::DistanceAlgorithm::Hausdorff
+        | crate::DistanceAlgorithm::Frechet => (next_largest, largest),
+        _ => (1, max_second),
+    };
+    validation::working_shape(
+        max_left_len,
+        max_right_len,
+        metric.algorithm(),
+        DpOutput::DistanceOnly,
+    )?;
+    let mut distances = allocate_output(total)?;
+    let cells = sowd_batch_cells(trajectories, &[], metric)?;
+    warn_if_parallel_ignored(options.parallel);
 
     #[cfg(feature = "progress")]
-    let mut tracker = if show_progress {
-        let total = (n * (n - 1) / 2) as u64;
-        Some(ProgressTracker::new(total, &format!("pdist [{}]", metric)))
-    } else {
-        None
+    let mut tracker = options
+        .show_progress
+        .then(|| ProgressTracker::new(total as u64, &format!("pdist [{metric}]")));
+
+    let pair = |scratch: &mut Scratch, i: usize, j: usize| match &cells {
+        Some(paths) => validation::finite(sowd_grid_cells(&paths[i], &paths[j])),
+        None => metric.distance_validated(scratch, &trajectories[i], &trajectories[j]),
     };
 
-    #[cfg(not(feature = "progress"))]
-    let _ = show_progress;
-
-    // Use Rayon's global thread pool for parallel processing
     #[cfg(feature = "parallel")]
-    let distances = if parallel {
-        compute_pdist_parallel(
-            trajectories,
-            metric,
-            cells.as_deref(),
-            #[cfg(feature = "progress")]
-            &tracker,
-        )
-    } else {
-        compute_pdist_sequential(
-            trajectories,
-            metric,
-            cells.as_deref(),
-            #[cfg(feature = "progress")]
-            &tracker,
-        )
-    };
-
-    #[cfg(not(feature = "parallel"))]
-    {
-        let _ = parallel;
-    }
-
-    #[cfg(not(feature = "parallel"))]
-    let distances = compute_pdist_sequential(
-        trajectories,
-        metric,
-        cells.as_deref(),
+    if options.parallel {
+        let chunk = total
+            .div_ceil(rayon::current_num_threads().saturating_mul(4))
+            .min(128);
         #[cfg(feature = "progress")]
-        &tracker,
-    );
-
-    #[cfg(feature = "progress")]
-    if let Some(ref mut t) = tracker {
-        t.finish();
+        let progress = tracker.as_ref().map(ProgressTracker::as_sync_ref);
+        distances
+            .par_chunks_mut(chunk)
+            .enumerate()
+            .try_for_each_init(Scratch::new, |scratch, (block, out)| {
+                let (mut i, mut j) = find_pair(n, block * chunk);
+                for slot in out.iter_mut() {
+                    *slot = pair(scratch, i, j)?;
+                    j += 1;
+                    if j == n {
+                        i += 1;
+                        j = i + 1;
+                    }
+                }
+                #[cfg(feature = "progress")]
+                if let Some(p) = &progress {
+                    p.inc(out.len() as u64);
+                }
+                Ok::<(), TrajDistError>(())
+            })?;
+        #[cfg(feature = "progress")]
+        if let Some(t) = &mut tracker {
+            t.finish();
+        }
+        return Ok(distances);
     }
 
-    Ok(distances)
-}
-
-/// Compute pairwise distances sequentially
-fn compute_pdist_sequential<T: CoordSequence>(
-    trajectories: &[T],
-    metric: &Metric,
-    cells: Option<&[CellPath]>,
-    #[cfg(feature = "progress")] tracker: &Option<ProgressTracker>,
-) -> Vec<f64> {
-    let n = trajectories.len();
-    let mut distances = Vec::with_capacity(n * (n - 1) / 2);
-
+    let mut scratch = Scratch::new();
+    let mut out = distances.iter_mut();
     for i in 0..n {
-        for j in (i + 1)..n {
-            let dist = match cells {
-                Some(c) => crate::distance::sowd::sowd_grid_cells(&c[i], &c[j]),
-                None => metric.distance_unchecked(&trajectories[i], &trajectories[j]),
-            };
-            distances.push(dist);
+        for j in i + 1..n {
+            *out.next().expect("output matches condensed shape") = pair(&mut scratch, i, j)?;
             #[cfg(feature = "progress")]
-            if let Some(t) = tracker {
+            if let Some(t) = &tracker {
                 t.inc(1);
             }
         }
     }
-
-    distances
+    #[cfg(feature = "progress")]
+    if let Some(t) = &mut tracker {
+        t.finish();
+    }
+    Ok(distances)
 }
 
-/// Compute pairwise distances in parallel
-///
-/// Uses Rayon's global thread pool for efficient parallel execution.
-/// Creates an index vector of all unique pairs, then computes distances
-/// in parallel.
+/// Map a chunk start to its pair once, with no result-sized index/Result buffer.
 #[cfg(feature = "parallel")]
-fn compute_pdist_parallel<T: CoordSequence + Sync>(
-    trajectories: &[T],
-    metric: &Metric,
-    cells: Option<&[CellPath]>,
-    #[cfg(feature = "progress")] tracker: &Option<ProgressTracker>,
-) -> Vec<f64> {
-    let n = trajectories.len();
-
-    let pairs: Vec<(usize, usize)> = (0..n)
-        .flat_map(|i| ((i + 1)..n).map(move |j| (i, j)))
-        .collect();
-
-    #[cfg(feature = "progress")]
-    let sync_ref = match tracker {
-        Some(t) => t.as_sync_ref(),
-        None => SyncProgressRef::None,
-    };
-
-    #[cfg(feature = "progress")]
-    {
-        let progress = &sync_ref;
-        pairs
-            .into_par_iter()
-            .map(|(i, j)| {
-                let dist = match cells {
-                    Some(c) => crate::distance::sowd::sowd_grid_cells(&c[i], &c[j]),
-                    None => metric.distance_unchecked(&trajectories[i], &trajectories[j]),
-                };
-                progress.inc(1);
-                dist
-            })
-            .collect()
+fn find_pair(n: usize, index: usize) -> (usize, usize) {
+    // 2 * total fit when the f64 output byte size was checked.
+    let row_start = |i| i * (2 * n - i - 1) / 2;
+    let (mut lo, mut hi) = (0, n - 1);
+    while lo + 1 < hi {
+        let mid = lo + (hi - lo) / 2;
+        if row_start(mid) <= index {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
     }
-
-    #[cfg(not(feature = "progress"))]
-    {
-        pairs
-            .into_par_iter()
-            .map(|(i, j)| match cells {
-                Some(c) => crate::distance::sowd::sowd_grid_cells(&c[i], &c[j]),
-                None => metric.distance_unchecked(&trajectories[i], &trajectories[j]),
-            })
-            .collect()
-    }
+    (lo, lo + 1 + index - row_start(lo))
 }

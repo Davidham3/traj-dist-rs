@@ -23,11 +23,9 @@ use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 /// * `precision` - Geohash precision (1..=12); larger cells = coarser grid
 ///
 /// # Returns
-/// * SOWD distance as f64 (cell-index units). Degenerate inputs follow this
-///   library's unified policy: any NaN coordinate -> NaN, any infinite
-///   coordinate -> Infinity, an empty trajectory -> the maximum float;
-///   finite coordinates outside the geohash domain (|lat| > 90 or
-///   |lon| > 180) -> NaN.
+/// * SOWD distance as f64 (cell-index units).
+/// * Empty input, non-finite coordinates, or coordinates outside the geohash
+///   domain (|lat| > 90 or |lon| > 180) raise a validation error.
 ///
 /// # Notes
 /// * `pdist` / `cdist` with `Metric.sowd()` rasterize the whole batch onto
@@ -61,7 +59,7 @@ pub fn sowd(
     let traj1 = PyTrajectoryType::try_from(t1)?;
     let traj2 = PyTrajectoryType::try_from(t2)?;
 
-    Ok(crate::distance::sowd::sowd_grid(&traj1, &traj2, precision))
+    Ok(crate::sowd(&traj1, &traj2, precision)?)
 }
 
 define_stub_info_gatherer!(stub_info);
