@@ -13,12 +13,14 @@
 //! uncompressed, so they are read here with a minimal reader instead of
 //! pulling a zip/npy dependency into the dev graph.
 //!
-//! The suite walks adjacent doubles (`f64::next_up` / `next_down`) and decodes
-//! npz members in 16-byte chunks (`<[T]>::as_chunks`): APIs stabilized after
-//! the crate's 1.85 MSRV. This file is test-only and never compiled for
-//! consumers, so the library's MSRV promise is unaffected.
+//! The test-only NPZ reader uses `<[T]>::as_chunks`, which was stabilized after
+//! the crate's 1.85 MSRV and is not compiled for library consumers.
 #![allow(clippy::incompatible_msrv)]
 
+#[path = "common/float.rs"]
+mod float;
+
+use float::adjacent;
 use std::fs;
 use std::path::PathBuf;
 
@@ -204,14 +206,14 @@ fn assert_self_certified(tag: &str, a: &Vec<[f64; 2]>, b: &Vec<[f64; 2]>) -> f64
         "{tag}: predicate rejects at d={d}"
     );
     assert!(
-        is_frechet_distance_at_most(a, b, d.next_up()).unwrap(),
+        is_frechet_distance_at_most(a, b, adjacent(d, true)).unwrap(),
         "{tag}: predicate rejects above d={d}"
     );
     if d > 0.0 {
         // `frechet` bisects the predicate until the bracket holds adjacent
         // doubles and returns the accepting end, so `d` sits within a few ulp
         // (~1e-16 relative) of the smallest accepting double it tested. That
-        // makes acceptance at `d.next_down()` legitimate and expected: it
+        // makes acceptance at the preceding representable `f64` legitimate and expected: it
         // happens for about half of random pairs (measured 99/200), whenever the optimum
         // coincides with the untested endpoint-lower-bound seed. Rejection is
         // still provable 1e-11 relative below, because that is five orders of
@@ -417,11 +419,7 @@ fn mesh_reachable(a: &[[f64; 2]], b: &[[f64; 2]], eps: f64, segments: usize) -> 
 fn nudge(v: f64, steps: i32) -> f64 {
     let mut x = v;
     for _ in 0..steps.abs() {
-        x = if steps > 0 {
-            x.next_up()
-        } else {
-            x.next_down()
-        };
+        x = adjacent(x, steps > 0);
     }
     x
 }

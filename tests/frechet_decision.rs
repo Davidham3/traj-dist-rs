@@ -1,6 +1,10 @@
 //! Continuous Fréchet decision predicate and exact `frechet` regression
 //! tests (P3 rewrite).
 
+#[path = "common/float.rs"]
+mod float;
+
+use float::adjacent;
 use traj_dist_rs::{DistanceType, discrete_frechet, frechet, is_frechet_distance_at_most};
 
 #[test]
@@ -71,8 +75,8 @@ fn frechet_degenerate_repeated_points() {
     let d = frechet(&a, &b).unwrap();
     assert!((d - 5.0f64.sqrt()).abs() < 1e-10, "got {d}");
     // self-attestation through the decision predicate on both sides
-    assert!(is_frechet_distance_at_most(&a, &b, d.next_up()).unwrap());
-    assert!(!is_frechet_distance_at_most(&a, &b, 5.0f64.sqrt().next_down()).unwrap());
+    assert!(is_frechet_distance_at_most(&a, &b, adjacent(d, true)).unwrap());
+    assert!(!is_frechet_distance_at_most(&a, &b, adjacent(5.0f64.sqrt(), false)).unwrap());
 }
 
 #[test]

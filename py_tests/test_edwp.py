@@ -4,9 +4,59 @@ Tests for EDwP (Edit Distance with Projections) algorithm
 
 import math
 
+import numpy as np
 import pytest
 import traj_dist_rs
 from test_framework import F64_MAX, BaseDistanceTest
+
+
+@pytest.mark.parametrize("full", [False, True])
+@pytest.mark.parametrize(
+    "first,second,expected",
+    [
+        ([[-180.0, 0.0], [180.0, 0.0]], [[0.0, 0.0]] * 2, math.pi * 6_378_137.0),
+        ([[-180.0, 0.0], [180.0, 0.0]], [[180.0, 0.0]] * 2, 0.0),
+        ([[30.0, 90.0], [-120.0, 90.0]], [[180.0, 90.0]] * 2, 0.0),
+    ],
+)
+def test_spherical_edwp_stationary_positions(first, second, expected, full):
+    result = traj_dist_rs.edwp(
+        first, second, distance_type="spherical", use_full_matrix=full
+    )
+    assert result.distance == expected
+    assert result.matrix is None
+
+
+def test_edwp_stationary_arrays_do_not_need_a_dp_budget():
+    first = np.zeros((10_000, 2))
+    second = np.full_like(first, (3.0, 4.0))
+    result = traj_dist_rs.edwp(
+        first, second, distance_type="euclidean", use_full_matrix=True
+    )
+    assert result.distance == 5.0
+    assert result.matrix is None
+
+
+def test_edwp_moving_arrays_still_need_a_dp_budget():
+    first = np.zeros((10_000, 2))
+    second = np.full_like(first, (3.0, 4.0))
+    second[-1, 0] = 4.0
+    with pytest.raises(traj_dist_rs.TrajDistError, match="above the .* byte limit"):
+        traj_dist_rs.edwp(
+            first, second, distance_type="euclidean", use_full_matrix=True
+        )
+
+
+def test_edwp_checks_coordinates_before_skipping_or_budgeting_dp():
+    first = np.zeros((10_000, 2))
+    second = np.zeros_like(first)
+    second[-1, 1] = 91.0
+    with pytest.raises(
+        traj_dist_rs.TrajDistError, match="SecondInput.*LatitudeOutOfRange"
+    ):
+        traj_dist_rs.edwp(
+            first, second, distance_type="spherical", use_full_matrix=True
+        )
 
 
 class TestEDwPMatrixConsistency(BaseDistanceTest):

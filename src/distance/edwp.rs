@@ -10,94 +10,130 @@ use crate::distance::distance_type::DistanceType;
 use crate::distance::euclidean::{euclidean_distance, project_point_to_segment};
 use crate::distance::scratch::{Scratch, f64_rows_pair, f64_slice, rows_pair};
 use crate::distance::spherical::{great_circle_distance, project_point_to_segment_spherical};
+use crate::distance::validation;
 use crate::traits::{AsCoord, CoordSequence};
+use crate::{DistanceAlgorithm, DpOutput, TrajDistError, TrajectoryLocation};
 
-#[cfg(test)]
-fn edwp<T: CoordSequence>(traj1: &T, traj2: &T, use_full_matrix: bool) -> DpResult
-where
-    T::Coord: AsCoord,
-{
-    edwp_with_distance_type(traj1, traj2, use_full_matrix, DistanceType::Euclidean)
-}
-
-pub(crate) fn edwp_with_distance_type<T: CoordSequence, U: CoordSequence>(
-    traj1: &T,
-    traj2: &U,
-    use_full_matrix: bool,
-    distance_type: DistanceType,
-) -> DpResult
-where
-    T::Coord: AsCoord,
-{
-    if let Some(v) = edwp_degenerate(traj1, traj2, distance_type) {
-        return v;
+/// Shared direct-call boundary. The caller may impose an additional budget for
+/// the full DP tables, after validation and the stationary shortcut.
+pub(crate) fn checked<E: From<TrajDistError>>(
+    first: &impl CoordSequence,
+    second: &impl CoordSequence,
+    model: DistanceType,
+    output: DpOutput,
+    check_full_matrix: impl FnOnce(usize, usize) -> Result<(), E>,
+) -> Result<DpResult, E> {
+    let (n, m) = (first.len(), second.len());
+    let algorithm = DistanceAlgorithm::Edwp;
+    validation::trajectory_size(n, model, algorithm)?;
+    validation::trajectory_size(m, model, algorithm)?;
+    validation::trajectory(first, TrajectoryLocation::FirstInput, model, algorithm)?;
+    validation::trajectory(second, TrajectoryLocation::SecondInput, model, algorithm)?;
+    if let Some(distance) = stationary_distance(first, second, model) {
+        return Ok(DpResult::new(validation::finite(distance)?));
     }
-
-    if use_full_matrix {
-        edwp_full_matrix(traj1, traj2, distance_type)
+    validation::working_shape(n, m, algorithm, output)?;
+    let result = if output.has_matrix() {
+        check_full_matrix(n, m)?;
+        edwp_full_matrix(first, second, model)
     } else {
-        let mut scratch = Scratch::new();
-        edwp_rolling_array_with_scratch(traj1, traj2, distance_type, &mut scratch)
-    }
+        edwp_rolling_array_with_scratch(first, second, model, &mut Scratch::new())
+    };
+    Ok(validation::dp(result)?)
 }
 
-/// The normalization is undefined when both curves have zero length.
-fn edwp_degenerate<T: CoordSequence, U: CoordSequence>(
-    traj1: &T,
-    traj2: &U,
-    distance_type: DistanceType,
-) -> Option<DpResult> {
-    fn length(traj: &impl CoordSequence, distance_type: DistanceType) -> f64 {
-        (0..traj.len().saturating_sub(1))
-            .map(|i| dist_fn(distance_type, &traj.get(i), &traj.get(i + 1)))
-            .sum()
-    }
-    let total = length(traj1, distance_type) + length(traj2, distance_type);
-    if total == 0.0 {
-        // The point kernels square deltas; a moving path can underflow to
-        // zero. Only use the stationary shortcut if the positions coincide.
-        fn stationary(traj: &impl CoordSequence, model: DistanceType) -> bool {
-            let origin = traj.get(0);
-            let (x, y) = (origin.x(), origin.y());
-            (1..traj.len()).all(|i| {
-                let point = traj.get(i);
-                if point.y() != y {
-                    return false;
-                }
-                let other_x = point.x();
-                x == other_x
-                    || (model == DistanceType::Spherical
-                        && (y.abs() == 90.0 || (other_x - x) % 360.0 == 0.0))
-            })
+/// EDwP's stationarity check uses exact position equality, not edge lengths:
+/// roundoff can make spherical aliases have nonzero length, and underflow can
+/// make genuinely moving paths appear to have zero length.
+fn stationary_distance(
+    first: &impl CoordSequence,
+    second: &impl CoordSequence,
+    model: DistanceType,
+) -> Option<f64> {
+    fn longitude(x: f64) -> f64 {
+        if (-180.0..180.0).contains(&x) {
+            return x;
         }
-        let distance = if stationary(traj1, distance_type) && stationary(traj2, distance_type) {
-            dist_fn(distance_type, &traj1.get(0), &traj2.get(0))
+        // Reduce each longitude separately: their difference can round to an
+        // apparent multiple of 360. The adjustments below are exact because
+        // the operands are within a factor of two.
+        let x = x % 360.0;
+        if x >= 180.0 {
+            x - 360.0
+        } else if x < -180.0 {
+            x + 360.0
         } else {
-            // Checked coordinate and Metric paths convert this undefined
-            // normalization into TrajDistError::NonFiniteResult.
-            f64::NAN
+            x
+        }
+    }
+
+    fn origin(traj: &impl CoordSequence, model: DistanceType) -> Option<[f64; 2]> {
+        let first = traj.get(0);
+        let spherical = model == DistanceType::Spherical;
+        let (x, y) = (first.x(), first.y());
+        let pole = spherical && y.abs() == 90.0;
+        let lon = if pole {
+            0.0
+        } else if spherical {
+            longitude(x)
+        } else {
+            x
         };
-        Some(DpResult::new(distance))
+        (1..traj.len())
+            .all(|i| {
+                let p = traj.get(i);
+                p.y() == y && (pole || p.x() == x || (spherical && longitude(p.x()) == lon))
+            })
+            .then_some([lon, y])
+    }
+
+    let mut p = origin(first, model)?;
+    let mut q = origin(second, model)?;
+    if model == DistanceType::Spherical {
+        // Longitude is immaterial at a pole. Evaluate along the meridian
+        // through the other point rather than picking an arbitrary one.
+        if p[1].abs() == 90.0 {
+            p[0] = q[0];
+        } else if q[1].abs() == 90.0 {
+            q[0] = p[0];
+        }
+    }
+    Some(dist_fn(model, &p, &q))
+}
+
+pub(crate) fn edwp_with_scratch(
+    traj1: &impl CoordSequence,
+    traj2: &impl CoordSequence,
+    distance_type: DistanceType,
+    scratch: &mut Scratch,
+) -> DpResult {
+    if let Some(distance) = stationary_distance(traj1, traj2, distance_type) {
+        return DpResult::new(distance);
+    }
+    edwp_rolling_array_with_scratch(traj1, traj2, distance_type, scratch)
+}
+
+/// Fill each edge buffer once. Moving paths for which normalization underflows
+/// or overflows still produce a checked non-finite-result error, without DP.
+fn edge_lengths(
+    traj: &impl CoordSequence,
+    distance_type: DistanceType,
+    lengths: &mut [f64],
+) -> f64 {
+    for (i, slot) in lengths.iter_mut().enumerate() {
+        *slot = dist_fn(distance_type, &traj.get(i), &traj.get(i + 1));
+    }
+    lengths.iter().sum()
+}
+
+fn invalid_normalization(total: f64) -> Option<DpResult> {
+    if total == 0.0 {
+        Some(DpResult::new(f64::NAN))
     } else if !total.is_finite() {
         Some(DpResult::new(total))
     } else {
         None
     }
-}
-
-pub(crate) fn edwp_with_scratch<T: CoordSequence, U: CoordSequence>(
-    traj1: &T,
-    traj2: &U,
-    distance_type: DistanceType,
-    scratch: &mut Scratch,
-) -> DpResult
-where
-    T::Coord: AsCoord,
-{
-    if let Some(v) = edwp_degenerate(traj1, traj2, distance_type) {
-        return v;
-    }
-    edwp_rolling_array_with_scratch(traj1, traj2, distance_type, scratch)
 }
 
 /// Point distance under the selected distance type.
@@ -131,33 +167,21 @@ fn project_fn<C: AsCoord, D: AsCoord, E: AsCoord>(
 ///
 /// This version computes and stores the full DP matrix, which is useful for
 /// debugging and analysis but uses O(n*m) memory.
-fn edwp_full_matrix<T: CoordSequence, U: CoordSequence>(
-    traj1: &T,
-    traj2: &U,
+fn edwp_full_matrix(
+    traj1: &impl CoordSequence,
+    traj2: &impl CoordSequence,
     distance_type: DistanceType,
-) -> DpResult
-where
-    T::Coord: AsCoord,
-{
+) -> DpResult {
     let t1_len = traj1.len();
     let t2_len = traj2.len();
 
-    // Compute edge lengths
-    let mut t1_edge_length = Vec::with_capacity(t1_len.saturating_sub(1));
-    for i in 0..t1_len.saturating_sub(1) {
-        let p1 = traj1.get(i);
-        let p2 = traj1.get(i + 1);
-        t1_edge_length.push(dist_fn(distance_type, &p1, &p2));
+    let mut t1_edge_length = vec![0.0; t1_len - 1];
+    let mut t2_edge_length = vec![0.0; t2_len - 1];
+    let total_length = edge_lengths(traj1, distance_type, &mut t1_edge_length)
+        + edge_lengths(traj2, distance_type, &mut t2_edge_length);
+    if let Some(result) = invalid_normalization(total_length) {
+        return result;
     }
-
-    let mut t2_edge_length = Vec::with_capacity(t2_len.saturating_sub(1));
-    for i in 0..t2_len.saturating_sub(1) {
-        let p1 = traj2.get(i);
-        let p2 = traj2.get(i + 1);
-        t2_edge_length.push(dist_fn(distance_type, &p1, &p2));
-    }
-
-    let total_length: f64 = t1_edge_length.iter().sum::<f64>() + t2_edge_length.iter().sum::<f64>();
 
     // Initialize DP matrix and auxiliary matrices
     let mut value = vec![vec![0.0; t2_len]; t1_len];
@@ -302,6 +326,7 @@ fn edwp_rolling_core<'a, T: CoordSequence, U: CoordSequence>(
     traj1: &T,
     traj2: &U,
     distance_type: DistanceType,
+    total_length: f64,
     t1_edge_length: &[f64],
     t2_edge_length: &[f64],
     mut prev_value: &'a mut [f64],
@@ -318,7 +343,6 @@ where
 {
     let t1_len = traj1.len();
     let t2_len = traj2.len();
-    let total_length: f64 = t1_edge_length.iter().sum::<f64>() + t2_edge_length.iter().sum::<f64>();
 
     prev_value.fill(f64::MAX);
     prev_delta.fill(0.0);
@@ -453,15 +477,12 @@ where
     prev_value[t2_len - 1]
 }
 
-fn edwp_rolling_array_with_scratch<T: CoordSequence, U: CoordSequence>(
-    traj1: &T,
-    traj2: &U,
+fn edwp_rolling_array_with_scratch(
+    traj1: &impl CoordSequence,
+    traj2: &impl CoordSequence,
     distance_type: DistanceType,
     scratch: &mut Scratch,
-) -> DpResult
-where
-    T::Coord: AsCoord,
-{
+) -> DpResult {
     let t1_len = traj1.len();
     let t2_len = traj2.len();
     let Scratch {
@@ -474,18 +495,12 @@ where
         ..
     } = scratch;
 
-    let t1_edge_length = f64_slice(lengths_a, t1_len.saturating_sub(1));
-    for (i, slot) in t1_edge_length.iter_mut().enumerate() {
-        let p1 = traj1.get(i);
-        let p2 = traj1.get(i + 1);
-        *slot = dist_fn(distance_type, &p1, &p2);
-    }
-
-    let t2_edge_length = f64_slice(lengths_b, t2_len.saturating_sub(1));
-    for (i, slot) in t2_edge_length.iter_mut().enumerate() {
-        let p1 = traj2.get(i);
-        let p2 = traj2.get(i + 1);
-        *slot = dist_fn(distance_type, &p1, &p2);
+    let t1_edge_length = f64_slice(lengths_a, t1_len - 1);
+    let t2_edge_length = f64_slice(lengths_b, t2_len - 1);
+    let total_length = edge_lengths(traj1, distance_type, t1_edge_length)
+        + edge_lengths(traj2, distance_type, t2_edge_length);
+    if let Some(result) = invalid_normalization(total_length) {
+        return result;
     }
 
     let (prev_value, curr_value) = f64_rows_pair(edwp_value, t2_len);
@@ -497,6 +512,7 @@ where
         traj1,
         traj2,
         distance_type,
+        total_length,
         t1_edge_length,
         t2_edge_length,
         prev_value,
@@ -518,6 +534,24 @@ where
 mod tests {
     use super::*;
 
+    fn edwp(traj1: &impl CoordSequence, traj2: &impl CoordSequence, full: bool) -> DpResult {
+        edwp_with_distance_type(traj1, traj2, full, DistanceType::Euclidean)
+    }
+
+    fn edwp_with_distance_type(
+        traj1: &impl CoordSequence,
+        traj2: &impl CoordSequence,
+        full: bool,
+        model: DistanceType,
+    ) -> DpResult {
+        let output = if full {
+            DpOutput::WithMatrix
+        } else {
+            DpOutput::DistanceOnly
+        };
+        crate::edwp(traj1, traj2, model, output).unwrap()
+    }
+
     #[test]
     fn test_edwp_simple() {
         let traj1 = vec![[0.0, 0.0], [1.0, 1.0]];
@@ -537,16 +571,10 @@ mod tests {
     }
 
     #[test]
-    fn test_edwp_one_sided_degenerate_is_not_guarded() {
-        // Only one side contributes a segment, so total_length > 0.0 and the
-        // guard does not fire; the DP runs. Pinned so the guard is not later
-        // widened by accident.
-        let result = edwp(&vec![[1.0, 2.0]], &vec![[4.0, 6.0], [7.0, 8.0]], false);
-        assert!(
-            result.distance.is_nan() || result.distance > 0.0,
-            "expected a DP value or NaN, got {}",
-            result.distance
-        );
+    fn test_edwp_one_stationary_side_still_runs_dp() {
+        let result = edwp(&[[1.0, 2.0]; 2], &[[4.0, 6.0], [7.0, 8.0]], true);
+        assert!(result.distance > 0.0);
+        assert!(result.matrix.is_some());
     }
 
     #[test]

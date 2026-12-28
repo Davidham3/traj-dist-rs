@@ -51,7 +51,7 @@ class Metric:
     underlying point-to-point distance type (e.g., Euclidean or Spherical).
 
     Do not instantiate this class directly. Use the provided static factory
-    methods instead (e.g., `Metric.sspd()`, `Metric.lcss(...)`).
+    methods instead (e.g., `Metric.sspd(distance_type="euclidean")`).
     """
     def __new__(cls) -> Metric: ...
     @staticmethod
@@ -195,7 +195,7 @@ def cdist(
     * `trajectories_a` - First collection of trajectories, where each trajectory is a
                          2D numpy array or list of [x, y] pairs
     * `trajectories_b` - Second collection of trajectories
-    * `metric` - Metric configuration object (e.g., `Metric.sspd()`, `Metric.lcss(eps=5.0)`)
+    * `metric` - Metric configuration object (e.g., `Metric.sspd(distance_type="euclidean")`)
     * `parallel` - Whether to use parallel processing (default: True)
     * `show_progress` - Whether to display a progress bar during computation (default: False).
                         The progress bar is rendered to stderr so it does not interfere with stdout.
@@ -1067,7 +1067,7 @@ def pdist(
     # Arguments
     * `trajectories` - List of trajectories, where each trajectory is a 2D numpy array
                        or list of [x, y] pairs
-    * `metric` - Metric configuration object (e.g., `Metric.sspd()`, `Metric.lcss(eps=5.0)`)
+    * `metric` - Metric configuration object (e.g., `Metric.sspd(distance_type="euclidean")`)
     * `parallel` - Whether to use parallel processing (default: True)
     * `show_progress` - Whether to display a progress bar during computation (default: False).
                         The progress bar is rendered to stderr so it does not interfere with stdout.
@@ -1174,8 +1174,9 @@ def sspd(
 
     The returned value is the mean of the two directional spd-distances,
     consistently for both "euclidean" and "spherical".
-    Note: the unpatched upstream traj-dist returns twice this value for
-    "spherical" (a known upstream bug, see bguillouet/traj-dist PR #23).
+    Unpatched upstream traj-dist adds the two spherical directional scores
+    instead of averaging them (see bguillouet/traj-dist PR #23). The spherical
+    projection kernels also differ, so the results need not differ by exactly two.
 
     # Arguments
     * `t1` - First trajectory (list of [longitude, latitude] pairs)

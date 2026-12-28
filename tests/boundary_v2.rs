@@ -117,6 +117,49 @@ fn stationary_edwp_has_no_table() {
 }
 
 #[test]
+fn spherical_edwp_stationary_positions_ignore_equivalent_encodings() {
+    let antimeridian = [[-180.0, 0.0], [180.0, 0.0]];
+    let greenwich = [[0.0, 0.0]; 2];
+    let north_pole = [[30.0, 90.0], [-120.0, 90.0]];
+    let metric = Metric::new(DistanceAlgorithm::Edwp, Spherical).unwrap();
+    let mut scratch = Scratch::new();
+    let half_circumference = std::f64::consts::PI * 6_378_137.0;
+    for (first, second, expected) in [
+        (antimeridian, greenwich, half_circumference),
+        (antimeridian, [[180.0, 0.0]; 2], 0.0),
+        (north_pole, [[180.0, 90.0]; 2], 0.0),
+        (north_pole, [[0.0, -90.0]; 2], half_circumference),
+    ] {
+        let check = |distance: f64| assert_eq!(distance, expected);
+        for output in [DistanceOnly, WithMatrix] {
+            let result = edwp(&first, &second, Spherical, output).unwrap();
+            check(result.distance);
+            assert!(result.matrix.is_none());
+        }
+        check(metric.distance(&first, &second).unwrap());
+        check(
+            metric
+                .distance_with_scratch(&mut scratch, &first, &second)
+                .unwrap(),
+        );
+    }
+}
+
+#[test]
+fn spherical_edwp_does_not_treat_rounded_longitude_difference_as_stationary() {
+    // Adjacent to 180, not equivalent to -180, even if subtraction rounds to 360.
+    let near_antimeridian = f64::from_bits(180.0_f64.to_bits() - 1);
+    let moving = [[-180.0, 0.0], [near_antimeridian, 0.0]];
+    let fixed = [[0.0, 0.0]; 2];
+    assert!(
+        edwp(&moving, &fixed, Spherical, WithMatrix)
+            .unwrap()
+            .matrix
+            .is_some()
+    );
+}
+
+#[test]
 fn edwp_reports_underflow_instead_of_treating_moving_paths_as_stationary() {
     let fixed = [[0.0, 0.0]; 2];
     let moving = [[0.0, 0.0], [1e-200, 0.0]];

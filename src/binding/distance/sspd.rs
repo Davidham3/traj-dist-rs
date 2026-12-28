@@ -6,8 +6,9 @@ use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 ///
 /// The returned value is the mean of the two directional spd-distances,
 /// consistently for both "euclidean" and "spherical".
-/// Note: the unpatched upstream traj-dist returns twice this value for
-/// "spherical" (a known upstream bug, see bguillouet/traj-dist PR #23).
+/// Unpatched upstream traj-dist adds the two spherical directional scores
+/// instead of averaging them (see bguillouet/traj-dist PR #23). The spherical
+/// projection kernels also differ, so the results need not differ by exactly two.
 ///
 /// # Arguments
 /// * `t1` - First trajectory (list of [longitude, latitude] pairs)

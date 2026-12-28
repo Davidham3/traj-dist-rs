@@ -24,7 +24,7 @@ scalar_pair!(
     sspd, Sspd, super::sspd::sspd_with_scratch
 );
 scalar_pair!(
-    /// Symmetric Hausdorff distance between piecewise-linear paths.
+    /// Symmetric vertex-to-polyline Hausdorff distance.
     hausdorff, Hausdorff, super::hausdorff::hausdorff_with_scratch
 );
 
@@ -109,19 +109,7 @@ pub fn edwp<T: CoordSequence, U: CoordSequence>(
     distance_type: DistanceType,
     output: DpOutput,
 ) -> Result<DpResult, TrajDistError> {
-    validation::pair(
-        first,
-        second,
-        distance_type,
-        DistanceAlgorithm::Edwp,
-        output,
-    )?;
-    validation::dp(super::edwp::edwp_with_distance_type(
-        first,
-        second,
-        output.has_matrix(),
-        distance_type,
-    ))
+    super::edwp::checked(first, second, distance_type, output, |_, _| Ok(()))
 }
 
 macro_rules! coordinate_and_cost {

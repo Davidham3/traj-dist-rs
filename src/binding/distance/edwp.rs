@@ -67,22 +67,14 @@ pub fn edwp<'py>(
     let t2 = PyTrajectoryType::try_from(t2)?;
     let traj2 = t2.view();
 
-    // Pre-flight the EDwP full-matrix allocation: on huge inputs it would
-    // abort the process inside the allocator instead of erroring. The kernel
-    // keeps four n x m tables alive at once - value, delta and two (f64, f64)
-    // edit tables - which is six f64 per cell.
-    if use_full_matrix {
-        crate::binding::check_matrix_allocation(
-            crate::traits::CoordSequence::len(&traj1).saturating_mul(6),
-            crate::traits::CoordSequence::len(&traj2),
-        )?;
-    }
-
-    let result = crate::edwp(
+    let result = crate::distance::edwp::checked(
         &traj1,
         &traj2,
         distance_type,
         crate::binding::dp_output(use_full_matrix),
+        // Full DP keeps value, delta, and two (f64, f64) edit tables alive
+        // together: six f64 per cell. Stationary pairs never reach this check.
+        |n, m| crate::binding::check_matrix_allocation(n.saturating_mul(6), m),
     )?;
 
     Ok(PyDpResult { inner: result })

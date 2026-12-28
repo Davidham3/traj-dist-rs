@@ -24,7 +24,7 @@ use pyo3_stub_gen_derive::gen_stub_pymethods;
 /// underlying point-to-point distance type (e.g., Euclidean or Spherical).
 ///
 /// Do not instantiate this class directly. Use the provided static factory
-/// methods instead (e.g., `Metric.sspd()`, `Metric.lcss(...)`).
+/// methods instead (e.g., `Metric.sspd(distance_type="euclidean")`).
 #[cfg(feature = "python-binding")]
 #[gen_stub_pyclass]
 #[pyclass(name = "Metric")]
@@ -43,7 +43,7 @@ impl PyMetric {
     #[pyo3(signature = ())]
     fn new() -> PyResult<Self> {
         Err(TrajDistError::new_err(
-            "Metric objects cannot be created directly. Use a factory method like Metric.sspd() or Metric.lcss().",
+            "Metric objects cannot be created directly. Use a factory method like Metric.sspd(distance_type=\"euclidean\").",
         ))
     }
 
@@ -224,7 +224,7 @@ fn collect_trajectory_items<'py>(
 /// # Arguments
 /// * `trajectories` - List of trajectories, where each trajectory is a 2D numpy array
 ///                    or list of [x, y] pairs
-/// * `metric` - Metric configuration object (e.g., `Metric.sspd()`, `Metric.lcss(eps=5.0)`)
+/// * `metric` - Metric configuration object (e.g., `Metric.sspd(distance_type="euclidean")`)
 /// * `parallel` - Whether to use parallel processing (default: True)
 /// * `show_progress` - Whether to display a progress bar during computation (default: False).
 ///                     The progress bar is rendered to stderr so it does not interfere with stdout.
@@ -349,7 +349,7 @@ pub fn pdist<'py>(
 /// * `trajectories_a` - First collection of trajectories, where each trajectory is a
 ///                      2D numpy array or list of [x, y] pairs
 /// * `trajectories_b` - Second collection of trajectories
-/// * `metric` - Metric configuration object (e.g., `Metric.sspd()`, `Metric.lcss(eps=5.0)`)
+/// * `metric` - Metric configuration object (e.g., `Metric.sspd(distance_type="euclidean")`)
 /// * `parallel` - Whether to use parallel processing (default: True)
 /// * `show_progress` - Whether to display a progress bar during computation (default: False).
 ///                     The progress bar is rendered to stderr so it does not interfere with stdout.
