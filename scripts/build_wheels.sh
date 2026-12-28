@@ -13,19 +13,26 @@ if [ ! -f "Cargo.toml" ] || [ ! -f "pyproject.toml" ]; then
     exit 1
 fi
 
+# Keep in sync with .github/workflows/build-wheels-reusable.yml.
+# The [uv] extra provides uv for pyproject.toml's build-frontend = "build[uv]"
+# on macOS/Windows; Linux manylinux images provide uv inside the container.
+CIBW_VERSION="3.3.1"
+CIBW_PACKAGE="cibuildwheel[uv]==${CIBW_VERSION}"
+
 echo "==================================="
 echo "本地构建 traj-dist-rs wheel 包"
 echo "==================================="
+echo "cibuildwheel 包: ${CIBW_PACKAGE}"
 
 # 检查是否安装了 cibuildwheel
 if ! command -v cibuildwheel > /dev/null 2>&1; then
-    echo "cibuildwheel 未安装，正在安装..."
-    if command -v pip > /dev/null 2>&1; then
-        pip install cibuildwheel
-    elif command -v python3 > /dev/null 2>&1; then
-        python3 -m pip install cibuildwheel
+    echo "cibuildwheel 未安装，正在安装 ${CIBW_PACKAGE}..."
+    if command -v python3 > /dev/null 2>&1 && python3 -m pip --version > /dev/null 2>&1; then
+        python3 -m pip install "${CIBW_PACKAGE}"
+    elif command -v pip > /dev/null 2>&1; then
+        pip install "${CIBW_PACKAGE}"
     else
-        echo "错误: 未找到 pip 或 python3，无法安装 cibuildwheel" >&2
+        echo "错误: 未找到 pip 或 python3，无法安装 ${CIBW_PACKAGE}" >&2
         exit 1
     fi
 fi

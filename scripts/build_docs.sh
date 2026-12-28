@@ -43,12 +43,23 @@ print_status "Starting documentation build for traj-dist-rs (MkDocs, strict mode
 # current Python environment. Do not install dependencies from this script.
 MKDOCS_CMD=()
 if [ -n "${MKDOCS_BIN:-}" ]; then
-    if [ -x "$MKDOCS_BIN" ] || command -v "$MKDOCS_BIN" > /dev/null 2>&1; then
-        MKDOCS_CMD=("$MKDOCS_BIN")
+    # Resolve to an absolute path before the build subshell changes directory.
+    if [ -x "$MKDOCS_BIN" ]; then
+        case "$MKDOCS_BIN" in
+            /*) ;;
+            *) MKDOCS_BIN="$(cd "$(dirname "$MKDOCS_BIN")" && pwd)/$(basename "$MKDOCS_BIN")" ;;
+        esac
+    elif command -v "$MKDOCS_BIN" > /dev/null 2>&1; then
+        RESOLVED_MKDOCS_BIN="$(command -v "$MKDOCS_BIN")"
+        case "$RESOLVED_MKDOCS_BIN" in
+            /*) MKDOCS_BIN="$RESOLVED_MKDOCS_BIN" ;;
+            *) MKDOCS_BIN="$(cd "$(dirname "$RESOLVED_MKDOCS_BIN")" && pwd)/$(basename "$RESOLVED_MKDOCS_BIN")" ;;
+        esac
     else
         echo "Error: MKDOCS_BIN is not executable or on PATH: $MKDOCS_BIN" >&2
         exit 1
     fi
+    MKDOCS_CMD=("$MKDOCS_BIN")
 elif command -v mkdocs > /dev/null 2>&1; then
     MKDOCS_CMD=(mkdocs)
 elif [ -x "$PROJECT_ROOT/.venv/bin/mkdocs" ]; then
@@ -60,11 +71,20 @@ elif command -v python > /dev/null 2>&1 && python -c "import mkdocs" > /dev/null
 else
     cat >&2 <<'EOF'
 Error: MkDocs is not installed in the active environment or at .venv/bin/mkdocs.
-Install the docs dependencies and build from the project environment, for example:
-  uv sync --dev --extra docs --no-install-project
+The docs build executes both guides as notebooks, so the environment needs:
+  - the project installed (usage_for_python.ipynb imports traj_dist_rs);
+  - a registered Rust Jupyter kernel from evcxr_jupyter (usage_for_rust.ipynb).
+From the repository root, mirroring .github/workflows/deploy-docs.yml:
+  uv sync --dev --all-extras
+  cargo install evcxr_jupyter --version 0.23.0 --locked  # CI uses Rust 1.98.0
   source .venv/bin/activate
+  evcxr_jupyter --install
   bash scripts/build_docs.sh
-Or run in an environment that already has mkdocs and the docs plugins installed.
+Note: `uv sync --dev --extra docs --no-install-project` is not sufficient on a
+clean checkout; it leaves traj_dist_rs uninstalled and does not register the
+evcxr kernel. Alternatively, point MKDOCS_BIN at an executable (relative path
+or command name) whose environment already has the docs dependencies, the
+installed package, and a registered rust kernel.
 EOF
     exit 1
 fi
