@@ -13,9 +13,9 @@
 //! uncompressed, so they are read here with a minimal reader instead of
 //! pulling a zip/npy dependency into the dev graph.
 //!
-//! The test-only NPZ reader uses `<[T]>::as_chunks`, which was stabilized after
-//! the crate's 1.85 MSRV and is not compiled for library consumers.
-#![allow(clippy::incompatible_msrv)]
+//! The test-only NPZ reader uses `chunks_exact(16)` rather than
+//! `<[T]>::as_chunks` (stabilized in Rust 1.88), so it stays within the crate's
+//! 1.85 MSRV; it is not compiled for library consumers.
 
 #[path = "common/float.rs"]
 mod float;
@@ -108,9 +108,13 @@ fn npz_f64_matrix(bytes: &[u8], member: &str) -> Vec<[f64; 2]> {
             assert_eq!(shape[1], 2);
             let payload = &d[header_len..];
             assert_eq!(payload.len(), shape[0] * 16);
-            let (chunks, _) = payload.as_chunks::<16>();
+            let chunks = payload.chunks_exact(16);
+            assert!(
+                chunks.remainder().is_empty(),
+                "npy payload length {} is not a multiple of 16",
+                payload.len()
+            );
             return chunks
-                .iter()
                 .map(|c| {
                     [
                         f64::from_le_bytes(c[0..8].try_into().unwrap()),
