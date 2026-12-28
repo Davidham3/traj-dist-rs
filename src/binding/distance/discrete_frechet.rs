@@ -110,21 +110,8 @@ pub fn discrete_frechet_with_matrix<'py>(
     distance_matrix: &Bound<'py, PyAny>,
     use_full_matrix: bool,
 ) -> PyResult<PyDpResult> {
-    crate::binding::with_flat_cells("distance_matrix", distance_matrix, |cells, shape| {
-        let n0 = shape[0];
-        let n1 = shape[1];
-
-        // Pre-flight the DP matrix allocation: huge full-matrix requests
-        // would abort the process inside the allocator instead of erroring.
-        crate::binding::check_dp_budget(n0, n1, use_full_matrix)?;
-
-        let result = crate::discrete_frechet_from_cost_matrix(
-            cells,
-            (n0, n1),
-            crate::binding::dp_output(use_full_matrix),
-        )?;
-
-        Ok(PyDpResult { inner: result })
+    crate::binding::matrix_dp(distance_matrix, use_full_matrix, |cells, shape, output| {
+        crate::discrete_frechet_from_cost_matrix(cells, shape, output)
     })
 }
 

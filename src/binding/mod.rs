@@ -191,6 +191,31 @@ pub(crate) fn with_flat_cells<R>(
     f(cells, array.shape())
 }
 
+/// Run a matrix-DP binding: borrow the C-order cost matrix, pre-flight the
+/// full DP table, compute with the given kernel, and wrap the result.
+pub(crate) fn matrix_dp<'py>(
+    distance_matrix: &Bound<'py, PyAny>,
+    use_full_matrix: bool,
+    compute: impl FnOnce(
+        &[f64],
+        (usize, usize),
+        crate::DpOutput,
+    ) -> Result<crate::DpResult, crate::TrajDistError>,
+) -> PyResult<PyDpResult> {
+    with_flat_cells("distance_matrix", distance_matrix, |cells, shape| {
+        let n0 = shape[0];
+        let n1 = shape[1];
+
+        // Pre-flight the DP matrix allocation: huge full-matrix requests
+        // would abort the process inside the allocator instead of erroring.
+        check_dp_budget(n0, n1, use_full_matrix)?;
+
+        let result = compute(cells, (n0, n1), dp_output(use_full_matrix))?;
+
+        Ok(PyDpResult { inner: result })
+    })
+}
+
 /// Python wrapper for the Rust DpResult struct
 ///
 /// This class wraps the Rust DpResult and provides Python-friendly access

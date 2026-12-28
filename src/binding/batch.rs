@@ -7,7 +7,7 @@ use crate::distance::batch::{
     validate_entry,
 };
 use crate::{DistanceAlgorithm, DistanceType, Metric, TrajectoryLocation};
-use numpy::{PyArray1, PyArray2};
+use numpy::{PyArray1, PyArray2, PyArrayMethods};
 use pyo3::prelude::*;
 use pyo3_stub_gen::{
     define_stub_info_gatherer, derive::gen_stub_pyclass, derive::gen_stub_pyfunction,
@@ -458,6 +458,7 @@ pub fn cdist<'py>(
     let (trajectories_a, trajectories_b) = trajectories.split_at(items_a.len());
 
     let metric_inner = metric.inner;
+    let n_a = trajectories_a.len();
     let n_b = trajectories_b.len();
     let distances = py.detach(|| {
         cdist_validated(
@@ -473,9 +474,8 @@ pub fn cdist<'py>(
         )
     })?;
 
-    // Convert Vec<f64> to Vec<Vec<f64>> for PyArray2::from_vec2
-    let distances_2d: Vec<Vec<f64>> = distances.chunks(n_b).map(|row| row.to_vec()).collect();
-    let array = PyArray2::from_vec2(py, &distances_2d)
+    let array = PyArray1::from_vec(py, distances)
+        .reshape([n_a, n_b])
         .map_err(|e| TrajDistError::new_err(format!("Failed to create 2D array: {}", e)))?;
 
     Ok(array.unbind())

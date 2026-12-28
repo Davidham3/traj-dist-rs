@@ -126,22 +126,8 @@ pub fn edr_with_matrix<'py>(
     // silently degenerate the DP instead of erroring.
     crate::binding::check_eps(eps)?;
 
-    crate::binding::with_flat_cells("distance_matrix", distance_matrix, |cells, shape| {
-        let n0 = shape[0];
-        let n1 = shape[1];
-
-        // Pre-flight the DP matrix allocation: huge full-matrix requests
-        // would abort the process inside the allocator instead of erroring.
-        crate::binding::check_dp_budget(n0, n1, use_full_matrix)?;
-
-        let result = crate::edr_from_cost_matrix(
-            cells,
-            (n0, n1),
-            eps,
-            crate::binding::dp_output(use_full_matrix),
-        )?;
-
-        Ok(PyDpResult { inner: result })
+    crate::binding::matrix_dp(distance_matrix, use_full_matrix, |cells, shape, output| {
+        crate::edr_from_cost_matrix(cells, shape, eps, output)
     })
 }
 
@@ -241,22 +227,8 @@ pub fn edr_compat_traj_dist_with_matrix<'py>(
     // silently degenerate the DP instead of erroring.
     crate::binding::check_eps(eps)?;
 
-    crate::binding::with_flat_cells("distance_matrix", distance_matrix, |cells, shape| {
-        let n0 = shape[0];
-        let n1 = shape[1];
-
-        // Pre-flight the DP matrix allocation: huge full-matrix requests
-        // would abort the process inside the allocator instead of erroring.
-        crate::binding::check_dp_budget(n0, n1, use_full_matrix)?;
-
-        let result = crate::edr_compat_traj_dist_from_cost_matrix(
-            cells,
-            (n0, n1),
-            eps,
-            crate::binding::dp_output(use_full_matrix),
-        )?;
-
-        Ok(PyDpResult { inner: result })
+    crate::binding::matrix_dp(distance_matrix, use_full_matrix, |cells, shape, output| {
+        crate::edr_compat_traj_dist_from_cost_matrix(cells, shape, eps, output)
     })
 }
 

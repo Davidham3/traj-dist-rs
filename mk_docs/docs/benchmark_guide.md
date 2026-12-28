@@ -25,7 +25,7 @@ cargo --version
 
 ## 2. Isolated workspace and environment setup
 
-Use a fresh temporary workspace (for example under `/tmp/opencode`). Do not reuse or modify the original checkout's `.venv`. The external script expects this sibling layout because it resolves `../traj-dist` relative to the `traj-dist-rs` repository:
+Use a fresh temporary workspace (created with `mktemp -d`). Do not reuse or modify the original checkout's `.venv`. The external script expects this sibling layout because it resolves `../traj-dist` relative to the `traj-dist-rs` repository:
 
 ```text
 <WORK>/
@@ -36,8 +36,7 @@ Use a fresh temporary workspace (for example under `/tmp/opencode`). Do not reus
 Example isolated copy from an existing workspace:
 
 ```bash
-WORK=/tmp/opencode/traj-dist-2.0-bench.$(date +%s)
-mkdir -p "$WORK"
+WORK="$(mktemp -d)"
 rsync -a --exclude .git --exclude target --exclude .venv --exclude benchmark_output \
   /path/to/traj-dist-rs/ "$WORK/traj-dist-rs/"
 rsync -a --exclude .git --exclude .venv --exclude build --exclude dist --exclude traj_dist.egg-info \

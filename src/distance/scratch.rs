@@ -139,28 +139,17 @@ impl Default for Scratch {
 
 /// Resize `buf` to at least `len` elements and return the active prefix.
 pub(crate) fn f64_slice(buf: &mut Vec<f64>, len: usize) -> &mut [f64] {
-    if buf.len() < len {
-        buf.resize(len, 0.0);
-    }
-    &mut buf[..len]
+    slice_resized(buf, len, 0.0)
 }
 
 /// Split two equal-width f64 rows out of `rows`, growing only when needed.
 pub(crate) fn f64_rows_pair(rows: &mut Vec<f64>, width: usize) -> (&mut [f64], &mut [f64]) {
-    let total = width * 2;
-    if rows.len() < total {
-        rows.resize(total, 0.0);
-    }
-    rows[..total].split_at_mut(width)
+    rows_pair(rows, width, 0.0)
 }
 
 /// Split two equal-width usize rows out of `rows`, growing only when needed.
 pub(crate) fn usize_rows_pair(rows: &mut Vec<usize>, width: usize) -> (&mut [usize], &mut [usize]) {
-    let total = width * 2;
-    if rows.len() < total {
-        rows.resize(total, 0);
-    }
-    rows[..total].split_at_mut(width)
+    rows_pair(rows, width, 0)
 }
 
 /// Generic resize-and-slice helper for scratch vectors whose element type is

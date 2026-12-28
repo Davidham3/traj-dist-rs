@@ -100,8 +100,9 @@ pub(crate) fn trajectory_size(
     algorithm: DistanceAlgorithm,
 ) -> Result<(), TrajDistError> {
     let width = match algorithm {
-        DistanceAlgorithm::Frechet => size_of::<[f64; 2]>(),
-        DistanceAlgorithm::Sowd { .. } | DistanceAlgorithm::Edwp => size_of::<[f64; 2]>(),
+        DistanceAlgorithm::Frechet | DistanceAlgorithm::Sowd { .. } | DistanceAlgorithm::Edwp => {
+            size_of::<[f64; 2]>()
+        }
         DistanceAlgorithm::Erp { .. } | DistanceAlgorithm::ErpCompatTrajDist { .. } => {
             size_of::<f64>()
         }
