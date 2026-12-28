@@ -11,7 +11,6 @@ import shutil
 import subprocess
 import sys
 
-import pyarrow.parquet as pq
 import pytest
 from test_framework import (
     DistanceTestWithHyperparameters,
@@ -21,6 +20,7 @@ from test_framework import (
 
 
 def test_lcss_zero_generator_rewrites_metadata_idempotently(data_dir, tmp_path):
+    pq = pytest.importorskip("pyarrow.parquet")
     source = "cython_samples/lcss_euclidean_eps_0.0.parquet"
     reference = "paper_samples/lcss_inclusive_euclidean_eps_0.0.parquet"
     metadata = "metainfo/lcss.jsonl"
