@@ -127,6 +127,33 @@ fn boundary_at(arr: &Boundaries, i: usize) -> f64 {
     }
 }
 
+#[derive(Clone, Copy)]
+struct Extrema {
+    min_lon: f64,
+    min_lat: f64,
+    max_lon: f64,
+    max_lat: f64,
+}
+
+impl Extrema {
+    fn new() -> Self {
+        Self {
+            min_lon: f64::INFINITY,
+            min_lat: f64::INFINITY,
+            max_lon: f64::NEG_INFINITY,
+            max_lat: f64::NEG_INFINITY,
+        }
+    }
+
+    #[inline]
+    fn observe(&mut self, x: f64, y: f64) {
+        self.min_lon = self.min_lon.min(x);
+        self.min_lat = self.min_lat.min(y);
+        self.max_lon = self.max_lon.max(x);
+        self.max_lat = self.max_lat.max(y);
+    }
+}
+
 impl Lattice {
     pub(crate) fn new_empty() -> Self {
         Self {
@@ -155,32 +182,47 @@ impl Lattice {
         trajs: impl IntoIterator<Item = &'a T>,
         precision: usize,
     ) -> Result<(), TrajDistError> {
-        self.fill_from_points(
-            trajs.into_iter().flat_map(|traj| {
-                (0..traj.len()).map(move |i| {
-                    let p = traj.get(i);
-                    [p.x(), p.y()]
-                })
-            }),
-            precision,
-        )
+        let mut extrema = Extrema::new();
+        for traj in trajs {
+            for i in 0..traj.len() {
+                let p = traj.get(i);
+                extrema.observe(p.x(), p.y());
+            }
+        }
+        self.fill_from_extrema(extrema, precision)
     }
 
-    fn fill_from_points(
+    /// Recompute the lattice in place from two independent coordinate
+    /// sequence types without boxing or copying their points.
+    fn fill_from_two<T: CoordSequence, U: CoordSequence>(
         &mut self,
-        points: impl Iterator<Item = [f64; 2]>,
+        t1: &T,
+        t2: &U,
         precision: usize,
     ) -> Result<(), TrajDistError> {
-        let mut min_lon = f64::INFINITY;
-        let mut min_lat = f64::INFINITY;
-        let mut max_lon = f64::NEG_INFINITY;
-        let mut max_lat = f64::NEG_INFINITY;
-        for [x, y] in points {
-            min_lon = min_lon.min(x);
-            min_lat = min_lat.min(y);
-            max_lon = max_lon.max(x);
-            max_lat = max_lat.max(y);
+        let mut extrema = Extrema::new();
+        for i in 0..t1.len() {
+            let p = t1.get(i);
+            extrema.observe(p.x(), p.y());
         }
+        for i in 0..t2.len() {
+            let p = t2.get(i);
+            extrema.observe(p.x(), p.y());
+        }
+        self.fill_from_extrema(extrema, precision)
+    }
+
+    fn fill_from_extrema(
+        &mut self,
+        extrema: Extrema,
+        precision: usize,
+    ) -> Result<(), TrajDistError> {
+        let (min_lon, min_lat, max_lon, max_lat) = (
+            extrema.min_lon,
+            extrema.min_lat,
+            extrema.max_lon,
+            extrema.max_lat,
+        );
         if !min_lon.is_finite() {
             return Err(TrajDistError::InvalidParams(
                 "trajectory set contains no points".to_string(),
@@ -284,7 +326,10 @@ impl Lattice {
         // At least one cell per major-axis crossing, plus the first cell.
         // Reserve this lower bound before rasterization; minor-axis steps can
         // grow the buffer fallibly without pessimistically doubling it.
-        reserve_path(cell, xs_count + 1)?;
+        let min_cells = xs_count.saturating_add(1);
+        if cell.capacity() < min_cells {
+            reserve_path(cell, min_cells)?;
+        }
         if !reverse {
             push_cell(cell, cell_start)?;
         } else {
@@ -378,7 +423,10 @@ impl Lattice {
         // At least one cell per major-axis crossing, plus the first cell.
         // Reserve this lower bound before rasterization; minor-axis steps can
         // grow the buffer fallibly without pessimistically doubling it.
-        reserve_path(cell, ys_count + 1)?;
+        let min_cells = ys_count.saturating_add(1);
+        if cell.capacity() < min_cells {
+            reserve_path(cell, min_cells)?;
+        }
         if !reverse {
             push_cell(cell, cell_start)?;
         } else {
@@ -470,7 +518,9 @@ impl Lattice {
             } else {
                 &segment[..]
             };
-            reserve_path(cells, slice.len())?;
+            if cells.capacity() - cells.len() < slice.len() {
+                reserve_path(cells, slice.len())?;
+            }
             cells.extend_from_slice(slice);
             cell_start = last_cell;
         }
@@ -542,18 +592,7 @@ pub(crate) fn sowd_pair_value_with_scratch<T: CoordSequence, U: CoordSequence>(
         sowd_segment,
         ..
     } = scratch;
-    // Only the extrema are needed. This iterator accesses the two point
-    // representations without boxing, copying, or imposing a homogeneous type.
-    let points = (0..t1.len())
-        .map(|i| {
-            let p = t1.get(i);
-            [p.x(), p.y()]
-        })
-        .chain((0..t2.len()).map(|i| {
-            let p = t2.get(i);
-            [p.x(), p.y()]
-        }));
-    sowd_lattice.fill_from_points(points, precision)?;
+    sowd_lattice.fill_from_two(t1, t2, precision)?;
     sowd_lattice.rasterize_into(t1, sowd_cells_a, sowd_segment)?;
     sowd_lattice.rasterize_into(t2, sowd_cells_b, sowd_segment)?;
     Ok(sowd_grid_cells(sowd_cells_a, sowd_cells_b))
