@@ -285,7 +285,7 @@ def discrete_frechet(
     print(result.distance)  # Distance value
     print(result.matrix)  # None
 
-    result = traj_dist_rs.discrete_frechet(t1, t2, distance_type="euclidean", True)
+    result = traj_dist_rs.discrete_frechet(t1, t2, distance_type="euclidean", use_full_matrix=True)
     print(result.matrix)  # numpy array
     ```
     """
@@ -366,7 +366,7 @@ def dtw(
     print(result.matrix)  # None
 
     # With matrix
-    result = traj_dist_rs.dtw(t1, t2, distance_type="euclidean", True)
+    result = traj_dist_rs.dtw(t1, t2, distance_type="euclidean", use_full_matrix=True)
     print(result.distance)  # Distance value
     print(result.matrix)  # numpy array
     ```

@@ -8,9 +8,12 @@ This guide is for users of **traj-dist-rs**, not the original Python/Cython libr
 |---|---|
 | Rust `prelude`, `distance::*`, `traits::*` or `err::*` imports | Import public items from `traj_dist_rs::{...}`. |
 | Rust `DistanceAlgorithm::DTW`, `SSPD`, `LCSS`, `EDR`, `ERP`, `EDwP`, `SOWD`, `DiscretFrechet` | `Dtw`, `Sspd`, `Lcss`, `Edr`, `Erp`, `Edwp`, `Sowd`, `DiscreteFrechet`; compat variants follow the same casing. `DistanceAlgorithm`, `DistanceType` and `TrajDistError` are non-exhaustive. |
+| Rust `edwp(t1, t2, use_full_matrix)` and `edwp_with_distance_type(t1, t2, use_full_matrix, distance_type)` | `edwp(t1, t2, distance_type, output) -> Result<DpResult, TrajDistError>` using `DpOutput`. The distance type is required; there is no implicit Euclidean form. |
+| Rust `DistanceAlgorithm::validate(&self)` | Removed. Validate through `Metric::new(algorithm, distance_type)`, which returns `Result<Metric, TrajDistError>` and also checks algorithm/distance-type compatibility. |
 | Rust `pdist`/`cdist` boolean arguments; DP full-table booleans | `BatchOptions { parallel, show_progress }` (defaults both false), `DpOutput::DistanceOnly` or `DpOutput::WithMatrix`. |
 | Python positional selectors, `dist_type=`, factory `type_d=` or implicit Euclidean EDwP | Required keyword-only `distance_type=` wherever both models are supported. Continuous Fréchet and SOWD remain single-model calls without a selector. |
 | `discret_frechet` / `discret_frechet_with_matrix` | `discrete_frechet` / Python `discrete_frechet_with_matrix`; Rust `discrete_frechet_from_cost_matrix`. |
+| Python `Metric.discret_frechet(...)` | `Metric.discrete_frechet(distance_type=...)`; keyword-only selector with no default. |
 | Standard `erp_standard`, `erp_standard_with_matrix`; Python coordinate `g=None` | `erp`, Python `erp_with_matrix`, Rust `erp_from_cost_matrix`; pass an explicit coordinate `g` on both standard and compat coordinate calls. Compute the former standard centroid yourself if that was your policy; use `[0.0, 0.0]` for the former compat default. |
 | Python batch positional `parallel`/`show_progress` | Pass the options by keyword. `metric` can still be positional or keyword. |
 | Sentinel, NaN or infinity checks for invalid input | Handle the Rust `Result` or Python `TrajDistError`; do not discard valid zeros. |
@@ -31,6 +34,19 @@ except td.TrajDistError:
     pass  # library validation failed; a bad call signature is still a TypeError
 else:
     raise AssertionError("expected an invalid trajectory")
+```
+
+### DP table keywords in Python
+
+Python coordinate calls that can return a DP table—`dtw`, `discrete_frechet`, `edwp`, and the LCSS/EDR/ERP coordinate entry points—make `use_full_matrix` keyword-only alongside `distance_type`. Passing `True` positionally raises `TypeError`; use `use_full_matrix=True`. The precomputed-cost `*_with_matrix` functions keep their positional `use_full_matrix` argument as the final parameter.
+
+```python
+import traj_dist_rs as td
+
+first = [[0.0, 0.0], [1.0, 1.0]]
+second = [[0.0, 1.0], [1.0, 0.0]]
+result = td.dtw(first, second, distance_type="euclidean", use_full_matrix=True)
+assert result.matrix is not None
 ```
 
 ### ERP matrix keywords in Python
@@ -58,7 +74,7 @@ for erp_matrix in (td.erp_with_matrix, td.erp_compat_traj_dist_with_matrix):
 `DistanceCalculator`, `TrajectoryCalculator`, `PrecomputedDistanceCalculator` and `precompute_distance_matrix` are no longer public. Call coordinate functions directly. For scalar work construct a `Metric` once and optionally reuse `Scratch` per worker; either can borrow different `CoordSequence` representations for the two sides. For precomputed input build your own row-major costs and lend the resulting slice to `*_from_cost_matrix`; ERP also borrows both point-to-gap slices. **There is no public replacement for lazy/custom cell callbacks**: a materialized `n × m` cost table is not a memory-equivalent migration.
 
 ```rust
-use traj_dist_rs::{dtw, dtw_from_cost_matrix, pdist, BatchOptions, DistanceAlgorithm,
+use traj_dist_rs::{dtw, dtw_from_cost_matrix, edwp, pdist, BatchOptions, DistanceAlgorithm,
     DistanceType, DpOutput, Metric, SoACoords, TrajDistError, TrajectoryIssue,
     TrajectoryLocation};
 
@@ -79,6 +95,8 @@ fn main() -> Result<(), TrajDistError> {
 
     let metric = Metric::new(DistanceAlgorithm::Dtw, DistanceType::Euclidean)?;
     assert_eq!(pdist(&[a, b], &metric, BatchOptions::default())?, vec![2.0]);
+    let edwp_result = edwp(&a, &b, DistanceType::Euclidean, DpOutput::WithMatrix)?;
+    assert!(edwp_result.matrix.is_some());
     let empty: [[f64; 2]; 0] = [];
     assert!(matches!(metric.distance(&a, &empty), Err(TrajDistError::InvalidTrajectory {
         location: TrajectoryLocation::SecondInput, issue: TrajectoryIssue::Empty,

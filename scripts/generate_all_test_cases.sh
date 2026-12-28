@@ -1,5 +1,7 @@
 #!/bin/bash
-# Batch generate test cases for all algorithms (supports Cython and Python implementations)
+# Batch generate test cases for all algorithms (Cython baseline).
+# The --type_d and algorithm names below follow the upstream traj-dist API and
+# the checked-in fixture metadata schema; they are not the traj-dist-rs 2.0 API.
 # Hyperparameters are defined in this script
 
 set -e

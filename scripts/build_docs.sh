@@ -1,64 +1,85 @@
 #!/bin/bash
+# Build the traj-dist-rs MkDocs documentation site (mk_docs/) in strict mode.
 
-# traj-dist-rs Documentation Build Script
-# This script builds the Sphinx documentation for traj-dist-rs with MyST support
+set -euo pipefail
 
-set -e  # Exit immediately if a command exits with a non-zero status
-
-# Project root directory (relative to this script)
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+DOCS_DIR="$PROJECT_ROOT/mk_docs"
+DOCS_CONFIG="$DOCS_DIR/mkdocs.yml"
+DOCS_BUILD_DIR="$DOCS_DIR/site"
 
-# Documentation source and build directories
-DOCS_SRC_DIR="$PROJECT_ROOT/docs"
-DOCS_BUILD_DIR="$PROJECT_ROOT/docs/_build"
-
-# Print status message
 print_status() {
     echo ">>> $1"
 }
 
-# Check if we're in the correct project directory
 if [ ! -f "$PROJECT_ROOT/pyproject.toml" ] || [ ! -f "$PROJECT_ROOT/Cargo.toml" ]; then
-    echo "Error: Could not find project root. This script should be run from the traj-dist-rs directory."
+    echo "Error: Could not find project root. This script should be run from the traj-dist-rs directory." >&2
     exit 1
 fi
 
-print_status "Starting documentation build for traj-dist-rs with MyST support..."
+if [ ! -f "$DOCS_CONFIG" ]; then
+    echo "Error: MkDocs configuration not found at $DOCS_CONFIG" >&2
+    exit 1
+fi
 
-# Check if sphinx-build is available
-if ! command -v sphinx-build &> /dev/null; then
-    print_status "sphinx-build not found in PATH, trying to use Python module..."
-    if ! python -c "import sphinx" &> /dev/null; then
-        print_status "Error: Sphinx is not installed. Please install it with: uv add --dev sphinx"
+CLEAN=0
+for arg in "$@"; do
+    case "$arg" in
+        --clean|-c)
+            CLEAN=1
+            ;;
+        *)
+            echo "Error: unknown argument: $arg" >&2
+            echo "Usage: $0 [--clean]" >&2
+            exit 2
+            ;;
+    esac
+done
+
+print_status "Starting documentation build for traj-dist-rs (MkDocs, strict mode)..."
+
+# Locate MkDocs in the active environment, the project virtualenv, or the
+# current Python environment. Do not install dependencies from this script.
+MKDOCS_CMD=()
+if [ -n "${MKDOCS_BIN:-}" ]; then
+    if [ -x "$MKDOCS_BIN" ] || command -v "$MKDOCS_BIN" > /dev/null 2>&1; then
+        MKDOCS_CMD=("$MKDOCS_BIN")
+    else
+        echo "Error: MKDOCS_BIN is not executable or on PATH: $MKDOCS_BIN" >&2
         exit 1
     fi
-    SPHINX_BUILD_CMD="python -m sphinx.cmd.build"
+elif command -v mkdocs > /dev/null 2>&1; then
+    MKDOCS_CMD=(mkdocs)
+elif [ -x "$PROJECT_ROOT/.venv/bin/mkdocs" ]; then
+    MKDOCS_CMD=("$PROJECT_ROOT/.venv/bin/mkdocs")
+elif command -v python3 > /dev/null 2>&1 && python3 -c "import mkdocs" > /dev/null 2>&1; then
+    MKDOCS_CMD=(python3 -m mkdocs)
+elif command -v python > /dev/null 2>&1 && python -c "import mkdocs" > /dev/null 2>&1; then
+    MKDOCS_CMD=(python -m mkdocs)
 else
-    SPHINX_BUILD_CMD="sphinx-build"
+    cat >&2 <<'EOF'
+Error: MkDocs is not installed in the active environment or at .venv/bin/mkdocs.
+Install the docs dependencies and build from the project environment, for example:
+  uv sync --dev --extra docs --no-install-project
+  source .venv/bin/activate
+  bash scripts/build_docs.sh
+Or run in an environment that already has mkdocs and the docs plugins installed.
+EOF
+    exit 1
 fi
 
-# Clean previous build if requested
-if [ "$1" = "--clean" ] || [ "$1" = "-c" ]; then
-    print_status "Cleaning previous build..."
+if [ "$CLEAN" -eq 1 ]; then
+    print_status "Cleaning previous site output at $DOCS_BUILD_DIR..."
     rm -rf "$DOCS_BUILD_DIR"
-    mkdir -p "$DOCS_BUILD_DIR"
 fi
 
-# Build the documentation
-print_status "Building HTML documentation with MyST support..."
-$SPHINX_BUILD_CMD -b html "$DOCS_SRC_DIR" "$DOCS_BUILD_DIR" --fresh-env
+print_status "Building MkDocs site with --strict..."
+(
+    cd "$DOCS_DIR"
+    "${MKDOCS_CMD[@]}" build --strict
+)
 
 print_status "Documentation build completed successfully!"
 print_status "HTML documentation is available at: $DOCS_BUILD_DIR/index.html"
-
-# Optional: Open the documentation in a web browser (uncomment if desired)
-# if command -v xdg-open &> /dev/null; then
-#     print_status "Opening documentation in web browser..."
-#     xdg-open "$DOCS_BUILD_DIR/index.html"
-# elif command -v open &> /dev/null; then
-#     print_status "Opening documentation in web browser..."
-#     open "$DOCS_BUILD_DIR/index.html"
-# fi
-
 print_status "Build completed at $(date)"

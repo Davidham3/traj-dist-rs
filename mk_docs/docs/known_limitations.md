@@ -33,7 +33,7 @@ Python trajectory arrays must be aligned `float64` with shape `(n, 2)` and C-con
 
 ## Free-threaded Python
 
-The extension declares that it does not need the GIL (`gil_used = false`), and releases it around computation on conventional builds. On a free-threaded interpreter, import does not enable the GIL if it was off. This does not make it safe to modify an array while Rust is borrowing it. Keep NumPy inputs and all aliases immutable for the duration of each call (including other threads, shared memory, and native writers). Use a private copy or coordinate writers yourself. Avoid indiscriminately combining a Python worker pool with Rayon batch parallelism; choose one scheduling layer for a workload. The Python extension retains `DpResult` pickle compatibility and hardens decoding; never unpickle untrusted data.
+The extension declares that it does not need the GIL (`gil_used = false`). Only the Python batch `pdist`/`cdist` bindings detach and release the GIL around computation; single-pair bindings hold the GIL on conventional GIL builds. On a free-threaded interpreter, the extension runs without the GIL by design (and import does not enable it if it was off). This does not make it safe to modify an array while Rust is borrowing it. Keep NumPy inputs and all aliases immutable for the duration of each call (including other threads, shared memory, and native writers). Use a private copy or coordinate writers yourself. Avoid indiscriminately combining a Python worker pool with Rayon batch parallelism; choose one scheduling layer for a workload. The Python extension retains `DpResult` pickle compatibility and hardens decoding; never unpickle untrusted data.
 
 ## The continuous Fréchet kernel
 

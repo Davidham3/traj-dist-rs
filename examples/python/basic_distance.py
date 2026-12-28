@@ -81,7 +81,7 @@ print(f"  Matrix shape: {result.matrix.shape}")
 print("\n6. Frechet Distance (Continuous)")
 print("-" * 40)
 # Frechet considers all continuous points along curve segments
-# Only supports Euclidean distance, no dist_type parameter needed
+# Only supports Euclidean distance, no distance_type parameter needed
 dist_frechet = traj_dist_rs.frechet(traj1, traj2)
 print(f"  Distance: {dist_frechet:.6f}")
 

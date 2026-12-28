@@ -338,8 +338,8 @@ class TestEDwPSpherical(BaseDistanceTest):
         matrix = traj_dist_rs.cdist([self.G1], [self.G2], metric=metric)
         assert matrix[0][0] == pytest.approx(single, rel=1e-12)
 
-    def test_metric_edwp_default_stays_euclidean(self):
-        """Metric.edwp() keeps the Euclidean default (back-compat)"""
+    def test_metric_edwp_matches_euclidean(self):
+        """Metric.edwp(distance_type="euclidean") matches single-pair Euclidean EDwP"""
         euc = traj_dist_rs.edwp(self.G1, self.G2, distance_type="euclidean").distance
         pair = traj_dist_rs.pdist(
             [self.G1, self.G2],

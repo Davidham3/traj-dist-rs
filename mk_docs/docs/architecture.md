@@ -19,7 +19,7 @@ The core validates configuration before computation. Batch validates each trajec
 
 ## Python bindings
 
-Python borrows supported C-contiguous `float64` arrays; lists are converted to owned Rust data. The bindings check shapes, allocation sizes and Python array borrows, and release the GIL around computation. Do not mutate borrowed buffers during calls. Python `cdist` exposes a two-dimensional NumPy output; DP tables are still flat. See the [Python guide](usage_for_python.ipynb).
+Python borrows supported C-contiguous `float64` arrays; lists are converted to owned Rust data. The bindings check shapes, allocation sizes and Python array borrows. Only the batch `pdist`/`cdist` bindings detach the GIL around computation; single-pair bindings hold it on conventional GIL builds, while a free-threaded build imports with the GIL off by design. Do not mutate borrowed buffers during calls. Python `cdist` exposes a two-dimensional NumPy output; DP tables are still flat. See the [Python guide](usage_for_python.ipynb).
 
 ## Feature flags
 

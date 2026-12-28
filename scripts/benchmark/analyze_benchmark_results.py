@@ -45,7 +45,8 @@ ALGORITHM_ORDER = [
     "ERP (standard)",
 ]
 
-REPORT_DIR = Path("../../mk_docs/docs")
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+REPORT_DIR = PROJECT_ROOT / "mk_docs" / "docs"
 FIGURE_DIR = REPORT_DIR / "assets"
 REPORT_FILE = REPORT_DIR / "performance.md"
 

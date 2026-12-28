@@ -31,7 +31,7 @@ use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 /// print(result.matrix)  # None
 ///
 /// # With matrix
-/// result = traj_dist_rs.dtw(t1, t2, distance_type="euclidean", True)
+/// result = traj_dist_rs.dtw(t1, t2, distance_type="euclidean", use_full_matrix=True)
 /// print(result.distance)  # Distance value
 /// print(result.matrix)  # numpy array
 /// ```
