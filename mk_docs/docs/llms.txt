@@ -19,8 +19,8 @@ Rust: import from the crate root. Use `BatchOptions`, `DpOutput` and checked `Re
 - [FAQ & Recipes](faq/)
 - [Upgrading from traj-dist-rs 1.x](migrating_from_1_x/)
 - [Migrating from Python/Cython traj-dist](migrating_from_traj_dist/)
-- [External benchmarks (v1.3.0)](performance/)
-- [Scratch benchmarks (v1.3.0)](scratch_benchmark/)
-- [Benchmark reproduction (v1.3.0 only)](benchmark_guide/)
+- [External benchmarks (2.0)](performance/)
+- [Scratch benchmarks (2.0)](scratch_benchmark/)
+- [Benchmark reproduction (2.0)](benchmark_guide/)
 
 Source: https://github.com/Davidham3/traj-dist-rs

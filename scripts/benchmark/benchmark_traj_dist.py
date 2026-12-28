@@ -2,8 +2,14 @@
 """
 traj-dist performance benchmark script
 
-Supports both Cython and Python implementations, supports command-line arguments to specify warmup runs and test runs.
-Saves results as parquet files with algorithm, distance type, hyperparameters, and other metadata.
+Runs the installed upstream traj-dist baseline (Cython or Python kernels) for
+the canonical 2.0 benchmark configuration. The upstream function names and
+selectors are mapped explicitly so the Rust 2.0 adapters can use the current
+API while the baseline keeps its own upstream call spellings.
+
+Supports command-line arguments to specify warmup runs and test runs.
+Saves results as parquet files plus a JSON provenance file for the loaded
+baseline installation.
 """
 
 import argparse
@@ -17,8 +23,9 @@ import numpy as np
 import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
+from benchmark_provenance import collect_traj_dist_provenance, write_provenance
 
-# Add extra_algos directory to path for EDwP Python implementation
+# Add extra_algos directory to path for the TrajCL EDwP Python implementation.
 sys.path.insert(0, str(Path(__file__).parent / "extra_algos"))
 
 
@@ -82,7 +89,15 @@ def load_baseline_trajectories(baseline_path: Path) -> pl.DataFrame:
 
 
 def get_traj_dist_functions(implementation: str):
-    """Get traj-dist distance functions"""
+    """Map canonical benchmark names to upstream traj-dist call spellings.
+
+    The canonical config names describe the 2.0 comparison (``discrete_frechet``,
+    ``edr_compat_traj_dist``, ``erp_compat_traj_dist``, ``sowd``). Upstream
+    traj-dist keeps its historical names/selectors (its historical Discrete
+    Frechet spelling, ``edr``, ``erp``, ``sowd_grid`` with its upstream
+    spherical selector), which are mapped here explicitly. EDR/ERP are the
+    upstream convention, so the 2.0 side selects its named compat entry points.
+    """
     if implementation == "cython":
         import traj_dist.distance as tdist
 
@@ -99,34 +114,36 @@ def get_traj_dist_functions(implementation: str):
                 "euclidean": tdist.c_e_hausdorff,
                 "spherical": tdist.c_g_hausdorff,
             },
-            "discret_frechet": {
+            # Upstream traj-dist uses its historical spelling for this entry point.
+            "discrete_frechet": {
                 "euclidean": tdist.c_discret_frechet,
             },
-            # Continuous FRECHET is excluded from the benchmark since
-            # 1.0.0-rc.6: the upstream c_frechet kernel is a defective
-            # approximation (see traj-dist-rs CHANGELOG), so its runtime is
-            # not comparable to the exact Rust kernel.
+            # Continuous FRECHET is excluded from the benchmark: the upstream
+            # c_frechet kernel is a defective approximation (see traj-dist-rs
+            # Known Limitations), so its runtime is not comparable to the
+            # continuous free-space solver in traj-dist-rs.
             "lcss": {
                 "euclidean": tdist.c_e_lcss,
                 "spherical": tdist.c_g_lcss,
             },
-            "edr": {
+            # Upstream EDR/ERP are mapped to the 2.0 named compat entry points.
+            "edr_compat_traj_dist": {
                 "euclidean": tdist.c_e_edr,
                 "spherical": tdist.c_g_edr,
             },
-            "erp": {
+            "erp_compat_traj_dist": {
                 "euclidean": tdist.c_e_erp,
                 "spherical": tdist.c_g_erp,
             },
-            # SOWD upstream is spherical-only; converted=False builds the geohash
+            # Upstream SOWD is spherical-only; converted=False builds the geohash
             # grid from the two trajectories (Python rasterizer) then runs the
             # Cython kernel.
-            "sowd_grid": {
+            "sowd": {
                 "spherical": lambda t1, t2, precision=7: tdist.sowd_grid(
                     t1, t2, type_d="spherical", converted=False, precision=precision
                 ),
             },
-            # EDwP has no Cython implementation — will be skipped
+            # EDwP has no Cython implementation - will be skipped.
         }
     else:  # python
         import traj_dist.pydist.discret_frechet as py_discret_frechet
@@ -166,27 +183,28 @@ def get_traj_dist_functions(implementation: str):
                 "euclidean": py_hausdorff.e_hausdorff,
                 "spherical": py_hausdorff.s_hausdorff,
             },
-            "discret_frechet": {
+            # Upstream module/function uses its historical spelling.
+            "discrete_frechet": {
                 "euclidean": py_discret_frechet.discret_frechet,
             },
             "lcss": {
                 "euclidean": py_lcss.e_lcss,
                 "spherical": py_lcss.s_lcss,
             },
-            "edr": {
+            "edr_compat_traj_dist": {
                 "euclidean": py_edr.e_edr,
                 "spherical": py_edr.s_edr,
             },
-            "erp": {
+            "erp_compat_traj_dist": {
                 "euclidean": py_erp.e_erp,
                 "spherical": py_erp.s_erp,
             },
-            "sowd_grid": {
+            "sowd": {
                 "spherical": _py_sowd,
             },
-            # frechet: Python implementation has a Python 2/3 bug
-            # (len(cc) / 2 returns float in Python 3, cannot be used as list index)
-            # Only Cython implementation is available for frechet benchmark
+            # The pure-Python frechet implementation has a Python 2/3 bug
+            # (len(cc) / 2 returns float in Python 3, cannot be used as a list
+            # index), and continuous Fréchet is excluded from the comparison.
             "edwp": {
                 "euclidean": edwp_python,
             },
@@ -232,7 +250,7 @@ def benchmark_algorithm(
     dist_func = functions[algorithm_name][distance_type]
 
     # Build call parameters
-    call_params = {}
+    call_params: Dict[str, Any] = {}
     hyperparameter_value = None
 
     if has_hyperparameters:
@@ -244,6 +262,7 @@ def benchmark_algorithm(
         ]  # Only take the first hyperparameter value
 
         if hyperparam_type == "list":
+            # Upstream Cython ERP expects a NumPy array for g.
             call_params[hyperparam_name] = np.array(
                 hyperparameter_value, dtype=np.float64
             )
@@ -389,8 +408,6 @@ def main():
     all_results = []
 
     for algorithm_config in config["algorithms"]:
-        algorithm_config["name"]
-
         for distance_type in algorithm_config["distance_types"]:
             results = benchmark_algorithm(
                 algorithm_config,
@@ -407,6 +424,24 @@ def main():
     output_file = f"traj_dist_{args.implementation}_benchmark.parquet"
     output_path = output_dir / output_file
     save_results(all_results, output_path)
+
+    provenance = collect_traj_dist_provenance(
+        args.implementation,
+        "single_pair",
+        extra={
+            "config_file": str(config_path.resolve()),
+            "baseline_file": str(baseline_path.resolve()),
+            "num_pairs": len(baseline_df),
+            "warmup_runs": args.warmup_runs,
+            "num_runs": args.num_runs,
+            "algorithms": [algorithm["name"] for algorithm in config["algorithms"]],
+        },
+    )
+    write_provenance(
+        output_dir,
+        f"traj_dist_{args.implementation}_provenance.json",
+        provenance,
+    )
 
     print(f"\nTesting complete! Tested {len(all_results)} test cases")
 

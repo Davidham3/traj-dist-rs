@@ -2,9 +2,9 @@
 
 Prints wall-clock timings to stdout and nothing else: no warm-up control, no repeated
 runs, no parquet output. For the numbers that feed `mk_docs/docs/performance.md`, use
-the maintained pipeline instead - `scripts/benchmark/run_benchmark.sh`, which drives
+the maintained 2.0 pipeline instead - `scripts/benchmark/run_benchmark.sh`, which drives
 `benchmark_batch_traj_dist_rs.py` (config-driven, warm-up + N runs, parquet output) and
-`analyze_batch_results.py`.
+`analyze_benchmark_results.py`.
 
 Provenance: this lived at `py_tests/test_batch_performance.py`, where pytest collected
 zero tests from it (its functions are `benchmark_*`, not `test_*`), and the cibuildwheel
@@ -31,7 +31,7 @@ def benchmark_pdist():
         f"Expected pairwise distances: {len(trajectories) * (len(trajectories) - 1) // 2}"
     )
 
-    metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+    metric = traj_dist_rs.Metric.sspd(distance_type="euclidean")
 
     # Test sequential
     start = time.time()
@@ -79,7 +79,7 @@ def benchmark_cdist():
         f"Expected distance matrix shape: ({len(trajectories_a)}, {len(trajectories_b)})"
     )
 
-    metric = traj_dist_rs.Metric.sspd(type_d="euclidean")
+    metric = traj_dist_rs.Metric.sspd(distance_type="euclidean")
 
     # Test sequential
     start = time.time()
@@ -131,13 +131,24 @@ def benchmark_different_algorithms():
     print(f"Number of trajectories: {len(trajectories)}")
 
     algorithms = [
-        ("SSPD", traj_dist_rs.Metric.sspd(type_d="euclidean")),
-        ("DTW", traj_dist_rs.Metric.dtw(type_d="euclidean")),
-        ("Hausdorff", traj_dist_rs.Metric.hausdorff(type_d="euclidean")),
-        ("LCSS", traj_dist_rs.Metric.lcss(eps=5.0, type_d="euclidean")),
-        ("EDR", traj_dist_rs.Metric.edr(eps=5.0, type_d="euclidean")),
-        ("ERP", traj_dist_rs.Metric.erp(g=[0.0, 0.0], type_d="euclidean")),
-        ("DiscretFrechet", traj_dist_rs.Metric.discret_frechet(type_d="euclidean")),
+        ("SSPD", traj_dist_rs.Metric.sspd(distance_type="euclidean")),
+        ("DTW", traj_dist_rs.Metric.dtw(distance_type="euclidean")),
+        ("Hausdorff", traj_dist_rs.Metric.hausdorff(distance_type="euclidean")),
+        ("LCSS", traj_dist_rs.Metric.lcss(5.0, distance_type="euclidean")),
+        (
+            "EDR (compat)",
+            traj_dist_rs.Metric.edr_compat_traj_dist(5.0, distance_type="euclidean"),
+        ),
+        (
+            "ERP (compat)",
+            traj_dist_rs.Metric.erp_compat_traj_dist(
+                [0.0, 0.0], distance_type="euclidean"
+            ),
+        ),
+        (
+            "Discrete Frechet",
+            traj_dist_rs.Metric.discrete_frechet(distance_type="euclidean"),
+        ),
     ]
 
     for name, metric in algorithms:

@@ -61,3 +61,7 @@ The files below are in the repository's [`tests/`](https://github.com/Davidham3/
 Paper references for the audited definitions: Besse et al., [Review and Perspective for Distance-Based Trajectory Clustering](https://arxiv.org/abs/1508.04904), Definition 15 (SSPD), and Chen et al., [Robust and Fast Similarity Search for Moving Object Trajectories](https://cse.hkust.edu.hk/~leichen/pub/05/sigmod05.pdf), Definitions 1–2 (planar EDR). The standard EDR corpus uses a separate reference DP; its spherical comparisons use the vector-angle formula, not production Haversine. The zero-threshold LCSS corpus uses an independent matching-index approach.
 
 The named compat variants use the upstream recurrences intentionally. The vendored Cython samples and SOWD golden corpus are **compatibility** evidence, not independent paper oracles. The [upstream migration guide](migrating_from_traj_dist.md) explains known divergences.
+
+## Performance benchmarks
+
+The [Performance Benchmark Report](performance.md) compares the 2.0 Rust implementation with upstream `traj-dist` on like-for-like cells and separates changed-semantics rows from speedup aggregates. The [Scratch benchmark](scratch_benchmark.md) measures reused per-row buffers in Rust, and the [Benchmark Reproduction Guide](benchmark_guide.md) documents how to reproduce both harnesses on an isolated setup. See [Known Limitations](known_limitations.md) for the spherical projection and continuous Fréchet precision contracts.

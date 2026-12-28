@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """
-traj-dist-rs performance benchmark script
+traj-dist-rs performance benchmark script (2.0 Python API)
 
 Supports command-line arguments to specify warmup runs and test runs.
-Saves results as parquet files with algorithm, distance type, hyperparameters, and other metadata.
+Saves results as parquet files with algorithm, distance type, hyperparameters,
+and other metadata, plus a JSON provenance file for the loaded extension.
 """
 
 import argparse
@@ -12,11 +13,11 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List
 
-import numpy as np
 import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
-import traj_dist_rs._lib as traj_dist_rs
+import traj_dist_rs
+from benchmark_provenance import collect_rust_provenance, write_provenance
 
 
 def parse_args():
@@ -71,29 +72,29 @@ def load_baseline_trajectories(baseline_path: Path) -> pl.DataFrame:
     return df
 
 
-# Algorithms that don't accept distance_type parameter
-ALGORITHMS_WITHOUT_DISTANCE_TYPE = {"edwp", "sowd_grid"}
+# SOWD is spherical-only and takes no distance-type selector in 2.0.
+ALGORITHMS_WITHOUT_DISTANCE_TYPE = {"sowd"}
 
 
 def get_rust_function(algorithm_name: str):
-    """Get Rust algorithm function"""
-    # Algorithm name to function name mapping
-    # NOTE: EDR is benchmarked via edr_compat_traj_dist so that the Rust side
-    # computes the same convention as the Cython baseline (the paper-convention
-    # `edr` runs the identical DP and has identical runtime).
-    # Continuous FRECHET is intentionally absent: since 1.0.0-rc.6 the upstream
-    # Cython kernel is a defective approximation (documented in CHANGELOG), so
-    # its runtime does not measure the same computation and no speedup is
-    # reported for it.
+    """Map canonical config names to 2.0 traj-dist-rs functions.
+
+    EDR and ERP deliberately select the named ``*_compat_traj_dist`` entry
+    points so both sides of the external comparison use the upstream
+    traj-dist convention. Standard EDR uses different matching semantics and is
+    not part of this like-for-like comparison. Continuous Fréchet is absent:
+    upstream's kernel is a defective approximation, so its runtime does not
+    measure the same computation.
+    """
     function_map = {
         "sspd": "sspd",
         "dtw": "dtw",
         "hausdorff": "hausdorff",
-        "discret_frechet": "discret_frechet",
+        "discrete_frechet": "discrete_frechet",
         "lcss": "lcss",
-        "edr": "edr_compat_traj_dist",
-        "erp": "erp_compat_traj_dist",
-        "sowd_grid": "sowd",
+        "edr_compat_traj_dist": "edr_compat_traj_dist",
+        "erp_compat_traj_dist": "erp_compat_traj_dist",
+        "sowd": "sowd",
         "edwp": "edwp",
     }
 
@@ -130,7 +131,7 @@ def benchmark_algorithm(
         return []
 
     # Build call parameters
-    call_params = {}
+    call_params: Dict[str, Any] = {}
     hyperparameter_value = None
 
     if has_hyperparameters:
@@ -142,9 +143,7 @@ def benchmark_algorithm(
         ]  # Only take the first hyperparameter value
 
         if hyperparam_type == "list":
-            call_params[hyperparam_name] = np.array(
-                hyperparameter_value, dtype=np.float64
-            )
+            call_params[hyperparam_name] = list(hyperparameter_value)
         else:
             call_params[hyperparam_name] = hyperparameter_value
 
@@ -155,6 +154,8 @@ def benchmark_algorithm(
         print(f"  Hyperparameter: {hyperparam_name} = {hyperparameter_value}")
 
     skip_distance_type = algorithm_name in ALGORITHMS_WITHOUT_DISTANCE_TYPE
+    if not skip_distance_type:
+        call_params["distance_type"] = distance_type
 
     for row_idx in range(len(baseline_df)):
         row = baseline_df[row_idx]
@@ -163,19 +164,13 @@ def benchmark_algorithm(
 
         # Warmup
         for _ in range(warmup_runs):
-            if skip_distance_type:
-                rust_func(traj1, traj2, **call_params)
-            else:
-                rust_func(traj1, traj2, distance_type, **call_params)
+            rust_func(traj1, traj2, **call_params)
 
         # Measure time
         times = []
         for _ in range(num_runs):
             start = time.perf_counter()
-            if skip_distance_type:
-                rust_func(traj1, traj2, **call_params)
-            else:
-                rust_func(traj1, traj2, distance_type, **call_params)
+            rust_func(traj1, traj2, **call_params)
             end = time.perf_counter()
             times.append(end - start)
 
@@ -282,8 +277,6 @@ def main():
     all_results = []
 
     for algorithm_config in config["algorithms"]:
-        algorithm_config["name"]
-
         for distance_type in algorithm_config["distance_types"]:
             results = benchmark_algorithm(
                 algorithm_config,
@@ -298,6 +291,19 @@ def main():
     output_file = "traj_dist_rs_rust_benchmark.parquet"
     output_path = output_dir / output_file
     save_results(all_results, output_path)
+
+    provenance = collect_rust_provenance(
+        "single_pair",
+        extra={
+            "config_file": str(config_path.resolve()),
+            "baseline_file": str(baseline_path.resolve()),
+            "num_pairs": len(baseline_df),
+            "warmup_runs": args.warmup_runs,
+            "num_runs": args.num_runs,
+            "algorithms": [algorithm["name"] for algorithm in config["algorithms"]],
+        },
+    )
+    write_provenance(output_dir, "traj_dist_rs_provenance.json", provenance)
 
     print(f"\nTesting complete! Tested {len(all_results)} test cases")
 

@@ -1,5 +1,13 @@
 #!/bin/bash
-# Performance testing main script
+# Performance testing main script (traj-dist-rs 2.0 external comparison)
+#
+# Expects a sibling layout:
+#   <workspace>/traj-dist/     (upstream traj-dist checkout with .venv)
+#   <workspace>/traj-dist-rs/  (this 2.0 checkout with .venv built via maturin)
+#
+# Optional environment variables recorded in the generated provenance:
+#   BENCHMARK_CONDITIONS       operator-supplied host power/AC description
+#   TRAJ_DIST_RS_SOURCE_COMMIT source commit identifier for the built tree
 
 # Set script directory
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -155,6 +163,7 @@ echo "=========================================="
 echo "Performance testing completed!"
 echo "=========================================="
 echo "Report location: $TRAJ_DIST_RS_ROOT/mk_docs/docs/performance.md"
+echo "Figure directory: $TRAJ_DIST_RS_ROOT/mk_docs/docs/assets"
 echo ""
 echo "Generated files:"
 ls -lh "$OUTPUT_DIR"

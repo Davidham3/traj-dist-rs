@@ -1,81 +1,64 @@
-# Scratch Row-Loop Benchmark (v1.3.0 only)
+# Scratch Row-Loop Benchmark (traj-dist-rs 2.0.0)
 
-> **Provenance.** Measured with `traj-dist-rs 1.3.0` at commit `3c129a3` on 2026-12-24.
-> Command: `cargo bench --bench row_loop` on an Intel Core Ultra 9 285H, Linux, rustc 1.98.1
-> (CPU frequency governor not exposed in this environment). Raw stdout is kept locally at
-> `benchmark_output/row_loop_benchmark.txt` (gitignored, not shipped).
+> **Provenance.** Measured with `traj-dist-rs 2.0.0` on 2026-12-28 (source commit recorded by harness: `459b6ae94d12d6e4e08dad78deccc5608b7fc4d3 (2.0.0 src; benchmark/docs refresh uncommitted)`), on `Intel(R) Core(TM) Ultra 9 285H`, Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.35, rustc 1.98.1 (48a229cea 2026-09-01). Command: `taskset -c 2-5 env RAYON_NUM_THREADS=4 cargo bench --bench row_loop`. Raw stdout (`row_loop_benchmark.txt`) stays locally under the gitignored `benchmark_output/` directory and is not shipped.
+>
+> Host/runtime: Python 3.10.17, CPU affinity [2, 3, 4, 5], RAYON_NUM_THREADS=4, loadavg at start `0.48 0.56 0.39 1/551 99179`. Recorded host power conditions (operator-supplied or absent; not an OS effective-power telemetry claim): Operator-attested Windows Best performance, Energy Saver OFF, AC; read-only telemetry confirmed AC online (battery 99%, not discharging) and low load; effective Windows overlay/Energy Saver are not OS-readable under ConstrainedLanguage; WSL2 guest affinity 2-5, RAYON_NUM_THREADS=4.
 
-This benchmark measures row-at-a-time Rust computation with one caller-owned `Scratch`
-reused across the rows (`Metric::distance_with_scratch`) versus allocating fresh state for
-each row via `Metric::distance`. Each row is a fixed pair of trajectories of the stated
-length; a case runs 64 rows for length 64 and 16 rows for length 256. Timings are median
-runtimes and the ratio shown is the median paired `reused / fresh` ratio (lower is better).
+This benchmark measures row-at-a-time Rust computation with one caller-owned `Scratch` reused across the rows (`Metric::distance_with_scratch`) versus allocating fresh state for each row via `Metric::distance`. Each row is a fixed pair of trajectories of the stated length; a case runs 64 rows for length 64 and 16 rows for length 256. Timings are median runtimes and the ratio shown is the median paired `reused / fresh` ratio (lower is better).
 
-The benchmark asserts bitwise equality of the reused and fresh results before timing.
-DP-dominated workloads are close to 1.0x; ratios on individual runs can move by roughly
-10% from run-to-run noise. Allocation-heavy cases (large SSPD/Hausdorff point tables)
-and small administrative allocations (SOWD) show the clearest reuse benefit.
+The benchmark asserts bitwise equality of the reused and fresh results before timing. DP-dominated workloads are close to 1.0x; ratios on individual runs can move by roughly 10% from run-to-run noise. Allocation-heavy cases (large SSPD/Hausdorff point tables) and small administrative allocations (SOWD) show the clearest reuse benefit.
 
 | algorithm/type | length | rows | reused | fresh | reused/fresh | samples |
 |:--|--:|--:|--:|--:|--:|--:|
-| SSPD/euclidean | 64 | 64 | 2.46ms | 2.54ms | 0.99x | 66 |
-| SSPD/euclidean | 256 | 16 | 13.77ms | 27.72ms | 0.50x | 14 |
-| DTW/euclidean | 64 | 64 | 1.58ms | 1.59ms | 1.00x | 100 |
-| DTW/euclidean | 256 | 16 | 7.41ms | 8.96ms | 0.99x | 25 |
-| Hausdorff/euclidean | 64 | 64 | 2.44ms | 3.02ms | 1.01x | 75 |
-| Hausdorff/euclidean | 256 | 16 | 16.68ms | 28.46ms | 0.59x | 8 |
-| LCSS/euclidean | 64 | 64 | 713.39µs | 704.44µs | 1.00x | 100 |
-| LCSS/euclidean | 256 | 16 | 2.91ms | 2.93ms | 1.00x | 68 |
-| EDR/euclidean | 64 | 64 | 2.06ms | 2.03ms | 1.01x | 57 |
-| EDR/euclidean | 256 | 16 | 14.83ms | 12.54ms | 1.22x | 14 |
-| EDRCompatTrajDist/euclidean | 64 | 64 | 2.15ms | 2.09ms | 1.01x | 46 |
-| EDRCompatTrajDist/euclidean | 256 | 16 | 8.70ms | 8.58ms | 1.01x | 10 |
-| ERP/euclidean | 64 | 64 | 1.99ms | 2.00ms | 1.00x | 95 |
-| ERP/euclidean | 256 | 16 | 13.51ms | 13.46ms | 1.07x | 13 |
-| ERPCompatTrajDist/euclidean | 64 | 64 | 2.08ms | 2.05ms | 1.00x | 39 |
-| ERPCompatTrajDist/euclidean | 256 | 16 | 16.47ms | 17.16ms | 0.99x | 12 |
-| Discret Frechet/euclidean | 64 | 64 | 2.43ms | 2.43ms | 1.00x | 53 |
-| Discret Frechet/euclidean | 256 | 16 | 10.40ms | 10.79ms | 0.96x | 17 |
-| EDwP/euclidean | 64 | 64 | 7.06ms | 7.11ms | 1.00x | 27 |
-| EDwP/euclidean | 256 | 16 | 32.18ms | 31.66ms | 0.97x | 8 |
-| SSPD/spherical | 64 | 64 | 80.43ms | 86.39ms | 0.95x | 8 |
-| SSPD/spherical | 256 | 16 | 327.66ms | 345.90ms | 0.94x | 8 |
-| DTW/spherical | 64 | 64 | 5.52ms | 4.73ms | 0.99x | 21 |
-| DTW/spherical | 256 | 16 | 30.35ms | 30.77ms | 0.99x | 8 |
-| Hausdorff/spherical | 64 | 64 | 80.48ms | 87.46ms | 1.05x | 8 |
-| Hausdorff/spherical | 256 | 16 | 326.58ms | 343.34ms | 0.98x | 8 |
-| LCSS/spherical | 64 | 64 | 5.11ms | 5.18ms | 0.99x | 38 |
-| LCSS/spherical | 256 | 16 | 32.23ms | 30.41ms | 1.00x | 8 |
-| EDR/spherical | 64 | 64 | 5.22ms | 5.25ms | 1.00x | 37 |
-| EDR/spherical | 256 | 16 | 27.18ms | 28.39ms | 1.06x | 8 |
-| EDRCompatTrajDist/spherical | 64 | 64 | 5.28ms | 5.28ms | 0.99x | 31 |
-| EDRCompatTrajDist/spherical | 256 | 16 | 29.58ms | 29.61ms | 1.19x | 8 |
-| ERP/spherical | 64 | 64 | 5.34ms | 5.34ms | 1.01x | 30 |
-| ERP/spherical | 256 | 16 | 23.65ms | 29.37ms | 1.03x | 8 |
-| ERPCompatTrajDist/spherical | 64 | 64 | 5.31ms | 5.28ms | 1.00x | 29 |
-| ERPCompatTrajDist/spherical | 256 | 16 | 29.84ms | 29.34ms | 1.06x | 8 |
-| Discret Frechet/spherical | 64 | 64 | 7.09ms | 6.11ms | 1.00x | 22 |
-| Discret Frechet/spherical | 256 | 16 | 23.56ms | 29.15ms | 0.84x | 8 |
-| EDwP/spherical | 64 | 64 | 233.26ms | 232.77ms | 1.06x | 8 |
-| EDwP/spherical | 256 | 16 | 917.99ms | 930.19ms | 1.01x | 8 |
-| Frechet/euclidean | 64 | 64 | 489.98ms | 503.77ms | 1.01x | 8 |
-| Frechet/euclidean | 256 | 16 | 1.82s | 1.88s | 0.99x | 8 |
-| SOWD/spherical | 64 | 64 | 109.04µs | 115.74µs | 0.94x | 100 |
-| SOWD/spherical | 256 | 16 | 121.24µs | 122.93µs | 0.99x | 100 |
+| SSPD/euclidean | 64 | 64 | 2.05ms | 2.08ms | 0.99x | 93 |
+| SSPD/euclidean | 256 | 16 | 8.69ms | 13.59ms | 0.64x | 18 |
+| DTW/euclidean | 64 | 64 | 1.06ms | 1.06ms | 1.00x | 100 |
+| DTW/euclidean | 256 | 16 | 4.47ms | 4.49ms | 1.00x | 39 |
+| Hausdorff/euclidean | 64 | 64 | 1.83ms | 1.85ms | 0.99x | 100 |
+| Hausdorff/euclidean | 256 | 16 | 9.37ms | 15.48ms | 0.62x | 16 |
+| LCSS/euclidean | 64 | 64 | 585.73µs | 589.78µs | 1.00x | 100 |
+| LCSS/euclidean | 256 | 16 | 2.08ms | 2.08ms | 1.00x | 96 |
+| EDR/euclidean | 64 | 64 | 1.55ms | 1.55ms | 1.00x | 100 |
+| EDR/euclidean | 256 | 16 | 6.74ms | 6.81ms | 0.99x | 27 |
+| EDRCompatTrajDist/euclidean | 64 | 64 | 1.64ms | 1.65ms | 1.00x | 100 |
+| EDRCompatTrajDist/euclidean | 256 | 16 | 6.91ms | 6.92ms | 1.00x | 27 |
+| ERP/euclidean | 64 | 64 | 1.70ms | 1.70ms | 0.99x | 100 |
+| ERP/euclidean | 256 | 16 | 7.31ms | 7.23ms | 1.01x | 27 |
+| ERPCompatTrajDist/euclidean | 64 | 64 | 1.68ms | 1.68ms | 1.00x | 100 |
+| ERPCompatTrajDist/euclidean | 256 | 16 | 7.16ms | 7.11ms | 1.01x | 28 |
+| Discrete Frechet/euclidean | 64 | 64 | 2.06ms | 2.08ms | 1.00x | 94 |
+| Discrete Frechet/euclidean | 256 | 16 | 8.83ms | 9.26ms | 0.98x | 22 |
+| EDwP/euclidean | 64 | 64 | 5.89ms | 5.97ms | 1.00x | 33 |
+| EDwP/euclidean | 256 | 16 | 26.11ms | 24.97ms | 1.06x | 8 |
+| SSPD/spherical | 64 | 64 | 28.76ms | 29.03ms | 0.99x | 8 |
+| SSPD/spherical | 256 | 16 | 126.19ms | 130.88ms | 0.99x | 8 |
+| DTW/spherical | 64 | 64 | 3.97ms | 3.99ms | 0.99x | 47 |
+| DTW/spherical | 256 | 16 | 16.70ms | 16.63ms | 1.00x | 11 |
+| Hausdorff/spherical | 64 | 64 | 27.29ms | 25.90ms | 1.05x | 8 |
+| Hausdorff/spherical | 256 | 16 | 114.06ms | 118.93ms | 0.97x | 8 |
+| LCSS/spherical | 64 | 64 | 4.55ms | 4.54ms | 1.00x | 44 |
+| LCSS/spherical | 256 | 16 | 17.34ms | 17.52ms | 1.01x | 10 |
+| EDR/spherical | 64 | 64 | 4.41ms | 4.39ms | 1.00x | 43 |
+| EDR/spherical | 256 | 16 | 18.29ms | 18.55ms | 1.01x | 10 |
+| EDRCompatTrajDist/spherical | 64 | 64 | 4.37ms | 4.35ms | 1.00x | 39 |
+| EDRCompatTrajDist/spherical | 256 | 16 | 18.30ms | 18.93ms | 1.02x | 10 |
+| ERP/spherical | 64 | 64 | 4.49ms | 4.45ms | 1.00x | 43 |
+| ERP/spherical | 256 | 16 | 17.65ms | 17.82ms | 0.98x | 11 |
+| ERPCompatTrajDist/spherical | 64 | 64 | 4.47ms | 4.47ms | 1.00x | 44 |
+| ERPCompatTrajDist/spherical | 256 | 16 | 17.93ms | 18.57ms | 1.00x | 10 |
+| Discrete Frechet/spherical | 64 | 64 | 4.17ms | 4.15ms | 1.00x | 47 |
+| Discrete Frechet/spherical | 256 | 16 | 18.50ms | 19.10ms | 0.98x | 9 |
+| EDwP/spherical | 64 | 64 | 118.19ms | 119.09ms | 1.01x | 8 |
+| EDwP/spherical | 256 | 16 | 482.49ms | 486.99ms | 0.99x | 8 |
+| Frechet/euclidean | 64 | 64 | 355.03ms | 352.67ms | 1.02x | 8 |
+| Frechet/euclidean | 256 | 16 | 1.40s | 1.42s | 0.99x | 8 |
+| SOWD/spherical | 64 | 64 | 99.13µs | 104.73µs | 0.95x | 100 |
+| SOWD/spherical | 256 | 16 | 106.97µs | 109.53µs | 0.98x | 100 |
 
 ## Interpretation
 
-- `SSPD/euclidean` and `Hausdorff/euclidean` at length 256 are the clearest gains
-  (`0.50x` and `0.59x`): their `n*m` point tables and segment-length buffers are large
-  enough that per-row allocation and page faults matter.
-- `SOWD/spherical` improves modestly (`0.94x` at 64 points, `0.99x` at 256) after the
-  1.3.0 scratch path removed per-segment heap allocations and hash strings.
-- Compute-bound DP and geometry-heavy cases (`DTW`, `LCSS`, `EDR`, `ERP`, `EDwP`,
-  continuous `Frechet`) stay near `1.0x`; the row-loop API removes allocator calls but
-  does not change their arithmetic.
+- The clearest reuse gains in this run (lowest reused/fresh ratios): `Hausdorff/euclidean` at 256 points (0.62x), `SSPD/euclidean` at 256 points (0.64x), `SOWD/spherical` at 64 points (0.95x).
+- Compute-bound DP and geometry-heavy cases stay near 1.0x in general: the row-loop API removes allocator calls but does not change their arithmetic.
+- Small differences near 1.0x can be run-to-run noise; compare results from the same host and power profile rather than across machines or profiles.
 
-The full external comparison against `traj-dist (Cython)` and `traj-dist (Python)` is in
-[performance.md](performance.md) and is regenerated independently by
-`scripts/benchmark/run_benchmark.sh`; see the [Benchmark Reproduction Guide](benchmark_guide.md).
-This report and its table describe `traj-dist-rs 1.3.0`; rerun both harnesses on the same
-power profile before comparing results from a different machine or release.
+The full external comparison against `traj-dist (Cython)` and `traj-dist (Python)` is in [performance.md](performance.md) and is regenerated independently by `scripts/benchmark/run_benchmark.sh`; see the [Benchmark Reproduction Guide](benchmark_guide.md).

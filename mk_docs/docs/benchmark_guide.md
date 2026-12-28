@@ -1,302 +1,192 @@
-# Benchmark Reproduction Guide (v1.3.0 only)
+# Benchmark Reproduction Guide (traj-dist-rs 2.0)
 
-This guide reproduces the historical [external report](performance.md) and [Scratch report](scratch_benchmark.md) using a **v1.3.0 checkout**, not 2.0. The external Python adapters still use 1.x signatures and are not safe to run as a 2.0 comparison. These instructions do not establish performance or numerical equivalence for 2.0.
+This guide reproduces the two independent 2.0 benchmark reports:
 
-## 0. Prerequisites
+- [External comparison](performance.md) (`performance.md` and the three SVG figures under `mk_docs/docs/assets/`), produced by `scripts/benchmark/run_benchmark.sh`.
+- [Scratch row-loop benchmark](scratch_benchmark.md), produced by `cargo bench --bench row_loop` and rendered by `scripts/benchmark/render_scratch_benchmark.py`.
 
-Before starting, ensure you have the following tools installed:
+The external pipeline measures `traj-dist-rs 2.0` against upstream `traj-dist` Cython and Python implementations on one machine in one run. The Scratch benchmark is Rust-only and measures reused `Scratch` versus fresh per-row allocation. Compare ratios within one report and on one host/power profile; absolute milliseconds are not portable across machines or power profiles.
 
-### 0.1. Install uv (Python Package Manager)
+## 1. Prerequisites
 
-`uv` is a fast Python package manager used in this project for dependency management.
+- Linux or WSL2 with bash (the existing reports were measured in WSL2).
+- [`uv`](https://docs.astral.sh/uv/) for Python environments and the locked project dependencies.
+- Rust/Cargo and a C compiler for the Python extension and the Scratch harness. The current reports used `rustc 1.98.1`; the crate's MSRV is Rust 1.85.
+- A sibling checkout of the upstream `traj-dist` baseline with its own `.venv` containing the installed upstream `traj-dist` package. The baseline used for comparisons has double-precision spherical distances and the spherical SSPD mean fix; record the baseline source identity when archiving results.
+- Windows/WSL2 power telemetry is not universally readable. If you run on such a host, record the operator-attested power mode, Energy Saver state and AC status explicitly in `BENCHMARK_CONDITIONS`; do not present operator attestation as an OS effective-power telemetry reading.
 
-**Install on Linux/macOS**:
-```bash
-curl -LsSf https://astral.sh/uv/install.sh | sh
-```
+Check the tools:
 
-**Install on Windows**:
-```powershell
-powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
-```
-
-Verify installation:
 ```bash
 uv --version
-```
-
-### 0.2. Install Rust (Optional for traj-dist, Required for traj-dist-rs)
-
-If you only want to run the original traj-dist benchmark, Rust is not required. However, to build and test traj-dist-rs, you need to install Rust.
-
-**Install Rust**:
-```bash
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-source $HOME/.cargo/env
-```
-
-Verify installation:
-```bash
 rustc --version
 cargo --version
 ```
 
-## 1. Directory Structure
+## 2. Isolated workspace and environment setup
 
-First, the benchmark workspace structure is as follows:
+Use a fresh temporary workspace (for example under `/tmp/opencode`). Do not reuse or modify the original checkout's `.venv`. The external script expects this sibling layout because it resolves `../traj-dist` relative to the `traj-dist-rs` repository:
 
+```text
+<WORK>/
+├── traj-dist/     # upstream baseline checkout with its own .venv
+└── traj-dist-rs/  # 2.0 checkout with its own .venv and built extension
 ```
-traj-dist-dev/
-├── traj-dist/     # Python/Cython original implementation (with precision improvements)
-└── traj-dist-rs/  # Rust reimplementation
-```
 
-Both projects must be in the same level directory because the benchmark script needs to access traj-dist's Python environment.
-
-### 1.1. Clone traj-dist (Precision-Improved Version)
+Example isolated copy from an existing workspace:
 
 ```bash
-cd /path/to/traj-dist-dev
-git clone https://github.com/Davidham3/traj-dist.git
+WORK=/tmp/opencode/traj-dist-2.0-bench.$(date +%s)
+mkdir -p "$WORK"
+rsync -a --exclude .git --exclude target --exclude .venv --exclude benchmark_output \
+  /path/to/traj-dist-rs/ "$WORK/traj-dist-rs/"
+rsync -a --exclude .git --exclude .venv --exclude build --exclude dist --exclude traj_dist.egg-info \
+  /path/to/traj-dist/ "$WORK/traj-dist/"
 ```
 
-**Note**: This version of traj-dist has upgraded the precision of spherical distance calculations from float to double, and fixed the spherical SSPD sum→mean bug (upstream PR bguillouet/traj-dist#23), making it a more reasonable baseline implementation.
-
-### 1.2. Clone traj-dist-rs
+### 2.1 Build the upstream `traj-dist` baseline environment
 
 ```bash
-cd /path/to/traj-dist-dev
-git clone --branch v1.3.0 https://github.com/Davidham3/traj-dist-rs.git
-```
-
-Ensure both repositories are in the same level directory:
-
-```bash
-ls -la
-# You should see:
-# traj-dist/
-# traj-dist-rs/
-```
-
-## 2. Environment Installation
-
-### 2.1. Install traj-dist Environment
-
-Navigate to the traj-dist directory and use the provided script to quickly build the environment:
-
-```bash
-cd traj-dist
+cd "$WORK/traj-dist"
 bash scripts/setup_traj_dist_env.sh
 ```
 
-This script will automatically complete the following operations:
-1. Use uv to create a Python 3.8 virtual environment
-2. Install all dependencies (numpy, Cython, Shapely, etc.)
-3. Clean up old build files
-4. Build and install traj-dist
-
-**Expected time**: 3-5 minutes (depending on network speed)
-
-**Verify installation**:
+The script creates a Python 3.8 `.venv`, installs the pinned upstream dependencies and builds/installs `traj-dist`. Verify from a directory other than the baseline source tree so the local source package does not shadow the installed egg:
 
 ```bash
-source .venv/bin/activate
-cd /tmp
-python -c "import traj_dist; print('traj-dist installed successfully')"
+(cd /tmp && "$WORK/traj-dist/.venv/bin/python" \
+  -c "import traj_dist.distance as tdist; print('traj-dist import OK')")
 ```
 
-### 2.2. Install traj-dist-rs Environment
-
-Navigate to the traj-dist-rs directory and install the Rust development environment and Python bindings:
+### 2.2 Build the `traj-dist-rs` 2.0 environment
 
 ```bash
-cd traj-dist-rs
+cd "$WORK/traj-dist-rs"
 uv sync --locked --dev --all-extras --no-install-project
 source .venv/bin/activate
 maturin develop --release
+python -c "import traj_dist_rs; print(traj_dist_rs.__version__)"
+deactivate
 ```
 
-**Explanation**:
+`--all-extras` installs the docs/report dependencies (including `matplotlib`, `seaborn`, `tabulate`, `pandas`, `polars` and `pyarrow`). Do **not** pass `--features` on the `maturin` command line: `pyproject.toml` already sets the binding features (`python-binding`, `parallel`, `progress`), and CLI `--features` overrides them. Do not run `uv run --python ...` inside the repository; it can recreate the project `.venv`.
 
-- `uv sync --locked --dev --all-extras --no-install-project`: Install the locked development and documentation dependencies without building the project yet
-- `maturin develop --release`: Build and install Python bindings in release mode (for best performance)
+## 3. Run the external comparison
 
-**Expected time**: 3-5 minutes (first run requires compiling Rust code)
-
-**Verify installation**:
+### 3.1 Command
 
 ```bash
-source .venv/bin/activate
-python -c "import traj_dist_rs; print('traj-dist-rs installed successfully')"
+cd "$WORK/traj-dist-rs"
+K=50 WARMUP_RUNS=5 NUM_RUNS=10 bash scripts/benchmark/run_benchmark.sh
 ```
 
-## 3. Running Benchmark
+Those are also the script defaults. `K` is the number of sampled trajectory pairs from `traj-dist/data/benchmark_trajectories.pkl` (seed 42); `WARMUP_RUNS` and `NUM_RUNS` control single-pair repetitions. The batch step uses its own fixed 1 warmup and 1 measured run per configuration, recorded in the provenance/report.
 
-### 3.1. Basic Command
-
-Run performance tests in the traj-dist-rs directory:
+For a controlled same-host run, keep the power profile, AC state and background load constant. On Windows/WSL2, for example, the existing reports were measured with operator-attested Windows Best performance, Energy Saver OFF and AC connected; available read-only telemetry was checked for AC/load. Pin guest CPUs and parallel threads if you want to document them:
 
 ```bash
-cd traj-dist-rs
-K=1000 WARMUP_RUNS=10 NUM_RUNS=50 bash scripts/benchmark/run_benchmark.sh
+cd "$WORK/traj-dist-rs"
+taskset -c 2-5 env RAYON_NUM_THREADS=4 \
+  K=50 WARMUP_RUNS=5 NUM_RUNS=10 \
+  BENCHMARK_CONDITIONS='Operator-attested Windows Best performance, Energy Saver OFF, AC; read-only telemetry confirmed AC online and low load; effective Windows overlay/Energy Saver not OS-readable.' \
+  TRAJ_DIST_RS_SOURCE_COMMIT='<commit-or-source-id>' \
+  bash scripts/benchmark/run_benchmark.sh
 ```
 
-**Parameter explanation**:
-- `K=1000`: Number of trajectory pairs to test (randomly extract 1000 pairs from baseline data)
-- `WARMUP_RUNS=10`: Number of warmup runs (10 warmups to avoid cold start effects)
-- `NUM_RUNS=50`: Number of measurement runs (50 measurements to calculate statistical metrics)
+Record the conditions and source identity using the environment variables or your own archive notes; the values are written into the provenance JSON and the generated report. Adjust the CPU mask to your host.
 
-### 3.2. Custom Parameters (Optional)
+### 3.2 What the pipeline does
 
-If you need to use different test scales, you can adjust the parameters:
+1. Samples `K` trajectory pairs from the upstream benchmark pickle into `benchmark_output/baseline_trajectories.parquet`.
+2. Times the upstream `traj-dist` Cython kernels and the pure-Python kernels for the single-pair cases.
+3. Times the `traj-dist-rs` 2.0 Python API for the same single-pair cases. The runner uses the required keyword-only `distance_type` selector on multi-model calls, explicit `Metric` factories for batch calls and keyword-only `pdist`/`cdist` execution options. Upstream call spellings are mapped explicitly in the baseline script.
+4. Times batch DTW `pdist`/`cdist` for 5 trajectories of lengths 10, 100 and 1000, both Euclidean and spherical, on Cython and on Rust sequential/parallel. Spherical fixtures are generated as valid longitude/latitude pairs (longitude `[-180, 180]`, latitude `[-80, 80]`).
+5. Writes result parquet files plus runtime provenance JSON files, then analyzes them and writes `mk_docs/docs/performance.md` and the three SVG assets.
+
+The report takes versions and build identity from the loaded packages: the `traj-dist-rs` distribution/module version, the built extension SHA-256, and the upstream `traj-dist` baseline distribution versions, plus host/runtime details and any recorded conditions/source commit. It does not infer the measured version from a manifest file.
+
+### 3.3 Algorithm coverage and comparability
+
+Like-for-like cells included in the report's summary table, aggregates, figures and key findings:
+
+- **SSPD** (Euclidean), **DTW** (Euclidean and spherical), **Hausdorff** (Euclidean).
+- **EDR (compat)** via `edr_compat_traj_dist` on the 2.0 side, mapped to the upstream `traj-dist` EDR convention. Standard 2.0 EDR has different matching/output semantics and is not compared.
+- **ERP (compat)** via `erp_compat_traj_dist` on the 2.0 side, mapped to the upstream `traj-dist` ERP convention. Standard 2.0 ERP is not compared.
+- **Discrete Frechet** (Euclidean only; upstream has no spherical variant).
+- **EDwP** (Euclidean; the Python baseline is from TrajCL and there is no Cython implementation).
+- **SOWD** (spherical, `precision=7`): the upstream side uses its Python grid rasterizer plus its Cython kernel (`sowd_grid` with `converted=False`); the Python baseline uses the same rasterizer plus the pure-Python kernel. There is no batch comparison because upstream `pdist(metric="sowd_grid")` raises.
+
+Changed-semantics cells timed for transparency but excluded from speedup aggregates and figures (listed in their own report section with no speedup ratio):
+
+- **LCSS** (Euclidean and spherical): 2.0 matches inclusively (`<= eps`), while upstream `traj-dist` uses strict `< eps`.
+- **Spherical SSPD and Hausdorff**: 2.0 uses signed minor-arc projection on nonambiguous arcs (the KI-17 numerical change), which can differ from upstream spherical projection. Spherical EDwP shares the changed rule and has no upstream counterpart, so it is not in the timed configuration.
+
+Excluded or not compared:
+
+- **Continuous Fréchet**: upstream's kernel is a known defective approximation, so its runtime does not measure the same computation. `traj-dist-rs` uses a floating-point free-space solver; see [Known Limitations](known_limitations.md#the-continuous-frechet-kernel).
+- Spherical Discrete Frechet and spherical EDwP have no upstream counterpart.
+- Batch benchmarks cover DTW only. `pdist`/`cdist` for the other algorithms are not part of the external report.
+
+### 3.4 Outputs and archive rules
+
+The script:
+
+- Clears and recreates `benchmark_output/` in the candidate checkout.
+- Writes raw parquet results and provenance JSONs to `benchmark_output/`:
+  - `baseline_trajectories.parquet` and its metadata JSON;
+  - `traj_dist_cython_benchmark.parquet`, `traj_dist_python_benchmark.parquet`, `traj_dist_rs_rust_benchmark.parquet`;
+  - `traj_dist_cython_batch_benchmark.parquet`, `traj_dist_rs_rust_batch_benchmark.parquet`;
+  - `traj_dist_rs_provenance.json`, `traj_dist_cython_provenance.json`, `traj_dist_python_provenance.json`, `traj_dist_rs_batch_provenance.json`, `traj_dist_cython_batch_provenance.json`.
+- Overwrites the tracked report and figures:
+  - `mk_docs/docs/performance.md`
+  - `mk_docs/docs/assets/benchmark_speedup_readme.svg`
+  - `mk_docs/docs/assets/benchmark_speedup_by_distance.svg`
+  - `mk_docs/docs/assets/benchmark_batch_speedup.svg`
+
+Keep raw `benchmark_output/` data and command/telemetry logs outside the repository (in a unique temporary directory or CI artifact); `benchmark_output/` is gitignored and not shipped. Review the generated report and figures before committing them. The analyzer prints a README summary snippet to stdout only; it does not modify `README.md`.
+
+Because the external script clears `benchmark_output/` at startup, archive its raw output first if you also want to keep the Scratch stdout there, or run the Scratch harness after the external pipeline.
+
+## 4. Run the Scratch row-loop benchmark
+
+The Scratch harness is a standalone Rust benchmark, independent of the Python comparison pipeline. Run it from the candidate repository root:
 
 ```bash
-# Quick test (suitable for debugging)
-K=50 WARMUP_RUNS=3 NUM_RUNS=10 bash scripts/benchmark/run_benchmark.sh
-
-# Large-scale test (suitable for production environment performance evaluation)
-K=5000 WARMUP_RUNS=20 NUM_RUNS=100 bash scripts/benchmark/run_benchmark.sh
-```
-
-### 3.3 Scratch Row-Loop Benchmark (Rust-only)
-
-To measure reusable `Scratch` buffers against per-row allocation in Rust, run the
-standalone harness:
-
-```bash
-cd traj-dist-rs
+cd "$WORK/traj-dist-rs"
 mkdir -p benchmark_output
 cargo bench --bench row_loop > benchmark_output/row_loop_benchmark.txt 2>&1
+source .venv/bin/activate
+BENCHMARK_CONDITIONS='<same host/power conditions as the run>' \
+TRAJ_DIST_RS_SOURCE_COMMIT='<commit-or-source-id>' \
+python scripts/benchmark/render_scratch_benchmark.py \
+  --command 'cargo bench --bench row_loop'
 ```
 
-Run this after `scripts/benchmark/run_benchmark.sh` if you also want the full
-comparison report: the main script clears `benchmark_output/` at the start. The
-harness measures all supported `Metric` combinations at trajectory lengths 64 and
-256, asserts bitwise equality before timing, and prints paired reused/fresh ratios.
-Raw stdout stays in `benchmark_output/row_loop_benchmark.txt` (gitignored); the
-tracked summary and provenance are in [scratch_benchmark.md](scratch_benchmark.md).
-Keep the CPU power profile consistent across runs, as noted in the workspace
-benchmarking notes.
-
-### 3.4. Benchmark Execution Flow
-
-The script will automatically complete the following steps:
-
-1. **Generate baseline trajectory data**
-   - Randomly extract K trajectory pairs from traj-dist/data/benchmark_trajectories.pkl
-   - Save to benchmark_output/baseline_trajectories.parquet
-
-2. **Test traj-dist (Cython implementation)**
-   - Single trajectory pair distance calculation performance
-   - Batch computation performance (pdist/cdist)
-
-3. **Test traj-dist (Python implementation)**
-   - Single trajectory pair distance calculation performance
-
-4. **Test traj-dist-rs (Rust implementation)**
-   - Single trajectory pair distance calculation performance (including EDwP)
-   - Batch computation performance (pdist/cdist, including sequential and parallel)
-
-5. **Generate performance comparison report**
-   - Analyze all test results
-   - Generate Markdown format report to mk_docs/docs/performance.md
-
-**Expected time**:
-- K=1000, WARMUP_RUNS=10, NUM_RUNS=50: Approximately 30-60 minutes
-- K=50, WARMUP_RUNS=3, NUM_RUNS=10: Approximately 1-2 minutes
-
-## 4. Viewing Results
-
-### 4.1. Performance Report
-
-After the test is completed, view the generated performance report:
+To record guest affinity and Rayon thread settings in the provenance, apply the same `taskset`/`RAYON_NUM_THREADS` wrapper to both commands, for example:
 
 ```bash
-cat traj-dist-rs/mk_docs/docs/performance.md
+taskset -c 2-5 env RAYON_NUM_THREADS=4 \
+  cargo bench --bench row_loop > benchmark_output/row_loop_benchmark.txt 2>&1
+
+taskset -c 2-5 env RAYON_NUM_THREADS=4 \
+  BENCHMARK_CONDITIONS='Operator-attested Windows Best performance, Energy Saver OFF, AC.' \
+  TRAJ_DIST_RS_SOURCE_COMMIT='<commit-or-source-id>' \
+  python scripts/benchmark/render_scratch_benchmark.py \
+  --command 'taskset -c 2-5 env RAYON_NUM_THREADS=4 cargo bench --bench row_loop'
 ```
 
-The report includes:
-- Single trajectory pair performance comparison (Rust vs Python vs Cython)
-- Batch computation performance comparison (pdist/cdist)
-- Performance analysis by distance type (Euclidean vs Spherical)
-- Parallel efficiency analysis
-- Statistical metrics (median, standard deviation, coefficient of variation)
+What it measures:
 
-### 4.2. Raw Data
+- Every supported `Metric` variant and distance type (22 metrics: ten two-model measures on Euclidean and spherical, continuous Fréchet on Euclidean, and SOWD on spherical), at trajectory lengths 64 (64 rows) and 256 (16 rows): 44 reported cases.
+- For each row, the harness computes the same trajectory pair with one caller-owned reused `Scratch` (`Metric::distance_with_scratch`) and with fresh per-row state (`Metric::distance`), asserts bitwise equality of the two results before timing, warms up, then reports median runtimes and the median paired `reused / fresh` ratio (lower is better).
+- It streams plain text to stdout; `scripts/benchmark/render_scratch_benchmark.py` parses that text and writes the tracked report `mk_docs/docs/scratch_benchmark.md` with provenance and host/condition details. Raw stdout remains gitignored in `benchmark_output/row_loop_benchmark.txt`; archive it outside the repository and do not commit it.
+- It runs with the default Cargo feature set; no Python extension, network access or external baseline environment is involved.
 
-All raw test data is saved in the `traj-dist-rs/benchmark_output/` directory:
+## 5. References
 
-```
-benchmark_output/
-├── baseline_trajectories.parquet              # Baseline trajectory data
-├── traj_dist_cython_benchmark.parquet         # Cython single trajectory pair performance
-├── traj_dist_python_benchmark.parquet         # Python single trajectory pair performance
-├── traj_dist_rs_rust_benchmark.parquet        # Rust single trajectory pair performance
-├── traj_dist_cython_batch_benchmark.parquet   # Cython batch computation performance
-├── traj_dist_rs_rust_batch_benchmark.parquet  # Rust batch computation performance
-└── row_loop_benchmark.txt                     # Scratch row-loop benchmark stdout (separate run)
-```
-
-You can use Python to read these data for custom analysis:
-
-```python
-import polars as pl
-
-# Read Rust performance data
-rust_data = pl.read_parquet("traj-dist-rs/benchmark_output/traj_dist_rs_rust_benchmark.parquet")
-print(rust_data.head())
-```
-
-## 5. Supported Algorithms
-
-The benchmark script tests the following distance algorithms:
-
-1. **SSPD** (Symmetric Segment-Path Distance)
-2. **DTW** (Dynamic Time Warping)
-3. **Hausdorff Distance**
-4. **LCSS** (Longest Common Subsequence)
-5. **EDR** (Edit Distance on Real sequence)
-6. **ERP** (Edit distance with Real Penalty)
-7. **Discret Frechet Distance**
-8. **EDwP** (Edit Distance with Projections) — benchmarked on Euclidean distance only, no Cython implementation
-9. **SOWD** (Symmetrized One-Way Distance) — spherical only, benchmarked at `precision=7`
-
-Algorithms 1–6 support two distance types:
-- **Euclidean**: Euclidean distance based on 2D coordinates
-- **Spherical**: Haversine distance based on 2D coordinates (spherical distance)
-
-Algorithm 7 (Discret Frechet) is benchmarked on Euclidean only — the Cython
-baseline implements only its Euclidean variant (this library has accepted
-`spherical` here since 1.1.0, but there is no baseline time to compare against).
-
-EDR and ERP are benchmarked on the Rust side via `edr_compat_traj_dist` /
-`erp_compat_traj_dist`, so both sides compute the same convention as the Cython
-baseline. The standard variants were not timed in this external comparison.
-
-**Excluded: Frechet Distance (Continuous).** Since 1.0.0-rc.6 the upstream
-traj-dist kernel is known to be a defective approximation (e.g. it returns
-8.94427190999916 instead of the exact 10.0 for `[[0,0],[10,0]]` vs
-`[[0,0],[5,10],[10,0]]`), so its runtime does not measure the same computation.
-`traj-dist-rs` uses a floating-point free-space solver. See
-[Known Limitations](known_limitations.md#the-continuous-frechet-kernel) for the current precision contract.
-
-Algorithm 8 (EDwP) is benchmarked on Euclidean distance only: the Python baseline from [TrajCL](https://github.com/changyanchuan/TrajCL) is Euclidean-only, so that is the branch the speedup numbers cover (the spherical branch added in 1.1.0 has no benchmark counterpart). EDwP is benchmarked as Rust vs Python; there is no Cython implementation available for EDwP.
-
-Algorithm 9 (SOWD) is spherical-only and benchmarked at `precision=7`. On the traj-dist side the Cython entry is `sowd_grid(..., converted=False)`, which rasterizes with the Python `linecell` grid builder and then runs the Cython kernel; the Python baseline uses the same grid builder plus the pure-Python `pydist.sowd` kernel. There is no batch comparison for SOWD: upstream `pdist(metric="sowd_grid")` raises in every mode.
-
-## 6. References
-
-- **traj-dist**: Original Python/Cython implementation, with improved spherical distance precision
-  - GitHub: https://github.com/Davidham3/traj-dist
-- **traj-dist-rs**: Rust high-performance reimplementation
-  - GitHub: https://github.com/Davidham3/traj-dist-rs
-
-## 7. Feedback and Contributions
-
-If you encounter issues during the benchmark reproduction process, or have suggestions for improvements, please:
-- Submit an Issue to the traj-dist-rs repository
-- Submit a Pull Request to improve documentation or scripts
+- Upstream `traj-dist`: <https://github.com/bguillouet/traj-dist> (the workspace baseline fork includes precision fixes).
+- `traj-dist-rs`: <https://github.com/Davidham3/traj-dist-rs>
 
 ---
 
-**Last Updated**: 2026-12-18
+**Last Updated**: 2026-12-28

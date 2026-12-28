@@ -69,7 +69,7 @@ The default Rust build has no optional features. Opt into `parallel`, `progress`
 
 - [Input contract and numerical limitations](mk_docs/docs/known_limitations.md)
 - [Architecture and feature flags](mk_docs/docs/architecture.md)
-- Historical **v1.3.0 only**: [external benchmarks](mk_docs/docs/performance.md), [Scratch benchmark](mk_docs/docs/scratch_benchmark.md), and [reproduction guide](mk_docs/docs/benchmark_guide.md). These do not measure 2.0.
+- 2.0 benchmarks: [external comparison](mk_docs/docs/performance.md), [Scratch row-loop benchmark](mk_docs/docs/scratch_benchmark.md), and [reproduction guide](mk_docs/docs/benchmark_guide.md). See the reports for measured scope, comparability caveats and provenance.
 - [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
 
 For local development, install the dev, test and docs dependencies with `uv sync --dev --extra test --extra docs --no-install-project`, then run `bash scripts/pre_build.sh`.

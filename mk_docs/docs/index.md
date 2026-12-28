@@ -16,4 +16,4 @@ Pick `"euclidean"` for planar XY or `"spherical"` for longitude/latitude in degr
 
 - [Installation](installation.md) · [Python guide](usage_for_python.ipynb) · [Rust guide](usage_for_rust.ipynb)
 - [Upgrade from traj-dist-rs 1.x](migrating_from_1_x.md) or [switch from Python/Cython traj-dist](migrating_from_traj_dist.md)
-- [External benchmarks](performance.md) and [Scratch benchmark](scratch_benchmark.md) are separate historical **v1.3.0** snapshots, not measurements of 2.0.
+- 2.0 benchmarks: [external comparison](performance.md), [Scratch row-loop benchmark](scratch_benchmark.md), and [reproduction guide](benchmark_guide.md). See the reports for scope, comparability caveats and provenance.

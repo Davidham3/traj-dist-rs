@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.0.0] - Unreleased
+## [2.0.0] - 2026-12-28
 
 ### Breaking changes
 
@@ -25,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Documentation
 
 - See [Upgrading from 1.x](mk_docs/docs/migrating_from_1_x.md) for porting examples, [Algorithm Coverage](mk_docs/docs/algorithm_coverage.md) for definitions and test evidence, and [Known Limitations](mk_docs/docs/known_limitations.md) for the error and precision contract.
-- Existing benchmark snapshots describe v1.3.0 only. No 2.0 performance claim is made.
+- Refreshed the current benchmark docs for 2.0 only: [performance.md](mk_docs/docs/performance.md) and its generated figures report a fresh same-host external comparison, [scratch_benchmark.md](mk_docs/docs/scratch_benchmark.md) reports a fresh Scratch row-loop run, and [benchmark_guide.md](mk_docs/docs/benchmark_guide.md) documents the migrated 2.0 pipeline and isolated reproduction workflow. Provenance records the loaded package/extension and baseline identities, run configuration, host details and recorded host-power attestation; changed-semantics comparisons (LCSS inclusive-vs-strict threshold and KI-17 spherical projection changes) are segregated from like-for-like speedup aggregates, with continuous Fréchet still excluded. Prior v1.3.0 report snapshots/figures were removed from the current docs (git history retains them).
 
 ---
 

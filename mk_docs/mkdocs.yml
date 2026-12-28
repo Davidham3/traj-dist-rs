@@ -16,7 +16,7 @@ nav:
   - Migration:
       - Upgrading from traj-dist-rs 1.x: migrating_from_1_x.md
       - Migrating from traj-dist: migrating_from_traj_dist.md
-  - Benchmarks (v1.3.0):
+  - Benchmarks (2.0):
       - Performance: performance.md
       - Scratch Benchmark: scratch_benchmark.md
       - Benchmark Reproduction Guide: benchmark_guide.md

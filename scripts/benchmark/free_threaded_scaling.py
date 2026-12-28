@@ -125,7 +125,7 @@ def main():
         "dtw(400x400) x120 per task",
         lambda tag: (
             lambda: sum(
-                traj_dist_rs.dtw(long_a, long_b, "euclidean").distance
+                traj_dist_rs.dtw(long_a, long_b, distance_type="euclidean").distance
                 for _ in range(120)
             )
         ),
@@ -138,7 +138,8 @@ def main():
         "sspd(20x22) x2000 per task",
         lambda tag: (
             lambda: sum(
-                traj_dist_rs.sspd(short_a, short_b, "euclidean") for _ in range(2000)
+                traj_dist_rs.sspd(short_a, short_b, distance_type="euclidean")
+                for _ in range(2000)
             )
         ),
         args.jobs,
@@ -153,7 +154,7 @@ def main():
     )
 
     trajectories = [make_traj(200 + i, 300) for i in range(12)]
-    metric = traj_dist_rs.Metric.dtw(type_d="euclidean")
+    metric = traj_dist_rs.Metric.dtw(distance_type="euclidean")
     report(
         "pdist(12x300) parallel=True x3",
         lambda tag: (

@@ -4,9 +4,10 @@ traj-dist-rs batch computation (pdist/cdist) performance benchmark script
 
 Tests the performance of pdist and cdist functions in traj-dist-rs (Rust implementation).
 Uses randomly generated trajectories to test performance at different scales:
-- pdist: [10, 100, 1000] trajectories
-- cdist: [10x10, 100x100, 1000x1000] trajectory pairs
-Tests both parallel and sequential execution.
+- pdist: 5 trajectories (10 distances)
+- cdist: 5x5 trajectories (25 distances)
+- trajectory lengths: 10, 100, 1000 points
+Tests both parallel and sequential execution and writes a provenance JSON file.
 """
 
 import argparse
@@ -19,6 +20,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 import traj_dist_rs
+from benchmark_provenance import collect_rust_provenance, write_provenance
 
 
 def parse_args():
@@ -65,21 +67,38 @@ def load_config(config_path: Path) -> Dict[str, Any]:
     return config
 
 
-def generate_random_trajectory(num_points: int, seed: int) -> np.ndarray:
-    """Generate a random trajectory with specified number of points"""
+def generate_random_trajectory(
+    num_points: int, seed: int, distance_type: str = "euclidean"
+) -> np.ndarray:
+    """Generate a random trajectory with specified number of points.
+
+    Euclidean trajectories cover [0, 100] x [0, 100].  Spherical inputs are
+    longitude/latitude degrees and must satisfy the 2.0 latitude validation
+    range, so generate valid lon/lat pairs across a broad geographic extent.
+    Both the Cython and Rust batch harnesses use this same generator.
+    """
     rng = np.random.RandomState(seed)
+    if distance_type == "spherical":
+        longitude = rng.uniform(-180.0, 180.0, size=num_points)
+        latitude = rng.uniform(-80.0, 80.0, size=num_points)
+        return np.column_stack([longitude, latitude])
     # Generate random 2D points in range [0, 100]
     trajectory = rng.uniform(0, 100, size=(num_points, 2))
     return trajectory
 
 
 def generate_random_trajectories(
-    num_trajectories: int, trajectory_length: int, seed: int
+    num_trajectories: int,
+    trajectory_length: int,
+    seed: int,
+    distance_type: str = "euclidean",
 ) -> List[np.ndarray]:
     """Generate a list of random trajectories with specified length"""
     trajectories = []
     for i in range(num_trajectories):
-        traj = generate_random_trajectory(trajectory_length, seed + i)
+        traj = generate_random_trajectory(
+            trajectory_length, seed + i, distance_type=distance_type
+        )
         trajectories.append(traj)
     return trajectories
 
@@ -87,42 +106,43 @@ def generate_random_trajectories(
 def create_metric(
     algorithm_name: str, algorithm_config: Dict[str, Any], distance_type: str
 ):
-    """Create a Metric object for the specified algorithm"""
+    """Create a 2.0 Metric object for the specified algorithm."""
     has_hyperparameters = algorithm_config["has_hyperparameters"]
 
     if has_hyperparameters:
         hyperparam = algorithm_config["hyperparameter"]
-        hyperparam["name"]
-        hyperparam["type"]
         hyperparameter_value = hyperparam["values"][0]
 
         if algorithm_name == "lcss":
             return traj_dist_rs.Metric.lcss(
-                eps=hyperparameter_value, type_d=distance_type
+                hyperparameter_value, distance_type=distance_type
             )
-        elif algorithm_name == "edr":
-            return traj_dist_rs.Metric.edr(
-                eps=hyperparameter_value, type_d=distance_type
+        elif algorithm_name == "edr_compat_traj_dist":
+            return traj_dist_rs.Metric.edr_compat_traj_dist(
+                hyperparameter_value, distance_type=distance_type
             )
-        elif algorithm_name == "erp":
-            g = list(hyperparameter_value)
-            return traj_dist_rs.Metric.erp(g=g, type_d=distance_type)
+        elif algorithm_name == "erp_compat_traj_dist":
+            return traj_dist_rs.Metric.erp_compat_traj_dist(
+                list(hyperparameter_value), distance_type=distance_type
+            )
+        elif algorithm_name == "sowd":
+            return traj_dist_rs.Metric.sowd(precision=hyperparameter_value)
         else:
             raise ValueError(
                 f"Unknown algorithm with hyperparameters: {algorithm_name}"
             )
     else:
-        # Algorithms without hyperparameters
-        if algorithm_name == "sspd":
-            return traj_dist_rs.Metric.sspd(type_d=distance_type)
-        elif algorithm_name == "dtw":
-            return traj_dist_rs.Metric.dtw(type_d=distance_type)
-        elif algorithm_name == "hausdorff":
-            return traj_dist_rs.Metric.hausdorff(type_d=distance_type)
-        elif algorithm_name == "discret_frechet":
-            return traj_dist_rs.Metric.discret_frechet(type_d=distance_type)
-        else:
+        factories = {
+            "sspd": traj_dist_rs.Metric.sspd,
+            "dtw": traj_dist_rs.Metric.dtw,
+            "hausdorff": traj_dist_rs.Metric.hausdorff,
+            "discrete_frechet": traj_dist_rs.Metric.discrete_frechet,
+            "edwp": traj_dist_rs.Metric.edwp,
+        }
+        factory = factories.get(algorithm_name)
+        if factory is None:
             raise ValueError(f"Unknown algorithm: {algorithm_name}")
+        return factory(distance_type=distance_type)
 
 
 def benchmark_pdist(
@@ -400,7 +420,10 @@ def main():
                 # Generate trajectories with specified length
                 np.random.seed(args.seed)
                 trajectories = generate_random_trajectories(
-                    num_trajectories, trajectory_length, args.seed
+                    num_trajectories,
+                    trajectory_length,
+                    args.seed,
+                    distance_type=distance_type,
                 )
 
                 for parallel in [False, True]:
@@ -420,10 +443,16 @@ def main():
                 # Generate trajectories with specified length
                 np.random.seed(args.seed)
                 trajectories_a = generate_random_trajectories(
-                    num_trajectories, trajectory_length, args.seed
+                    num_trajectories,
+                    trajectory_length,
+                    args.seed,
+                    distance_type=distance_type,
                 )
                 trajectories_b = generate_random_trajectories(
-                    num_trajectories, trajectory_length, args.seed + num_trajectories
+                    num_trajectories,
+                    trajectory_length,
+                    args.seed + num_trajectories,
+                    distance_type=distance_type,
                 )
 
                 for parallel in [False, True]:
@@ -443,6 +472,24 @@ def main():
     output_file = "traj_dist_rs_rust_batch_benchmark.parquet"
     output_path = output_dir / output_file
     save_results(all_results, output_path)
+
+    provenance = collect_rust_provenance(
+        "batch",
+        extra={
+            "config_file": str(config_path.resolve()),
+            "algorithm": algorithm_name,
+            "num_trajectories": num_trajectories,
+            "trajectory_lengths": trajectory_lengths,
+            "seed": args.seed,
+            "warmup_runs": args.warmup_runs,
+            "num_runs": args.num_runs,
+        },
+    )
+    write_provenance(
+        output_dir,
+        "traj_dist_rs_batch_provenance.json",
+        provenance,
+    )
 
     print(f"\nTesting complete! Tested {len(all_results)} test cases")
 

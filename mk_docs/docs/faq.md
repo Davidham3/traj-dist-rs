@@ -39,7 +39,7 @@ Batch output is quadratic for `pdist` and has one cell per cross pair for `cdist
 
 ## Batch functions or joblib?
 
-For a simple collection of scores, start with `pdist` or `cdist`. Use an outer pool for application-specific per-row work or failures, and disable inner batch parallelism if the pools would oversubscribe the same cores. Measure your own workload; published [external](performance.md) and [Scratch](scratch_benchmark.md) numbers are v1.3.0, not 2.0 results.
+For a simple collection of scores, start with `pdist` or `cdist`. Use an outer pool for application-specific per-row work or failures, and disable inner batch parallelism if the pools would oversubscribe the same cores. Measure your own workload; the 2.0 [external](performance.md) and [Scratch](scratch_benchmark.md) reports describe the measured scope, comparability caveats and provenance.
 
 ## What happens on invalid input?
 
