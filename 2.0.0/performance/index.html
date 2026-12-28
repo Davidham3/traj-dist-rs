@@ -1,0 +1,1449 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+        <link rel="canonical" href="https://davidham3.github.io/traj-dist-rs/2.0.0/performance/">
+      
+      
+        <link rel="prev" href="../migrating_from_traj_dist/">
+      
+      
+        <link rel="next" href="../scratch_benchmark/">
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.5.3, mkdocs-material-9.5.18">
+    
+    
+      
+        <title>Performance - traj-dist-rs</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.66ac8b77.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.06af60db.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/_mkdocstrings.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+    
+  <meta name="google-site-verification" content="N7UCH_IISEJrpFFZ_3sC2SEUZAjKGvwWEJtZ3y9tbFI" />
+
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#performance-benchmark-report-traj-dist-rs-200" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="traj-dist-rs" class="md-header__button md-logo" aria-label="traj-dist-rs" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54Z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3V6m0 5h18v2H3v-2m0 5h18v2H3v-2Z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            traj-dist-rs
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Performance
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12 20 8.69Z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12c0-2.42-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12 20 8.69Z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var media,input,key,value,palette=__md_get("__palette");if(palette&&palette.color){"(prefers-color-scheme)"===palette.color.media&&(media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']"),palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent"));for([key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      <label class="md-header__button md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.516 6.516 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5Z"/></svg>
+      </label>
+      <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.516 6.516 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5Z"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11h12Z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41Z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="traj-dist-rs" class="md-nav__button md-logo" aria-label="traj-dist-rs" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54Z"/></svg>
+
+    </a>
+    traj-dist-rs
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Home
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  <span class="md-ellipsis">
+    Guides
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            Guides
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Installation
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage_for_python/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Python User Guide
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage_for_rust/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Rust User Guide
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    FAQ & Recipes
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  <span class="md-ellipsis">
+    Reference
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            Reference
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../algorithm_coverage/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Algorithm Coverage
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../known_limitations/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Known Limitations
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Architecture
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api_reference/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Python API Reference
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  <span class="md-ellipsis">
+    Migration
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            Migration
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../migrating_from_1_x/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Upgrading from traj-dist-rs 1.x
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../migrating_from_traj_dist/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Migrating from traj-dist
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  <span class="md-ellipsis">
+    Benchmarks (2.0)
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            Benchmarks (2.0)
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  <span class="md-ellipsis">
+    Performance
+  </span>
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  <span class="md-ellipsis">
+    Performance
+  </span>
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#tldr" class="md-nav__link">
+    <span class="md-ellipsis">
+      TL;DR
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#benchmark-scope" class="md-nav__link">
+    <span class="md-ellipsis">
+      Benchmark Scope
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#figures" class="md-nav__link">
+    <span class="md-ellipsis">
+      Figures
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#summary-table-like-for-like" class="md-nav__link">
+    <span class="md-ellipsis">
+      Summary Table (Like-for-Like)
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#changed-semantics-comparisons-excluded-from-speedup-aggregates" class="md-nav__link">
+    <span class="md-ellipsis">
+      Changed-Semantics Comparisons (Excluded From Speedup Aggregates)
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#key-findings-like-for-like-cells" class="md-nav__link">
+    <span class="md-ellipsis">
+      Key Findings (Like-for-Like Cells)
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#batch-computation" class="md-nav__link">
+    <span class="md-ellipsis">
+      Batch Computation
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Batch Computation">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      Configuration
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#results" class="md-nav__link">
+    <span class="md-ellipsis">
+      Results
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#notes" class="md-nav__link">
+    <span class="md-ellipsis">
+      Notes
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../scratch_benchmark/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Scratch Benchmark
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../benchmark_guide/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Benchmark Reproduction Guide
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#tldr" class="md-nav__link">
+    <span class="md-ellipsis">
+      TL;DR
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#benchmark-scope" class="md-nav__link">
+    <span class="md-ellipsis">
+      Benchmark Scope
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#figures" class="md-nav__link">
+    <span class="md-ellipsis">
+      Figures
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#summary-table-like-for-like" class="md-nav__link">
+    <span class="md-ellipsis">
+      Summary Table (Like-for-Like)
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#changed-semantics-comparisons-excluded-from-speedup-aggregates" class="md-nav__link">
+    <span class="md-ellipsis">
+      Changed-Semantics Comparisons (Excluded From Speedup Aggregates)
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#key-findings-like-for-like-cells" class="md-nav__link">
+    <span class="md-ellipsis">
+      Key Findings (Like-for-Like Cells)
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#batch-computation" class="md-nav__link">
+    <span class="md-ellipsis">
+      Batch Computation
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Batch Computation">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      Configuration
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#results" class="md-nav__link">
+    <span class="md-ellipsis">
+      Results
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#notes" class="md-nav__link">
+    <span class="md-ellipsis">
+      Notes
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+<h1 id="performance-benchmark-report-traj-dist-rs-200">Performance Benchmark Report (traj-dist-rs 2.0.0)</h1>
+<p>Benchmarks are summarized using the <strong>median runtime</strong>.</p>
+<blockquote>
+<p><strong>Provenance.</strong> Measured with the loaded <code>traj-dist-rs</code> Python package (version <code>2.0.0</code>; extension SHA-256 <code>d2e48c744119539d3862447e69e08ae3ecb69a35ca4d63839ee5adc081d82703</code>) and upstream <code>traj-dist</code> baselines (Cython: <code>1.1</code>; Python: <code>1.1</code>) in one same-host run on 2026-12-28T02:54:49Z.</p>
+<p>Run configuration: single-pair K=50 trajectory pairs, warmup 5, measured 10 runs; batch DTW warmup 1, measured 1 run(s) per configuration (Cython batch provenance: <code>1.1</code>, warmup 1, measured 1).</p>
+<p>Host/runtime: Python 3.10.17, Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.35, CPU <code>Intel(R) Core(TM) Ultra 9 285H</code>, CPU affinity [2, 3, 4, 5], RAYON_NUM_THREADS=4, loadavg at start <code>0.67 0.45 0.32 1/577 97832</code>. Source commit recorded by harness: <code>459b6ae94d12d6e4e08dad78deccc5608b7fc4d3 (2.0.0 src; benchmark/docs refresh uncommitted)</code>.</p>
+<p>Recorded host power conditions (operator-supplied or absent; not an OS effective-power telemetry claim): Operator-attested Windows Best performance, Energy Saver OFF, AC; read-only telemetry confirmed AC online (battery 99%, not discharging) and low load; effective Windows overlay/Energy Saver are not OS-readable under ConstrainedLanguage; WSL2 guest affinity 2-5, RAYON_NUM_THREADS=4.</p>
+<p>All three implementations are measured in the same run on the same machine; compare speedup ratios within this report rather than absolute milliseconds across machines or power profiles.</p>
+</blockquote>
+<h2 id="tldr">TL;DR</h2>
+<ul>
+<li><code>traj-dist-rs</code> is on average <strong>~280x faster</strong> than <code>traj-dist (Python)</code> across the like-for-like cells in this report</li>
+<li><code>traj-dist-rs</code> is on average <strong>~25.4x faster</strong> than <code>traj-dist (Cython)</code> across the like-for-like cells in this report</li>
+<li>Parallel batch execution reaches up to <strong>~30.1x speedup</strong> over <code>traj-dist (Cython)</code> on large inputs</li>
+</ul>
+<p>Changed-semantics rows (see below) are excluded from these averages, figures, and key findings.</p>
+<h2 id="benchmark-scope">Benchmark Scope</h2>
+<p>This report compares <code>traj-dist-rs 2.0</code>, <code>traj-dist (Cython)</code>, and <code>traj-dist (Python)</code>.</p>
+<p>Algorithms covered:</p>
+<ul>
+<li>SSPD (Euclidean in like-for-like aggregates; spherical is listed as changed semantics below)</li>
+<li>DTW</li>
+<li>Hausdorff (Euclidean in like-for-like aggregates; spherical is listed as changed semantics below)</li>
+<li>LCSS (timed for transparency but excluded from aggregates: 2.0 uses inclusive <code>&lt;= eps</code>, upstream uses strict <code>&lt; eps</code>)</li>
+<li>EDR via <code>edr_compat_traj_dist</code> on the Rust 2.0 side, mapped explicitly to upstream traj-dist's EDR convention; standard EDR is not compared</li>
+<li>ERP via <code>erp_compat_traj_dist</code> on the Rust 2.0 side, mapped explicitly to upstream traj-dist's ERP convention; standard ERP is not compared</li>
+<li>Discrete Frechet (Euclidean only; upstream has no spherical variant)</li>
+<li>EDwP (Euclidean; no Cython implementation, Python baseline from <a href="https://github.com/changyanchuan/TrajCL">TrajCL</a>; spherical branch is not compared and uses changed spherical projection semantics)</li>
+<li>SOWD (spherical only; upstream <code>sowd_grid(..., type_d="spherical", converted=False, precision=7)</code>, i.e. Python geohash rasterizer plus Cython kernel, against the pure-Python kernel for the Python baseline; no batch comparison because upstream <code>pdist(metric="sowd_grid")</code> raises; the timed fixture is away from the <code>+180</code> longitude / <code>+90</code> latitude boundary cells changed in 2.0)</li>
+</ul>
+<p>Changed-semantics rows excluded from speedup aggregates and figures:</p>
+<ul>
+<li><strong>LCSS</strong>: 2.0 matches inclusively (<code>&lt;= eps</code>), upstream traj-dist matches strictly (<code>&lt; eps</code>). The timed workload does not establish a general same-predicate comparison.</li>
+<li><strong>Spherical SSPD and Hausdorff</strong>: 2.0 uses signed minor-arc projection on nonambiguous arcs (KI-17), which can change numerical results relative to upstream's spherical projection; the timed rows measure different spherical kernels. Spherical EDwP shares the same changed projection rule and has no upstream counterpart, so it is not in this comparison.</li>
+</ul>
+<p>Not compared: the spherical branches of Discrete Frechet and EDwP have no upstream counterpart in traj-dist. Standard EDR and standard ERP have different conventions from upstream and are intentionally replaced by the named compat calls in this external comparison.</p>
+<p>Excluded: <strong>continuous Frechet</strong>. The upstream traj-dist kernel is a known defective approximation (for example it returns <code>8.94427190999916</code> instead of <code>10.0</code> for <code>[[0,0],[10,0]]</code> vs <code>[[0,0],[5,10],[10,0]]</code>), so its runtime does not measure the same computation. <code>traj-dist-rs</code> uses a floating-point free-space solver; see <a href="../known_limitations/#the-continuous-frechet-kernel">Known Limitations</a>.</p>
+<p>Distance types:</p>
+<ul>
+<li>euclidean</li>
+<li>spherical</li>
+</ul>
+<p>All summary values use the <strong>median runtime</strong> across benchmark samples. Batch benchmarks compare Rust and Cython implementations for DTW only.</p>
+<h2 id="figures">Figures</h2>
+<p><img alt="README overview figure" src="../assets/benchmark_speedup_readme.svg" /></p>
+<p><img alt="Speedup by algorithm and distance type" src="../assets/benchmark_speedup_by_distance.svg" /></p>
+<p><img alt="Batch computation speedup" src="../assets/benchmark_batch_speedup.svg" /></p>
+<h2 id="summary-table-like-for-like">Summary Table (Like-for-Like)</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">algorithm</th>
+<th style="text-align: left;">distance_type</th>
+<th style="text-align: left;">hyperparam</th>
+<th style="text-align: left;">traj-dist-rs</th>
+<th style="text-align: left;">traj-dist (Cython)</th>
+<th style="text-align: left;">traj-dist (Python)</th>
+<th style="text-align: left;">traj-dist-rs vs traj-dist (Cython)</th>
+<th style="text-align: left;">traj-dist-rs vs traj-dist (Python)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">SSPD</td>
+<td style="text-align: left;">euclidean</td>
+<td style="text-align: left;">eps=None; g=None; precision=None</td>
+<td style="text-align: left;">0.0010 ms</td>
+<td style="text-align: left;">0.0105 ms</td>
+<td style="text-align: left;">0.2957 ms</td>
+<td style="text-align: left;">10.52x</td>
+<td style="text-align: left;">295.57x</td>
+</tr>
+<tr>
+<td style="text-align: left;">DTW</td>
+<td style="text-align: left;">euclidean</td>
+<td style="text-align: left;">eps=None; g=None; precision=None</td>
+<td style="text-align: left;">0.0006 ms</td>
+<td style="text-align: left;">0.0045 ms</td>
+<td style="text-align: left;">0.2910 ms</td>
+<td style="text-align: left;">7.96x</td>
+<td style="text-align: left;">512.73x</td>
+</tr>
+<tr>
+<td style="text-align: left;">DTW</td>
+<td style="text-align: left;">spherical</td>
+<td style="text-align: left;">eps=None; g=None; precision=None</td>
+<td style="text-align: left;">0.0019 ms</td>
+<td style="text-align: left;">0.0070 ms</td>
+<td style="text-align: left;">0.2403 ms</td>
+<td style="text-align: left;">3.68x</td>
+<td style="text-align: left;">126.65x</td>
+</tr>
+<tr>
+<td style="text-align: left;">Hausdorff</td>
+<td style="text-align: left;">euclidean</td>
+<td style="text-align: left;">eps=None; g=None; precision=None</td>
+<td style="text-align: left;">0.0009 ms</td>
+<td style="text-align: left;">0.0106 ms</td>
+<td style="text-align: left;">0.2843 ms</td>
+<td style="text-align: left;">11.63x</td>
+<td style="text-align: left;">312.71x</td>
+</tr>
+<tr>
+<td style="text-align: left;">EDR (compat)</td>
+<td style="text-align: left;">euclidean</td>
+<td style="text-align: left;">eps=0.01; g=None; precision=None</td>
+<td style="text-align: left;">0.0007 ms</td>
+<td style="text-align: left;">0.0041 ms</td>
+<td style="text-align: left;">0.1997 ms</td>
+<td style="text-align: left;">5.64x</td>
+<td style="text-align: left;">272.07x</td>
+</tr>
+<tr>
+<td style="text-align: left;">EDR (compat)</td>
+<td style="text-align: left;">spherical</td>
+<td style="text-align: left;">eps=0.01; g=None; precision=None</td>
+<td style="text-align: left;">0.0021 ms</td>
+<td style="text-align: left;">0.0066 ms</td>
+<td style="text-align: left;">0.1363 ms</td>
+<td style="text-align: left;">3.06x</td>
+<td style="text-align: left;">63.57x</td>
+</tr>
+<tr>
+<td style="text-align: left;">ERP (compat)</td>
+<td style="text-align: left;">euclidean</td>
+<td style="text-align: left;">eps=None; g=[-122.41443, 37.77646]; precision=None</td>
+<td style="text-align: left;">0.0009 ms</td>
+<td style="text-align: left;">0.0107 ms</td>
+<td style="text-align: left;">0.1691 ms</td>
+<td style="text-align: left;">12.03x</td>
+<td style="text-align: left;">190.60x</td>
+</tr>
+<tr>
+<td style="text-align: left;">ERP (compat)</td>
+<td style="text-align: left;">spherical</td>
+<td style="text-align: left;">eps=None; g=[-122.41443, 37.77646]; precision=None</td>
+<td style="text-align: left;">0.0026 ms</td>
+<td style="text-align: left;">0.0193 ms</td>
+<td style="text-align: left;">0.5292 ms</td>
+<td style="text-align: left;">7.46x</td>
+<td style="text-align: left;">204.62x</td>
+</tr>
+<tr>
+<td style="text-align: left;">Discrete Frechet</td>
+<td style="text-align: left;">euclidean</td>
+<td style="text-align: left;">eps=None; g=None; precision=None</td>
+<td style="text-align: left;">0.0008 ms</td>
+<td style="text-align: left;">0.0039 ms</td>
+<td style="text-align: left;">0.3064 ms</td>
+<td style="text-align: left;">4.90x</td>
+<td style="text-align: left;">384.91x</td>
+</tr>
+<tr>
+<td style="text-align: left;">EDwP</td>
+<td style="text-align: left;">euclidean</td>
+<td style="text-align: left;">eps=None; g=None; precision=None</td>
+<td style="text-align: left;">0.0022 ms</td>
+<td style="text-align: left;">N/A</td>
+<td style="text-align: left;">0.7458 ms</td>
+<td style="text-align: left;">N/A</td>
+<td style="text-align: left;">341.64x</td>
+</tr>
+<tr>
+<td style="text-align: left;">SOWD</td>
+<td style="text-align: left;">spherical</td>
+<td style="text-align: left;">eps=None; g=None; precision=7</td>
+<td style="text-align: left;">0.0072 ms</td>
+<td style="text-align: left;">1.3519 ms</td>
+<td style="text-align: left;">2.7044 ms</td>
+<td style="text-align: left;">186.82x</td>
+<td style="text-align: left;">373.72x</td>
+</tr>
+</tbody>
+</table>
+<h2 id="changed-semantics-comparisons-excluded-from-speedup-aggregates">Changed-Semantics Comparisons (Excluded From Speedup Aggregates)</h2>
+<p>These cells were timed in the same run, but they do not measure the same numerical rule as upstream traj-dist. No speedup ratio is reported and they are excluded from the TL;DR averages, figures, and key findings.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">algorithm</th>
+<th style="text-align: left;">distance_type</th>
+<th style="text-align: left;">hyperparam</th>
+<th style="text-align: left;">traj-dist-rs</th>
+<th style="text-align: left;">traj-dist (Cython)</th>
+<th style="text-align: left;">traj-dist (Python)</th>
+<th style="text-align: left;">category</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">SSPD</td>
+<td style="text-align: left;">spherical</td>
+<td style="text-align: left;">eps=None; g=None; precision=None</td>
+<td style="text-align: left;">0.0102 ms</td>
+<td style="text-align: left;">0.0514 ms</td>
+<td style="text-align: left;">1.2121 ms</td>
+<td style="text-align: left;">changed semantics (KI-17 spherical projection)</td>
+</tr>
+<tr>
+<td style="text-align: left;">Hausdorff</td>
+<td style="text-align: left;">spherical</td>
+<td style="text-align: left;">eps=None; g=None; precision=None</td>
+<td style="text-align: left;">0.0093 ms</td>
+<td style="text-align: left;">0.0519 ms</td>
+<td style="text-align: left;">0.8363 ms</td>
+<td style="text-align: left;">changed semantics (KI-17 spherical projection)</td>
+</tr>
+<tr>
+<td style="text-align: left;">LCSS</td>
+<td style="text-align: left;">euclidean</td>
+<td style="text-align: left;">eps=0.01; g=None; precision=None</td>
+<td style="text-align: left;">0.0005 ms</td>
+<td style="text-align: left;">0.0038 ms</td>
+<td style="text-align: left;">0.1911 ms</td>
+<td style="text-align: left;">changed semantics (LCSS threshold)</td>
+</tr>
+<tr>
+<td style="text-align: left;">LCSS</td>
+<td style="text-align: left;">spherical</td>
+<td style="text-align: left;">eps=0.01; g=None; precision=None</td>
+<td style="text-align: left;">0.0020 ms</td>
+<td style="text-align: left;">0.0066 ms</td>
+<td style="text-align: left;">0.1065 ms</td>
+<td style="text-align: left;">changed semantics (LCSS threshold)</td>
+</tr>
+</tbody>
+</table>
+<p>Notes:</p>
+<ul>
+<li><strong>changed semantics (KI-17 spherical projection)</strong>: 2.0 spherical SSPD, Hausdorff and EDwP use signed minor-arc projection on nonambiguous arcs; numerical results can differ from upstream. Timings are excluded from like-for-like speedup aggregates.</li>
+<li><strong>changed semantics (LCSS threshold)</strong>: 2.0 LCSS matches when the point distance is &lt;= eps, while upstream traj-dist uses strict &lt; eps. Timings measure different matching predicates and are excluded from speedup aggregates.</li>
+</ul>
+<h2 id="key-findings-like-for-like-cells">Key Findings (Like-for-Like Cells)</h2>
+<ul>
+<li>Against <code>traj-dist (Cython)</code>, the largest single-case speedup is <strong>186.82x</strong> on <strong>SOWD (spherical)</strong>.</li>
+<li>Against <code>traj-dist (Python)</code>, the largest single-case speedup is <strong>512.73x</strong> on <strong>DTW (euclidean)</strong>.</li>
+<li>On <strong>euclidean</strong> like-for-like cells, <code>traj-dist-rs</code> is on average <strong>8.78x</strong> faster than <code>traj-dist (Cython)</code> and <strong>330.03x</strong> faster than <code>traj-dist (Python)</code>.</li>
+<li>On <strong>spherical</strong> like-for-like cells, <code>traj-dist-rs</code> is on average <strong>50.25x</strong> faster than <code>traj-dist (Cython)</code> and <strong>192.14x</strong> faster than <code>traj-dist (Python)</code>.</li>
+<li>In batch mode, parallel Rust reaches up to <strong>30.09x</strong> speedup on <code>pdist</code> and <strong>21.71x</strong> on <code>cdist</code>.</li>
+</ul>
+<h2 id="batch-computation">Batch Computation</h2>
+<h3 id="configuration">Configuration</h3>
+<ul>
+<li><strong>Algorithm</strong>: dtw</li>
+<li><strong>Number of trajectories</strong>: 5 (fixed)</li>
+<li><strong>pdist computation</strong>: 10 distances</li>
+<li><strong>cdist computation</strong>: 5x5 = 25 distances</li>
+<li><strong>Trajectory lengths tested</strong>: 10, 100, 1000</li>
+<li><strong>Distance types</strong>: euclidean, spherical</li>
+<li><strong>Repetitions</strong>: warmup 1, measured 1 per configuration</li>
+</ul>
+<h3 id="results">Results</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Function</th>
+<th style="text-align: left;">Distance Type</th>
+<th style="text-align: right;">Traj Length</th>
+<th style="text-align: right;">Distances</th>
+<th style="text-align: left;">traj-dist (Cython) (ms)</th>
+<th style="text-align: left;">traj-dist-rs Seq (ms)</th>
+<th style="text-align: left;">traj-dist-rs Par (ms)</th>
+<th style="text-align: left;">Speedup (Seq)</th>
+<th style="text-align: left;">Speedup (Par)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">cdist</td>
+<td style="text-align: left;">euclidean</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">25</td>
+<td style="text-align: left;">0.1325 ms</td>
+<td style="text-align: left;">0.0146 ms</td>
+<td style="text-align: left;">0.0186 ms</td>
+<td style="text-align: left;">9.10x</td>
+<td style="text-align: left;">7.11x</td>
+</tr>
+<tr>
+<td style="text-align: left;">cdist</td>
+<td style="text-align: left;">euclidean</td>
+<td style="text-align: right;">100</td>
+<td style="text-align: right;">25</td>
+<td style="text-align: left;">10.6171 ms</td>
+<td style="text-align: left;">1.0128 ms</td>
+<td style="text-align: left;">0.5925 ms</td>
+<td style="text-align: left;">10.48x</td>
+<td style="text-align: left;">17.92x</td>
+</tr>
+<tr>
+<td style="text-align: left;">cdist</td>
+<td style="text-align: left;">euclidean</td>
+<td style="text-align: right;">1000</td>
+<td style="text-align: right;">25</td>
+<td style="text-align: left;">950.2594 ms</td>
+<td style="text-align: left;">109.1608 ms</td>
+<td style="text-align: left;">43.7625 ms</td>
+<td style="text-align: left;">8.71x</td>
+<td style="text-align: left;">21.71x</td>
+</tr>
+<tr>
+<td style="text-align: left;">cdist</td>
+<td style="text-align: left;">spherical</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">25</td>
+<td style="text-align: left;">0.2268 ms</td>
+<td style="text-align: left;">0.1136 ms</td>
+<td style="text-align: left;">0.1168 ms</td>
+<td style="text-align: left;">2.00x</td>
+<td style="text-align: left;">1.94x</td>
+</tr>
+<tr>
+<td style="text-align: left;">cdist</td>
+<td style="text-align: left;">spherical</td>
+<td style="text-align: right;">100</td>
+<td style="text-align: right;">25</td>
+<td style="text-align: left;">22.1428 ms</td>
+<td style="text-align: left;">7.1983 ms</td>
+<td style="text-align: left;">3.0654 ms</td>
+<td style="text-align: left;">3.08x</td>
+<td style="text-align: left;">7.22x</td>
+</tr>
+<tr>
+<td style="text-align: left;">cdist</td>
+<td style="text-align: left;">spherical</td>
+<td style="text-align: right;">1000</td>
+<td style="text-align: right;">25</td>
+<td style="text-align: left;">2151.9594 ms</td>
+<td style="text-align: left;">746.7639 ms</td>
+<td style="text-align: left;">289.8114 ms</td>
+<td style="text-align: left;">2.88x</td>
+<td style="text-align: left;">7.43x</td>
+</tr>
+<tr>
+<td style="text-align: left;">pdist</td>
+<td style="text-align: left;">euclidean</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: left;">0.0506 ms</td>
+<td style="text-align: left;">0.0077 ms</td>
+<td style="text-align: left;">0.0617 ms</td>
+<td style="text-align: left;">6.56x</td>
+<td style="text-align: left;">0.82x</td>
+</tr>
+<tr>
+<td style="text-align: left;">pdist</td>
+<td style="text-align: left;">euclidean</td>
+<td style="text-align: right;">100</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: left;">3.6882 ms</td>
+<td style="text-align: left;">0.4003 ms</td>
+<td style="text-align: left;">0.1794 ms</td>
+<td style="text-align: left;">9.21x</td>
+<td style="text-align: left;">20.56x</td>
+</tr>
+<tr>
+<td style="text-align: left;">pdist</td>
+<td style="text-align: left;">euclidean</td>
+<td style="text-align: right;">1000</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: left;">386.8902 ms</td>
+<td style="text-align: left;">44.5291 ms</td>
+<td style="text-align: left;">12.8593 ms</td>
+<td style="text-align: left;">8.69x</td>
+<td style="text-align: left;">30.09x</td>
+</tr>
+<tr>
+<td style="text-align: left;">pdist</td>
+<td style="text-align: left;">spherical</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: left;">0.0924 ms</td>
+<td style="text-align: left;">0.0315 ms</td>
+<td style="text-align: left;">0.0430 ms</td>
+<td style="text-align: left;">2.93x</td>
+<td style="text-align: left;">2.15x</td>
+</tr>
+<tr>
+<td style="text-align: left;">pdist</td>
+<td style="text-align: left;">spherical</td>
+<td style="text-align: right;">100</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: left;">9.2308 ms</td>
+<td style="text-align: left;">2.8319 ms</td>
+<td style="text-align: left;">1.2006 ms</td>
+<td style="text-align: left;">3.26x</td>
+<td style="text-align: left;">7.69x</td>
+</tr>
+<tr>
+<td style="text-align: left;">pdist</td>
+<td style="text-align: left;">spherical</td>
+<td style="text-align: right;">1000</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: left;">866.7585 ms</td>
+<td style="text-align: left;">290.2634 ms</td>
+<td style="text-align: left;">87.1894 ms</td>
+<td style="text-align: left;">2.99x</td>
+<td style="text-align: left;">9.94x</td>
+</tr>
+</tbody>
+</table>
+<h3 id="notes">Notes</h3>
+<ul>
+<li>Both sides use the same DTW definition and the same random inputs; batch rows are like-for-like.</li>
+<li>Parallel Rust provides the largest gains on longer trajectories.</li>
+<li>For small inputs, parallel overhead can outweigh the benefits of parallel execution.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    <script id="__config" type="application/json">{"base": "..", "features": ["content.code.copy", "navigation.sections"], "search": "../assets/javascripts/workers/search.b8dbb3d2.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.3220b9d7.min.js"></script>
+      
+    
+  </body>
+</html>

@@ -1,0 +1,26 @@
+# traj-dist-rs 2.0
+
+> Checked 2D trajectory distance and similarity measures in Rust and Python.
+
+Python: install `traj-dist-rs`, import `traj_dist_rs`. Multi-model calls and Metric factories require keyword-only `distance_type="euclidean"` or `distance_type="spherical"`. Coordinates are planar XY or longitude/latitude degrees. Continuous Fréchet, SOWD and precomputed-cost calls take no geometry selector. DP operations return `DpResult` with a finite scalar and an optional flat DP table. Invalid data raises `TrajDistError` (a `ValueError` subclass).
+
+Rust: import from the crate root. Use `BatchOptions`, `DpOutput` and checked `Result` values. Borrow AoS or SoA coordinates; reuse `Scratch` per worker, or supply a row-major cost slice. No public lazy-cost or grid calculator. `serialize` is opt-in for Rust; Python pickle support remains.
+
+## Documentation
+
+- [Home](./)
+- [Installation](installation/)
+- [Python User Guide](usage_for_python/)
+- [Rust User Guide](usage_for_rust/)
+- [Python API Reference](api_reference/)
+- [Algorithm Coverage](algorithm_coverage/): units, results, conventions and independent checks
+- [Known Limitations](known_limitations/): validation, signed spherical projection and continuous Fréchet uncertainty
+- [Architecture](architecture/)
+- [FAQ & Recipes](faq/)
+- [Upgrading from traj-dist-rs 1.x](migrating_from_1_x/)
+- [Migrating from Python/Cython traj-dist](migrating_from_traj_dist/)
+- [External benchmarks (2.0)](performance/)
+- [Scratch benchmarks (2.0)](scratch_benchmark/)
+- [Benchmark reproduction (2.0)](benchmark_guide/)
+
+Source: https://github.com/Davidham3/traj-dist-rs

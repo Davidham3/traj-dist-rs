@@ -1,0 +1,1217 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+        <link rel="canonical" href="https://davidham3.github.io/traj-dist-rs/2.0.0/benchmark_guide/">
+      
+      
+        <link rel="prev" href="../scratch_benchmark/">
+      
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.5.3, mkdocs-material-9.5.18">
+    
+    
+      
+        <title>Benchmark Reproduction Guide - traj-dist-rs</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.66ac8b77.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.06af60db.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/_mkdocstrings.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+    
+  <meta name="google-site-verification" content="N7UCH_IISEJrpFFZ_3sC2SEUZAjKGvwWEJtZ3y9tbFI" />
+
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#benchmark-reproduction-guide-traj-dist-rs-20" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="traj-dist-rs" class="md-header__button md-logo" aria-label="traj-dist-rs" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54Z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3V6m0 5h18v2H3v-2m0 5h18v2H3v-2Z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            traj-dist-rs
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Benchmark Reproduction Guide
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12 20 8.69Z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12c0-2.42-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12 20 8.69Z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var media,input,key,value,palette=__md_get("__palette");if(palette&&palette.color){"(prefers-color-scheme)"===palette.color.media&&(media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']"),palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent"));for([key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      <label class="md-header__button md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.516 6.516 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5Z"/></svg>
+      </label>
+      <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.516 6.516 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5Z"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11h12Z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41Z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="traj-dist-rs" class="md-nav__button md-logo" aria-label="traj-dist-rs" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54Z"/></svg>
+
+    </a>
+    traj-dist-rs
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Home
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  <span class="md-ellipsis">
+    Guides
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            Guides
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Installation
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage_for_python/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Python User Guide
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage_for_rust/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Rust User Guide
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    FAQ & Recipes
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  <span class="md-ellipsis">
+    Reference
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            Reference
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../algorithm_coverage/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Algorithm Coverage
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../known_limitations/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Known Limitations
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Architecture
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api_reference/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Python API Reference
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  <span class="md-ellipsis">
+    Migration
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            Migration
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../migrating_from_1_x/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Upgrading from traj-dist-rs 1.x
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../migrating_from_traj_dist/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Migrating from traj-dist
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  <span class="md-ellipsis">
+    Benchmarks (2.0)
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            Benchmarks (2.0)
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../performance/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Performance
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../scratch_benchmark/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Scratch Benchmark
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  <span class="md-ellipsis">
+    Benchmark Reproduction Guide
+  </span>
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  <span class="md-ellipsis">
+    Benchmark Reproduction Guide
+  </span>
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-prerequisites" class="md-nav__link">
+    <span class="md-ellipsis">
+      1. Prerequisites
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-isolated-workspace-and-environment-setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      2. Isolated workspace and environment setup
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. Isolated workspace and environment setup">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-build-the-upstream-traj-dist-baseline-environment" class="md-nav__link">
+    <span class="md-ellipsis">
+      2.1 Build the upstream traj-dist baseline environment
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-build-the-traj-dist-rs-20-environment" class="md-nav__link">
+    <span class="md-ellipsis">
+      2.2 Build the traj-dist-rs 2.0 environment
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-run-the-external-comparison" class="md-nav__link">
+    <span class="md-ellipsis">
+      3. Run the external comparison
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. Run the external comparison">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-command" class="md-nav__link">
+    <span class="md-ellipsis">
+      3.1 Command
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-what-the-pipeline-does" class="md-nav__link">
+    <span class="md-ellipsis">
+      3.2 What the pipeline does
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33-algorithm-coverage-and-comparability" class="md-nav__link">
+    <span class="md-ellipsis">
+      3.3 Algorithm coverage and comparability
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#34-outputs-and-archive-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      3.4 Outputs and archive rules
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-run-the-scratch-row-loop-benchmark" class="md-nav__link">
+    <span class="md-ellipsis">
+      4. Run the Scratch row-loop benchmark
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-references" class="md-nav__link">
+    <span class="md-ellipsis">
+      5. References
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-prerequisites" class="md-nav__link">
+    <span class="md-ellipsis">
+      1. Prerequisites
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-isolated-workspace-and-environment-setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      2. Isolated workspace and environment setup
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. Isolated workspace and environment setup">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-build-the-upstream-traj-dist-baseline-environment" class="md-nav__link">
+    <span class="md-ellipsis">
+      2.1 Build the upstream traj-dist baseline environment
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-build-the-traj-dist-rs-20-environment" class="md-nav__link">
+    <span class="md-ellipsis">
+      2.2 Build the traj-dist-rs 2.0 environment
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-run-the-external-comparison" class="md-nav__link">
+    <span class="md-ellipsis">
+      3. Run the external comparison
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. Run the external comparison">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-command" class="md-nav__link">
+    <span class="md-ellipsis">
+      3.1 Command
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-what-the-pipeline-does" class="md-nav__link">
+    <span class="md-ellipsis">
+      3.2 What the pipeline does
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33-algorithm-coverage-and-comparability" class="md-nav__link">
+    <span class="md-ellipsis">
+      3.3 Algorithm coverage and comparability
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#34-outputs-and-archive-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      3.4 Outputs and archive rules
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-run-the-scratch-row-loop-benchmark" class="md-nav__link">
+    <span class="md-ellipsis">
+      4. Run the Scratch row-loop benchmark
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-references" class="md-nav__link">
+    <span class="md-ellipsis">
+      5. References
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+<h1 id="benchmark-reproduction-guide-traj-dist-rs-20">Benchmark Reproduction Guide (traj-dist-rs 2.0)</h1>
+<p>This guide reproduces the two independent 2.0 benchmark reports:</p>
+<ul>
+<li><a href="../performance/">External comparison</a> (<code>performance.md</code> and the three SVG figures under <code>mk_docs/docs/assets/</code>), produced by <code>scripts/benchmark/run_benchmark.sh</code>.</li>
+<li><a href="../scratch_benchmark/">Scratch row-loop benchmark</a>, produced by <code>cargo bench --bench row_loop</code> and rendered by <code>scripts/benchmark/render_scratch_benchmark.py</code>.</li>
+</ul>
+<p>The external pipeline measures <code>traj-dist-rs 2.0</code> against upstream <code>traj-dist</code> Cython and Python implementations on one machine in one run. The Scratch benchmark is Rust-only and measures reused <code>Scratch</code> versus fresh per-row allocation. Compare ratios within one report and on one host/power profile; absolute milliseconds are not portable across machines or power profiles.</p>
+<h2 id="1-prerequisites">1. Prerequisites</h2>
+<ul>
+<li>Linux or WSL2 with bash (the existing reports were measured in WSL2).</li>
+<li><a href="https://docs.astral.sh/uv/"><code>uv</code></a> for Python environments and the locked project dependencies.</li>
+<li>Rust/Cargo and a C compiler for the Python extension and the Scratch harness. The current reports used <code>rustc 1.98.1</code>; the crate's MSRV is Rust 1.85.</li>
+<li>A sibling checkout of the upstream <code>traj-dist</code> baseline with its own <code>.venv</code> containing the installed upstream <code>traj-dist</code> package. The baseline used for comparisons has double-precision spherical distances and the spherical SSPD mean fix; record the baseline source identity when archiving results.</li>
+<li>Windows/WSL2 power telemetry is not universally readable. If you run on such a host, record the operator-attested power mode, Energy Saver state and AC status explicitly in <code>BENCHMARK_CONDITIONS</code>; do not present operator attestation as an OS effective-power telemetry reading.</li>
+</ul>
+<p>Check the tools:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>uv<span class="w"> </span>--version
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>rustc<span class="w"> </span>--version
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>cargo<span class="w"> </span>--version
+</span></code></pre></div>
+<h2 id="2-isolated-workspace-and-environment-setup">2. Isolated workspace and environment setup</h2>
+<p>Use a fresh temporary workspace (created with <code>mktemp -d</code>). Do not reuse or modify the original checkout's <code>.venv</code>. The external script expects this sibling layout because it resolves <code>../traj-dist</code> relative to the <code>traj-dist-rs</code> repository:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>&lt;WORK&gt;/
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>├── traj-dist/     # upstream baseline checkout with its own .venv
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>└── traj-dist-rs/  # 2.0 checkout with its own .venv and built extension
+</span></code></pre></div>
+<p>Example isolated copy from an existing workspace:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nv">WORK</span><span class="o">=</span><span class="s2">&quot;</span><span class="k">$(</span>mktemp<span class="w"> </span>-d<span class="k">)</span><span class="s2">&quot;</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>rsync<span class="w"> </span>-a<span class="w"> </span>--exclude<span class="w"> </span>.git<span class="w"> </span>--exclude<span class="w"> </span>target<span class="w"> </span>--exclude<span class="w"> </span>.venv<span class="w"> </span>--exclude<span class="w"> </span>benchmark_output<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span>/path/to/traj-dist-rs/<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$WORK</span><span class="s2">/traj-dist-rs/&quot;</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>rsync<span class="w"> </span>-a<span class="w"> </span>--exclude<span class="w"> </span>.git<span class="w"> </span>--exclude<span class="w"> </span>.venv<span class="w"> </span>--exclude<span class="w"> </span>build<span class="w"> </span>--exclude<span class="w"> </span>dist<span class="w"> </span>--exclude<span class="w"> </span>traj_dist.egg-info<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">  </span>/path/to/traj-dist/<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$WORK</span><span class="s2">/traj-dist/&quot;</span>
+</span></code></pre></div>
+<h3 id="21-build-the-upstream-traj-dist-baseline-environment">2.1 Build the upstream <code>traj-dist</code> baseline environment</h3>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nb">cd</span><span class="w"> </span><span class="s2">&quot;</span><span class="nv">$WORK</span><span class="s2">/traj-dist&quot;</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>bash<span class="w"> </span>scripts/setup_traj_dist_env.sh
+</span></code></pre></div>
+<p>The script creates a Python 3.8 <code>.venv</code>, installs the pinned upstream dependencies and builds/installs <code>traj-dist</code>. Verify from a directory other than the baseline source tree so the local source package does not shadow the installed egg:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="o">(</span><span class="nb">cd</span><span class="w"> </span>/tmp<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="s2">&quot;</span><span class="nv">$WORK</span><span class="s2">/traj-dist/.venv/bin/python&quot;</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span>-c<span class="w"> </span><span class="s2">&quot;import traj_dist.distance as tdist; print(&#39;traj-dist import OK&#39;)&quot;</span><span class="o">)</span>
+</span></code></pre></div>
+<h3 id="22-build-the-traj-dist-rs-20-environment">2.2 Build the <code>traj-dist-rs</code> 2.0 environment</h3>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nb">cd</span><span class="w"> </span><span class="s2">&quot;</span><span class="nv">$WORK</span><span class="s2">/traj-dist-rs&quot;</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>uv<span class="w"> </span>sync<span class="w"> </span>--locked<span class="w"> </span>--dev<span class="w"> </span>--all-extras<span class="w"> </span>--no-install-project
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="nb">source</span><span class="w"> </span>.venv/bin/activate
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>maturin<span class="w"> </span>develop<span class="w"> </span>--release
+</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>python<span class="w"> </span>-c<span class="w"> </span><span class="s2">&quot;import traj_dist_rs; print(traj_dist_rs.__version__)&quot;</span>
+</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>deactivate
+</span></code></pre></div>
+<p><code>--all-extras</code> installs the docs/report dependencies (including <code>matplotlib</code>, <code>seaborn</code>, <code>tabulate</code>, <code>pandas</code>, <code>polars</code> and <code>pyarrow</code>). Do <strong>not</strong> pass <code>--features</code> on the <code>maturin</code> command line: <code>pyproject.toml</code> already sets the binding features (<code>python-binding</code>, <code>parallel</code>, <code>progress</code>), and CLI <code>--features</code> overrides them. Do not run <code>uv run --python ...</code> inside the repository; it can recreate the project <code>.venv</code>.</p>
+<h2 id="3-run-the-external-comparison">3. Run the external comparison</h2>
+<h3 id="31-command">3.1 Command</h3>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nb">cd</span><span class="w"> </span><span class="s2">&quot;</span><span class="nv">$WORK</span><span class="s2">/traj-dist-rs&quot;</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="nv">K</span><span class="o">=</span><span class="m">50</span><span class="w"> </span><span class="nv">WARMUP_RUNS</span><span class="o">=</span><span class="m">5</span><span class="w"> </span><span class="nv">NUM_RUNS</span><span class="o">=</span><span class="m">10</span><span class="w"> </span>bash<span class="w"> </span>scripts/benchmark/run_benchmark.sh
+</span></code></pre></div>
+<p>Those are also the script defaults. <code>K</code> is the number of sampled trajectory pairs from <code>traj-dist/data/benchmark_trajectories.pkl</code> (seed 42); <code>WARMUP_RUNS</code> and <code>NUM_RUNS</code> control single-pair repetitions. The batch step uses its own fixed 1 warmup and 1 measured run per configuration, recorded in the provenance/report.</p>
+<p>For a controlled same-host run, keep the power profile, AC state and background load constant. On Windows/WSL2, for example, the existing reports were measured with operator-attested Windows Best performance, Energy Saver OFF and AC connected; available read-only telemetry was checked for AC/load. Pin guest CPUs and parallel threads if you want to document them:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="nb">cd</span><span class="w"> </span><span class="s2">&quot;</span><span class="nv">$WORK</span><span class="s2">/traj-dist-rs&quot;</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>taskset<span class="w"> </span>-c<span class="w"> </span><span class="m">2</span>-5<span class="w"> </span>env<span class="w"> </span><span class="nv">RAYON_NUM_THREADS</span><span class="o">=</span><span class="m">4</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">  </span><span class="nv">K</span><span class="o">=</span><span class="m">50</span><span class="w"> </span><span class="nv">WARMUP_RUNS</span><span class="o">=</span><span class="m">5</span><span class="w"> </span><span class="nv">NUM_RUNS</span><span class="o">=</span><span class="m">10</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">  </span><span class="nv">BENCHMARK_CONDITIONS</span><span class="o">=</span><span class="s1">&#39;Operator-attested Windows Best performance, Energy Saver OFF, AC; read-only telemetry confirmed AC online and low load; effective Windows overlay/Energy Saver not OS-readable.&#39;</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="w">  </span><span class="nv">TRAJ_DIST_RS_SOURCE_COMMIT</span><span class="o">=</span><span class="s1">&#39;&lt;commit-or-source-id&gt;&#39;</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="w">  </span>bash<span class="w"> </span>scripts/benchmark/run_benchmark.sh
+</span></code></pre></div>
+<p>Record the conditions and source identity using the environment variables or your own archive notes; the values are written into the provenance JSON and the generated report. Adjust the CPU mask to your host.</p>
+<h3 id="32-what-the-pipeline-does">3.2 What the pipeline does</h3>
+<ol>
+<li>Samples <code>K</code> trajectory pairs from the upstream benchmark pickle into <code>benchmark_output/baseline_trajectories.parquet</code>.</li>
+<li>Times the upstream <code>traj-dist</code> Cython kernels and the pure-Python kernels for the single-pair cases.</li>
+<li>Times the <code>traj-dist-rs</code> 2.0 Python API for the same single-pair cases. The runner uses the required keyword-only <code>distance_type</code> selector on multi-model calls, explicit <code>Metric</code> factories for batch calls and keyword-only <code>pdist</code>/<code>cdist</code> execution options. Upstream call spellings are mapped explicitly in the baseline script.</li>
+<li>Times batch DTW <code>pdist</code>/<code>cdist</code> for 5 trajectories of lengths 10, 100 and 1000, both Euclidean and spherical, on Cython and on Rust sequential/parallel. Spherical fixtures are generated as valid longitude/latitude pairs (longitude <code>[-180, 180]</code>, latitude <code>[-80, 80]</code>).</li>
+<li>Writes result parquet files plus runtime provenance JSON files, then analyzes them and writes <code>mk_docs/docs/performance.md</code> and the three SVG assets.</li>
+</ol>
+<p>The report takes versions and build identity from the loaded packages: the <code>traj-dist-rs</code> distribution/module version, the built extension SHA-256, and the upstream <code>traj-dist</code> baseline distribution versions, plus host/runtime details and any recorded conditions/source commit. It does not infer the measured version from a manifest file.</p>
+<h3 id="33-algorithm-coverage-and-comparability">3.3 Algorithm coverage and comparability</h3>
+<p>Like-for-like cells included in the report's summary table, aggregates, figures and key findings:</p>
+<ul>
+<li><strong>SSPD</strong> (Euclidean), <strong>DTW</strong> (Euclidean and spherical), <strong>Hausdorff</strong> (Euclidean).</li>
+<li><strong>EDR (compat)</strong> via <code>edr_compat_traj_dist</code> on the 2.0 side, mapped to the upstream <code>traj-dist</code> EDR convention. Standard 2.0 EDR has different matching/output semantics and is not compared.</li>
+<li><strong>ERP (compat)</strong> via <code>erp_compat_traj_dist</code> on the 2.0 side, mapped to the upstream <code>traj-dist</code> ERP convention. Standard 2.0 ERP is not compared.</li>
+<li><strong>Discrete Frechet</strong> (Euclidean only; upstream has no spherical variant).</li>
+<li><strong>EDwP</strong> (Euclidean; the Python baseline is from TrajCL and there is no Cython implementation).</li>
+<li><strong>SOWD</strong> (spherical, <code>precision=7</code>): the upstream side uses its Python grid rasterizer plus its Cython kernel (<code>sowd_grid</code> with <code>converted=False</code>); the Python baseline uses the same rasterizer plus the pure-Python kernel. There is no batch comparison because upstream <code>pdist(metric="sowd_grid")</code> raises.</li>
+</ul>
+<p>Changed-semantics cells timed for transparency but excluded from speedup aggregates and figures (listed in their own report section with no speedup ratio):</p>
+<ul>
+<li><strong>LCSS</strong> (Euclidean and spherical): 2.0 matches inclusively (<code>&lt;= eps</code>), while upstream <code>traj-dist</code> uses strict <code>&lt; eps</code>.</li>
+<li><strong>Spherical SSPD and Hausdorff</strong>: 2.0 uses signed minor-arc projection on nonambiguous arcs (the KI-17 numerical change), which can differ from upstream spherical projection. Spherical EDwP shares the changed rule and has no upstream counterpart, so it is not in the timed configuration.</li>
+</ul>
+<p>Excluded or not compared:</p>
+<ul>
+<li><strong>Continuous Fréchet</strong>: upstream's kernel is a known defective approximation, so its runtime does not measure the same computation. <code>traj-dist-rs</code> uses a floating-point free-space solver; see <a href="../known_limitations/#the-continuous-frechet-kernel">Known Limitations</a>.</li>
+<li>Spherical Discrete Frechet and spherical EDwP have no upstream counterpart.</li>
+<li>Batch benchmarks cover DTW only. <code>pdist</code>/<code>cdist</code> for the other algorithms are not part of the external report.</li>
+</ul>
+<h3 id="34-outputs-and-archive-rules">3.4 Outputs and archive rules</h3>
+<p>The script:</p>
+<ul>
+<li>Clears and recreates <code>benchmark_output/</code> in the candidate checkout.</li>
+<li>Writes raw parquet results and provenance JSONs to <code>benchmark_output/</code>:</li>
+<li><code>baseline_trajectories.parquet</code> and its metadata JSON;</li>
+<li><code>traj_dist_cython_benchmark.parquet</code>, <code>traj_dist_python_benchmark.parquet</code>, <code>traj_dist_rs_rust_benchmark.parquet</code>;</li>
+<li><code>traj_dist_cython_batch_benchmark.parquet</code>, <code>traj_dist_rs_rust_batch_benchmark.parquet</code>;</li>
+<li><code>traj_dist_rs_provenance.json</code>, <code>traj_dist_cython_provenance.json</code>, <code>traj_dist_python_provenance.json</code>, <code>traj_dist_rs_batch_provenance.json</code>, <code>traj_dist_cython_batch_provenance.json</code>.</li>
+<li>Overwrites the tracked report and figures:</li>
+<li><code>mk_docs/docs/performance.md</code></li>
+<li><code>mk_docs/docs/assets/benchmark_speedup_readme.svg</code></li>
+<li><code>mk_docs/docs/assets/benchmark_speedup_by_distance.svg</code></li>
+<li><code>mk_docs/docs/assets/benchmark_batch_speedup.svg</code></li>
+</ul>
+<p>Keep raw <code>benchmark_output/</code> data and command/telemetry logs outside the repository (in a unique temporary directory or CI artifact); <code>benchmark_output/</code> is gitignored and not shipped. Review the generated report and figures before committing them. The analyzer prints a README summary snippet to stdout only; it does not modify <code>README.md</code>.</p>
+<p>Because the external script clears <code>benchmark_output/</code> at startup, archive its raw output first if you also want to keep the Scratch stdout there, or run the Scratch harness after the external pipeline.</p>
+<h2 id="4-run-the-scratch-row-loop-benchmark">4. Run the Scratch row-loop benchmark</h2>
+<p>The Scratch harness is a standalone Rust benchmark, independent of the Python comparison pipeline. Run it from the candidate repository root:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="nb">cd</span><span class="w"> </span><span class="s2">&quot;</span><span class="nv">$WORK</span><span class="s2">/traj-dist-rs&quot;</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>mkdir<span class="w"> </span>-p<span class="w"> </span>benchmark_output
+</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>cargo<span class="w"> </span>bench<span class="w"> </span>--bench<span class="w"> </span>row_loop<span class="w"> </span>&gt;<span class="w"> </span>benchmark_output/row_loop_benchmark.txt<span class="w"> </span><span class="m">2</span>&gt;<span class="p">&amp;</span><span class="m">1</span>
+</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="nb">source</span><span class="w"> </span>.venv/bin/activate
+</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="nv">BENCHMARK_CONDITIONS</span><span class="o">=</span><span class="s1">&#39;&lt;same host/power conditions as the run&gt;&#39;</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="nv">TRAJ_DIST_RS_SOURCE_COMMIT</span><span class="o">=</span><span class="s1">&#39;&lt;commit-or-source-id&gt;&#39;</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>python<span class="w"> </span>scripts/benchmark/render_scratch_benchmark.py<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="w">  </span>--command<span class="w"> </span><span class="s1">&#39;cargo bench --bench row_loop&#39;</span>
+</span></code></pre></div>
+<p>To record guest affinity and Rayon thread settings in the provenance, apply the same <code>taskset</code>/<code>RAYON_NUM_THREADS</code> wrapper to both commands, for example:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>taskset<span class="w"> </span>-c<span class="w"> </span><span class="m">2</span>-5<span class="w"> </span>env<span class="w"> </span><span class="nv">RAYON_NUM_THREADS</span><span class="o">=</span><span class="m">4</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">  </span>cargo<span class="w"> </span>bench<span class="w"> </span>--bench<span class="w"> </span>row_loop<span class="w"> </span>&gt;<span class="w"> </span>benchmark_output/row_loop_benchmark.txt<span class="w"> </span><span class="m">2</span>&gt;<span class="p">&amp;</span><span class="m">1</span>
+</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>
+</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>taskset<span class="w"> </span>-c<span class="w"> </span><span class="m">2</span>-5<span class="w"> </span>env<span class="w"> </span><span class="nv">RAYON_NUM_THREADS</span><span class="o">=</span><span class="m">4</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="w">  </span><span class="nv">BENCHMARK_CONDITIONS</span><span class="o">=</span><span class="s1">&#39;Operator-attested Windows Best performance, Energy Saver OFF, AC.&#39;</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="w">  </span><span class="nv">TRAJ_DIST_RS_SOURCE_COMMIT</span><span class="o">=</span><span class="s1">&#39;&lt;commit-or-source-id&gt;&#39;</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="w">  </span>python<span class="w"> </span>scripts/benchmark/render_scratch_benchmark.py<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-9-8"><a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="w">  </span>--command<span class="w"> </span><span class="s1">&#39;taskset -c 2-5 env RAYON_NUM_THREADS=4 cargo bench --bench row_loop&#39;</span>
+</span></code></pre></div>
+<p>What it measures:</p>
+<ul>
+<li>Every supported <code>Metric</code> variant and distance type (22 metrics: ten two-model measures on Euclidean and spherical, continuous Fréchet on Euclidean, and SOWD on spherical), at trajectory lengths 64 (64 rows) and 256 (16 rows): 44 reported cases.</li>
+<li>For each row, the harness computes the same trajectory pair with one caller-owned reused <code>Scratch</code> (<code>Metric::distance_with_scratch</code>) and with fresh per-row state (<code>Metric::distance</code>), asserts bitwise equality of the two results before timing, warms up, then reports median runtimes and the median paired <code>reused / fresh</code> ratio (lower is better).</li>
+<li>It streams plain text to stdout; <code>scripts/benchmark/render_scratch_benchmark.py</code> parses that text and writes the tracked report <code>mk_docs/docs/scratch_benchmark.md</code> with provenance and host/condition details. Raw stdout remains gitignored in <code>benchmark_output/row_loop_benchmark.txt</code>; archive it outside the repository and do not commit it.</li>
+<li>It runs with the default Cargo feature set; no Python extension, network access or external baseline environment is involved.</li>
+</ul>
+<h2 id="5-references">5. References</h2>
+<ul>
+<li>Upstream <code>traj-dist</code>: <a href="https://github.com/bguillouet/traj-dist">https://github.com/bguillouet/traj-dist</a> (the workspace baseline fork includes precision fixes).</li>
+<li><code>traj-dist-rs</code>: <a href="https://github.com/Davidham3/traj-dist-rs">https://github.com/Davidham3/traj-dist-rs</a></li>
+</ul>
+<hr />
+<p><strong>Last Updated</strong>: 2026-12-28</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    <script id="__config" type="application/json">{"base": "..", "features": ["content.code.copy", "navigation.sections"], "search": "../assets/javascripts/workers/search.b8dbb3d2.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.3220b9d7.min.js"></script>
+      
+    
+  </body>
+</html>
