@@ -21,11 +21,15 @@ macro_rules! scalar_pair {
 
 scalar_pair!(
     /// Symmetric segment-path distance. Both trajectories require at least two points.
-    sspd, Sspd, super::sspd::sspd_with_scratch
+    sspd,
+    Sspd,
+    super::sspd::sspd_with_scratch
 );
 scalar_pair!(
     /// Symmetric vertex-to-polyline Hausdorff distance.
-    hausdorff, Hausdorff, super::hausdorff::hausdorff_with_scratch
+    hausdorff,
+    Hausdorff,
+    super::hausdorff::hausdorff_with_scratch
 );
 
 /// Continuous Fréchet distance between planar piecewise-linear paths.
@@ -137,27 +141,44 @@ macro_rules! coordinate_and_cost {
 
 coordinate_and_cost!(
     /// Dynamic Time Warping using Euclidean or great-circle point distances.
-    dtw, dtw_from_cost_matrix, DistanceAlgorithm::Dtw, super::dtw::dtw
+    dtw,
+    dtw_from_cost_matrix,
+    DistanceAlgorithm::Dtw,
+    super::dtw::dtw
 );
 coordinate_and_cost!(
     /// Discrete Fréchet distance using Euclidean or great-circle point distances.
-    discrete_frechet, discrete_frechet_from_cost_matrix, DistanceAlgorithm::DiscreteFrechet, super::discrete_frechet::discrete_frechet
+    discrete_frechet,
+    discrete_frechet_from_cost_matrix,
+    DistanceAlgorithm::DiscreteFrechet,
+    super::discrete_frechet::discrete_frechet
 );
 coordinate_and_cost!(
     /// Normalized Longest Common Subsequence distance (`cost <= eps`). The DP table stores match counts.
-    lcss, lcss_from_cost_matrix, DistanceAlgorithm::Lcss { eps }, super::lcss::lcss, eps
+    lcss,
+    lcss_from_cost_matrix,
+    DistanceAlgorithm::Lcss { eps },
+    super::lcss::lcss,
+    eps
 );
 coordinate_and_cost!(
     /// Raw Edit Distance on Real sequences (equal to the final DP cell).
     /// Both axes must be within `eps` for planar coordinates; spherical uses
     /// Haversine metres. Matrix input matches scalar costs `<= eps`; supply
     /// `max(abs(dx), abs(dy))` cells for planar coordinate equivalence.
-    edr, edr_from_cost_matrix, DistanceAlgorithm::Edr { eps }, super::edr::edr, eps
+    edr,
+    edr_from_cost_matrix,
+    DistanceAlgorithm::Edr { eps },
+    super::edr::edr,
+    eps
 );
 coordinate_and_cost!(
     /// traj-dist compatible EDR (strict threshold, zero boundary, normalized result).
-    edr_compat_traj_dist, edr_compat_traj_dist_from_cost_matrix,
-    DistanceAlgorithm::EdrCompatTrajDist { eps }, super::edr::edr_compat_traj_dist, eps
+    edr_compat_traj_dist,
+    edr_compat_traj_dist_from_cost_matrix,
+    DistanceAlgorithm::EdrCompatTrajDist { eps },
+    super::edr::edr_compat_traj_dist,
+    eps
 );
 
 macro_rules! erp_pair {
@@ -187,10 +208,17 @@ macro_rules! erp_pair {
 
 erp_pair!(
     /// Edit distance with Real Penalty, with cumulative-prefix gap initialization.
-    erp, erp_from_cost_matrix, Erp, super::erp::erp_standard, super::erp::erp_standard_with_distances
+    erp,
+    erp_from_cost_matrix,
+    Erp,
+    super::erp::erp_standard,
+    super::erp::erp_standard_with_distances
 );
 erp_pair!(
     /// traj-dist compatible ERP, with total-sum boundary initialization.
-    erp_compat_traj_dist, erp_compat_traj_dist_from_cost_matrix, ErpCompatTrajDist,
-    super::erp::erp_compat_traj_dist, super::erp::erp_compat_traj_dist_with_distances
+    erp_compat_traj_dist,
+    erp_compat_traj_dist_from_cost_matrix,
+    ErpCompatTrajDist,
+    super::erp::erp_compat_traj_dist,
+    super::erp::erp_compat_traj_dist_with_distances
 );
