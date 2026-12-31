@@ -19,9 +19,21 @@ on:
         description: 'mike version to deploy, e.g. 1.0.0-rc.6 (default: derived from a v* tag, otherwise dev)'
         required: false
         type: string
+      update-aliases:
+        description: 'Force promoting stable/latest aliases for a strict stable X.Y.Z version (maintainer override for historical/rollback deploys)'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
+
+# Serialize writes to gh-pages. GitHub keeps at most one pending run per
+# group, so verify the release tag's docs run actually completed (or dispatch
+# it again explicitly) rather than assuming every queued run executes.
+concurrency:
+  group: deploy-docs-gh-pages
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -80,33 +92,127 @@ jobs:
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
-          git fetch origin gh-pages:gh-pages --force || echo "gh-pages branch does not exist yet"
+          git fetch origin gh-pages:gh-pages --force || echo "::warning::Could not fetch gh-pages (it may not exist yet or the fetch failed); continuing with local/default mike state" >&2
 
       - name: Build and deploy documentation
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          INPUT_UPDATE_ALIASES: ${{ github.event.inputs.update-aliases }}
         run: |
           export PATH="$HOME/.cargo/bin:$PATH"
 
           # Explicit input wins; otherwise fall back to a v* tag; otherwise dev.
-          VERSION="${{ github.event.inputs.version }}"
+          VERSION="$INPUT_VERSION"
           if [ -z "$VERSION" ] && [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             VERSION="${GITHUB_REF#refs/tags/}"
             VERSION="${VERSION#v}"
           fi
 
           cd mk_docs
-          uv run mike list
 
           if [ -n "$VERSION" ]; then
-            echo "Deploying release version: $VERSION"
-            uv run mike deploy --push --branch gh-pages --update-aliases "$VERSION" latest stable
-            uv run mike set-default --push --branch gh-pages latest
+            if ! uv run mike list --json > /tmp/mike-versions.json; then
+              echo "::warning::Could not read deployed mike versions; deploying $VERSION without changing stable/latest" >&2
+              echo "null" > /tmp/mike-versions.json
+            fi
+            PROMOTE=$(VERSION="$VERSION" EVENT_NAME="$EVENT_NAME" INPUT_UPDATE_ALIASES="$INPUT_UPDATE_ALIASES" \
+              uv run python - /tmp/mike-versions.json <<'PY'
+          import json
+          import os
+          import re
+          import sys
+
+          stable_re = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
+          version = os.environ["VERSION"]
+          match = stable_re.fullmatch(version)
+          if not match:
+              print("false")
+              sys.exit(0)
+
+          event_name = os.environ.get("EVENT_NAME", "")
+          input_update_aliases = os.environ.get("INPUT_UPDATE_ALIASES", "")
+          if event_name == "workflow_dispatch" and input_update_aliases == "true":
+              print("true")
+              sys.exit(0)
+
+          if event_name == "push":
+              def warning(message):
+                  print(f"::warning::{message}", file=sys.stderr)
+
+              def opt_out(message):
+                  warning(message + "; deploying the version directory without changing stable/latest")
+                  print("false")
+                  sys.exit(0)
+
+              try:
+                  entries = json.load(open(sys.argv[1], encoding="utf-8"))
+              except Exception as exc:
+                  opt_out(f"Could not parse mike version state ({exc})")
+              if not isinstance(entries, list) or not entries:
+                  opt_out(
+                      "No usable mike version state (use workflow_dispatch with "
+                      "update-aliases=true to bootstrap or roll back)"
+                  )
+              stable_versions = []
+              latest_versions = []
+              for entry in entries:
+                  if not isinstance(entry, dict):
+                      opt_out(f"Invalid mike version entry: {entry!r}")
+                  if "aliases" not in entry:
+                      aliases = []
+                  else:
+                      aliases = entry.get("aliases")
+                  if not isinstance(aliases, list) or not all(
+                      isinstance(alias, str) for alias in aliases
+                  ):
+                      opt_out(f"Invalid mike aliases for {entry!r}")
+                  if len(aliases) != len(set(aliases)):
+                      opt_out(f"Duplicate mike aliases for {entry!r}")
+                  version_name = entry.get("version")
+                  if not isinstance(version_name, str) or not version_name:
+                      opt_out(f"Invalid mike version entry: {entry!r}")
+                  if "stable" in aliases:
+                      stable_versions.append(version_name)
+                  if "latest" in aliases:
+                      latest_versions.append(version_name)
+              if len(stable_versions) != 1:
+                  opt_out(
+                      f"Expected exactly one stable alias, found {stable_versions!r}"
+                  )
+              current = stable_versions[0]
+              if not stable_re.fullmatch(current):
+                  opt_out(f"Current stable alias is not a strict stable version: {current!r}")
+              if len(latest_versions) > 1:
+                  opt_out(f"Multiple latest aliases found: {latest_versions!r}")
+              if latest_versions and latest_versions[0] != current:
+                  opt_out(
+                      f"latest alias points to {latest_versions[0]!r}, not stable {current!r}"
+                  )
+              new_version = tuple(int(x) for x in match.groups())
+              current_version = tuple(int(x) for x in stable_re.fullmatch(current).groups())
+              print("true" if new_version >= current_version else "false")
+              sys.exit(0)
+
+          print("false")
+          PY
+            )
+
+            if [ "$PROMOTE" = "true" ]; then
+              echo "Deploying strict stable docs and promoting stable/latest: $VERSION"
+              uv run mike deploy --push --branch gh-pages --update-aliases "$VERSION" latest stable
+              uv run mike set-default --push --branch gh-pages latest
+            else
+              echo "Deploying docs without changing stable/latest: $VERSION"
+              uv run mike deploy --push --branch gh-pages "$VERSION"
+            fi
           else
             echo "Deploying development version (dev)"
             uv run mike deploy --push --branch gh-pages dev
           fi
 
           echo "--- versions after deploy ---"
-          uv run mike list
+          uv run mike list || echo "::warning::Post-deploy mike list failed" >&2
 
       - name: Sync robots.txt to the gh-pages root
         run: |
