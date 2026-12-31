@@ -50,8 +50,12 @@ crate-type = ["cdylib", "rlib"]
 default = []
 serialize = ["dep:bincode"]
 python-binding = ["pyo3", "pyo3-stub-gen", "pyo3-stub-gen-derive", "numpy", "progress", "serialize"]
-parallel = ["rayon", "num_cpus"]
+parallel = ["rayon"]
 progress = ["indicatif"]
+# Deprecated no-op compatibility feature: num_cpus is no longer a dependency
+# (rayon handles thread counts directly), but older feature sets may still
+# request it explicitly. Keep it accepted without pulling the crate back in.
+num_cpus = []
 
 # The SoA-vs-AoS micro-benchmark is a plain program, not libtest/criterion:
 # `harness = false` makes `cargo bench --bench soa_vs_aos` run it on stable.
@@ -63,16 +67,18 @@ harness = false
 name = "row_loop"
 harness = false
 
+[[bench]]
+name = "rowwise"
+harness = false
+
 [dependencies]
-thiserror = "2"
 bincode = { version = "2", optional = true }
 pyo3 = { version = "0.26", optional = true }
 pyo3-stub-gen = { version = "0.17", optional = true }
 pyo3-stub-gen-derive = { version = "0.17", optional = true }
 numpy = { version = "0.26", optional = true }
 rayon = { version = "1.8", optional = true }
-num_cpus = { version = "1.16", optional = true }
-indicatif = { version = "0.17", features = ["rayon"], optional = true }
+indicatif = { version = "0.17", optional = true }
 
 [dev-dependencies]
 tempfile = "3"
