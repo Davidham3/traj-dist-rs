@@ -4,7 +4,7 @@
 use indicatif::{ProgressBar, ProgressStyle};
 
 #[cfg(feature = "progress")]
-use std::io::IsTerminal;
+use std::io::{IsTerminal, Write};
 
 #[cfg(feature = "progress")]
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -56,30 +56,37 @@ impl ProgressTracker {
             let monitor_stop = Arc::clone(&stop_flag);
             let monitor_label = label.to_string();
 
-            let monitor_handle = std::thread::spawn(move || {
-                while !monitor_stop.load(Ordering::Relaxed) {
-                    std::thread::park_timeout(std::time::Duration::from_secs(10));
-                    if monitor_stop.load(Ordering::Relaxed) {
-                        break;
+            let monitor_handle = std::thread::Builder::new()
+                .name("traj-dist-progress".into())
+                .spawn(move || {
+                    while !monitor_stop.load(Ordering::Relaxed) {
+                        std::thread::park_timeout(std::time::Duration::from_secs(10));
+                        if monitor_stop.load(Ordering::Relaxed) {
+                            break;
+                        }
+                        let current = monitor_counter.load(Ordering::Relaxed);
+                        let percentage = if total > 0 {
+                            (current as f64 / total as f64) * 100.0
+                        } else {
+                            0.0
+                        };
+                        let _ = writeln!(
+                            std::io::stderr(),
+                            "[progress] {}: {}/{} ({:.1}%)",
+                            monitor_label,
+                            current,
+                            total,
+                            percentage
+                        );
                     }
-                    let current = monitor_counter.load(Ordering::Relaxed);
-                    let percentage = if total > 0 {
-                        (current as f64 / total as f64) * 100.0
-                    } else {
-                        0.0
-                    };
-                    eprintln!(
-                        "[progress] {}: {}/{} ({:.1}%)",
-                        monitor_label, current, total, percentage
-                    );
-                }
-            });
+                })
+                .ok();
 
             Self::Logging {
                 counter,
                 total,
                 stop_flag,
-                monitor_handle: Some(monitor_handle),
+                monitor_handle,
             }
         }
     }
@@ -115,7 +122,12 @@ impl ProgressTracker {
                     let _ = handle.join();
                 }
                 let final_count = counter.load(Ordering::Relaxed);
-                eprintln!("[progress] done: {}/{}", final_count, total);
+                let _ = writeln!(
+                    std::io::stderr(),
+                    "[progress] done: {}/{}",
+                    final_count,
+                    total
+                );
             }
         }
     }
