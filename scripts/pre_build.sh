@@ -117,6 +117,10 @@ echo ""
 echo "[9/13] Python integration tests (pytest)..."
 pytest py_tests/
 
+echo ""
+echo "[9b/13] Rowwise benchmark and release validation tooling tests..."
+pytest scripts/benchmark/test_rowwise_benchmark_validation.py scripts/test_release_validation.py -q
+
 # ==========================================
 # Step 10: README Python examples test
 # ==========================================
@@ -143,6 +147,9 @@ python metric_api.py
 echo "  Running parallel_processing.py..."
 python parallel_processing.py
 
+echo "  Running rowwise.py..."
+python rowwise.py
+
 cd ../..
 
 # ==========================================
@@ -159,6 +166,12 @@ cargo run --example batch_computation --features parallel
 
 echo "  Running precomputed_matrix example..."
 cargo run --example precomputed_matrix
+
+echo "  Running rowwise example..."
+cargo run --example rowwise
+
+echo "  Running rowwise example with parallel..."
+cargo run --example rowwise --features parallel
 
 # ==========================================
 # Step 13: Compile-check all Rust examples

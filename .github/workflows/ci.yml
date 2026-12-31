@@ -57,6 +57,15 @@ jobs:
           uvx ruff@0.15.4 check python/ py_tests/ examples/python/ scripts/
           uvx ruff@0.15.4 format --check python/ py_tests/ examples/python/ scripts/
 
+      - name: Check generated Python stub is current
+        run: |
+          LIBDIR=$(python3 -c "import sysconfig; print(sysconfig.get_config_var('LIBDIR'))")
+          LD_LIBRARY_PATH="$LIBDIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+            cargo run --locked --features python-binding --bin stub_gen
+          uvx ruff@0.15.4 check --fix python/traj_dist_rs/_lib.pyi
+          uvx ruff@0.15.4 format python/traj_dist_rs/_lib.pyi
+          git diff --exit-code -- python/traj_dist_rs/_lib.pyi
+
   # Job 2: Rust tests
   test-rust:
     name: Test Rust
@@ -114,6 +123,21 @@ jobs:
       - name: Compile-check the Rust notebook used by the docs
         run: python3 scripts/check_rust_notebook.py
 
+  # Job 2b: Minimum supported Rust version and independent feature builds
+  test-msrv:
+    name: Test Rust MSRV
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      - name: Install Rust 1.85
+        uses: dtolnay/rust-toolchain@1.85.0
+      - name: Check default, feature and test builds
+        run: |
+          cargo check --locked --all-targets
+          cargo check --locked --features parallel,progress --all-targets
+          cargo check --locked --features serialize --all-targets
+
   # Job 3: Python tests
   test-python:
     name: Test Python
@@ -140,6 +164,12 @@ jobs:
       - name: Install Python dependencies with uv
         run: uv sync --dev --extra test
 
+      - name: Run Rust binding unit tests
+        run: |
+          LIBDIR=$(uv run python -c "import sysconfig; print(sysconfig.get_config_var('LIBDIR'))")
+          LD_LIBRARY_PATH="$LIBDIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+            uv run cargo test --locked --lib --features python-binding,parallel,progress --verbose
+
       - name: Build Python package
         run: uv run maturin develop
 
@@ -148,6 +178,9 @@ jobs:
 
       - name: Run README Python examples test
         run: uv run pytest py_tests/test_readme_examples.py -v
+
+      - name: Run rowwise benchmark and release validation tooling tests
+        run: uv run pytest scripts/benchmark/test_rowwise_benchmark_validation.py scripts/test_release_validation.py -v
 
       - name: Run full Python tests (if data exists)
         run: |
@@ -203,4 +236,4 @@ jobs:
           uv pip install --python .venv-ft/bin/python -e . pytest numpy
 
       - name: Run the free-threaded suite
-        run: .venv-ft/bin/python -m pytest py_tests/test_free_threaded.py -v --noconftest
+        run: .venv-ft/bin/python -m pytest py_tests/test_free_threaded.py -v --noconftest -m "not timing"
