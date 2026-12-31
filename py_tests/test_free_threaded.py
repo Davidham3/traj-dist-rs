@@ -77,7 +77,9 @@ import pickle
 import subprocess
 import sys
 import sysconfig
+import threading
 import time
+import weakref
 
 import numpy as np
 import pytest
@@ -455,6 +457,127 @@ class TestConcurrentResultsMatchSequential:
             )
 
 
+class TestRowwise:
+    def test_error_metadata_is_read_only_and_preserves_conversion_cause(self):
+        metric = traj_dist_rs.Metric.dtw(distance_type="euclidean")
+        trajectory = [[0.0, 0.0]]
+        with pytest.raises(traj_dist_rs.RowwiseError) as caught:
+            traj_dist_rs.rowwise([trajectory, []], [trajectory, trajectory], metric)
+
+        error = caught.value
+        assert type(error) is traj_dist_rs.RowwiseError
+        assert traj_dist_rs.RowwiseError.__bases__ == (traj_dist_rs.TrajDistError,)
+        assert isinstance(error, ValueError)
+        assert error.__cause__ is None
+        for name, value in (
+            ("row", 1),
+            ("side", "first"),
+            ("category", "invalid_trajectory"),
+        ):
+            assert getattr(error, name) == value
+            with pytest.raises(AttributeError):
+                setattr(error, name, None)
+            with pytest.raises(AttributeError):
+                delattr(error, name)
+            assert getattr(error, name) == value
+
+        cause = RuntimeError("coordinate conversion failed")
+
+        class BadFloat:
+            def __float__(self):
+                raise cause
+
+        with pytest.raises(traj_dist_rs.RowwiseError) as caught:
+            traj_dist_rs.rowwise(
+                [trajectory, trajectory], [trajectory, [[BadFloat(), 0.0]]], metric
+            )
+        error = caught.value
+        assert (error.row, error.side, error.category) == (1, "second", "conversion")
+        assert error.__cause__ is cause
+
+    @pytest.mark.parametrize("parallel", [False, True])
+    def test_aliased_rows_are_read_only_and_the_owner_is_released(self, parallel):
+        owner = np.array(
+            [
+                [[0.0, 0.0], [1.0, 0.0]],
+                [[0.0, 3.0], [1.0, 3.0]],
+                [[0.0, 7.0], [1.0, 7.0]],
+            ]
+        )
+        first = owner.view()
+        second = [first[1], first[2], first[2]]
+        snapshot = owner.copy()
+        owner_ref = weakref.ref(owner)
+        metric = traj_dist_rs.Metric.dtw(distance_type="euclidean")
+
+        got = traj_dist_rs.rowwise(
+            first, second, metric, parallel=parallel, chunk_size=1
+        )
+        np.testing.assert_array_equal(got, [6.0, 8.0, 0.0])
+        np.testing.assert_array_equal(owner, snapshot)
+
+        # A leaked covering guard would retain its strong reference to the owner.
+        # The Rust arena tests additionally check the rust-numpy write-borrow registry.
+        del first, second, owner
+        assert owner_ref() is None
+
+    def test_list_coordinates_are_copied_before_converting_the_next_row(self):
+        metric = traj_dist_rs.Metric.dtw(distance_type="euclidean")
+        first_row = [[0.0, 0.0]]
+        target = [[3.0, 0.0]]
+
+        class MutatePreviousRow:
+            def __float__(self):
+                first_row[0][0] = 3.0
+                return 1.0
+
+        got = traj_dist_rs.rowwise(
+            [first_row, [[MutatePreviousRow(), 0.0]]], [target, target], metric
+        )
+        # The second conversion really changed the first list.
+        assert first_row == target
+        np.testing.assert_array_equal(got, [3.0, 2.0])
+
+    @needs_overlap
+    @pytest.mark.parametrize(
+        "sowd_scope",
+        [None, "shared", "per_pair"],
+        ids=["dtw", "sowd_shared", "sowd_per_pair"],
+    )
+    def test_shared_metric_and_inputs_match_sequential_bits(self, sowd_scope):
+        if sowd_scope is None:
+            metric = traj_dist_rs.Metric.dtw(distance_type="euclidean")
+            data = np.stack([make_traj(i, 96) for i in range(16)])
+        else:
+            metric = traj_dist_rs.Metric.sowd(precision=6, lattice_scope=sowd_scope)
+            data = np.stack([make_local_traj(i) for i in range(16)])
+        snapshot = data.copy()
+        arrays = list(data)
+        lists = data.tolist()
+        first = arrays + lists
+        second = lists[::-1] + arrays[::-1]
+        reference = traj_dist_rs.rowwise(first, second, metric, parallel=False)
+        # Start one call per worker together without measuring their runtime.
+        ready = threading.Barrier(WORKERS, timeout=30)
+
+        def call(parallel):
+            ready.wait()
+            return traj_dist_rs.rowwise(
+                first, second, metric, parallel=parallel, chunk_size=2
+            )
+
+        flags = [False, True] * (WORKERS // 2)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            for parallel, got in zip(flags, pool.map(call, flags)):
+                np.testing.assert_array_equal(
+                    got.view(np.uint64),
+                    reference.view(np.uint64),
+                    err_msg=f"parallel={parallel}",
+                )
+        np.testing.assert_array_equal(data, snapshot)
+        assert lists == snapshot.tolist()
+
+
 # ---------------------------------------------------------------------------
 # Shared pyclass objects: the surfaces a free-threaded interpreter hands to
 # several threads at once with no GIL to serialise the access.
@@ -623,6 +746,38 @@ class TestSharedPyclassObjects:
 
 
 class TestProgressAndWarningPaths:
+    @needs_overlap
+    def test_rowwise_parallel_progress_matches_without_and_only_uses_stderr(
+        self, trajectories, capfd
+    ):
+        metric = traj_dist_rs.Metric.dtw(distance_type="euclidean")
+        second = trajectories[::-1]
+        reference = traj_dist_rs.rowwise(
+            trajectories, second, metric, parallel=True, chunk_size=2
+        )
+        assert capfd.readouterr() == ("", "")
+
+        def call(_):
+            return traj_dist_rs.rowwise(
+                trajectories,
+                second,
+                metric,
+                parallel=True,
+                show_progress=True,
+                chunk_size=2,
+            )
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+            for got in pool.map(call, range(4)):
+                np.testing.assert_array_equal(
+                    got.view(np.uint64), reference.view(np.uint64)
+                )
+
+        captured = capfd.readouterr()
+        assert captured.out == ""
+        n = len(trajectories)
+        assert captured.err.splitlines().count(f"[progress] done: {n}/{n}") == 4
+
     @needs_overlap
     def test_pdist_with_progress_matches_without(self, trajectories, capfd):
         """``show_progress=True`` with ``parallel=True`` is the one place a Rust
