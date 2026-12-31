@@ -267,14 +267,12 @@ impl ExactInt {
             return Self::zero();
         }
         let mut out = Self::zero();
-        for i in 0..self.len {
+        for (i, &left) in self.limbs[..self.len].iter().enumerate() {
             let mut carry = 0u128;
-            for j in 0..other.len {
+            for (j, &right) in other.limbs[..other.len].iter().enumerate() {
                 let k = i + j;
                 debug_assert!(k < EXACT_LIMBS);
-                let cur = out.limbs[k] as u128
-                    + (self.limbs[i] as u128) * (other.limbs[j] as u128)
-                    + carry;
+                let cur = out.limbs[k] as u128 + (left as u128) * (right as u128) + carry;
                 out.limbs[k] = cur as u64;
                 carry = cur >> 64;
             }
