@@ -7,7 +7,7 @@ use std::{
 use numpy::{
     IxDyn, PyArray2, PyArrayMethods, PyReadonlyArrayDyn, PyUntypedArray, PyUntypedArrayMethods,
 };
-use pyo3::{Bound, PyAny, PyResult, types::PyAnyMethods};
+use pyo3::{Bound, PyAny, PyResult, exceptions::PyMemoryError, types::PyAnyMethods};
 
 use super::types::{PyTrajectoryType, TrajectoryRef, numpy_trajectory};
 
@@ -27,6 +27,17 @@ pub(crate) struct BatchTrajectories<'py> {
 }
 
 impl<'py> BatchTrajectories<'py> {
+    pub(crate) fn try_reserve_rows_and_bases(&mut self, additional: usize) -> PyResult<()> {
+        self.rows.try_reserve(additional).map_err(|err| {
+            PyMemoryError::new_err(format!("cannot allocate trajectory arena rows: {err}"))
+        })?;
+        // Do not size the owner map from the row count: most batches are made
+        // of lists or share a single owner, so reserving one slot per row both
+        // wastes memory and can reject a batch that would otherwise fit. The
+        // map grows fallibly per distinct owner in `try_group` instead.
+        Ok(())
+    }
+
     pub(crate) fn push(&mut self, item: &Bound<'py, PyAny>) -> PyResult<TrajectoryRef<'_>> {
         let row = if item.is_instance_of::<PyUntypedArray>() {
             let array = numpy_trajectory(item)?;
@@ -37,12 +48,28 @@ impl<'py> BatchTrajectories<'py> {
         } else {
             Row::Direct(PyTrajectoryType::try_from(item)?)
         };
+        if self.rows.len() == self.rows.capacity() {
+            self.rows.try_reserve(1).map_err(|err| {
+                PyMemoryError::new_err(format!("cannot grow trajectory arena rows: {err}"))
+            })?;
+        }
         self.rows.push(row);
         Ok(self.view(&self.rows[self.rows.len() - 1]))
     }
 
     pub(crate) fn views(&self) -> impl Iterator<Item = TrajectoryRef<'_>> {
         self.rows.iter().map(|row| self.view(row))
+    }
+
+    pub(crate) fn collect_views(&self, count: usize) -> PyResult<Vec<TrajectoryRef<'_>>> {
+        let mut views = Vec::new();
+        views.try_reserve_exact(count).map_err(|err| {
+            PyMemoryError::new_err(format!(
+                "cannot allocate batch trajectory view table: {err}"
+            ))
+        })?;
+        views.extend(self.views());
+        Ok(views)
     }
 
     fn view<'a>(&'a self, row: &'a Row<'py>) -> TrajectoryRef<'a> {
@@ -100,6 +127,11 @@ impl<'py> BatchTrajectories<'py> {
             return None;
         }
         let id = base.as_ptr() as usize;
+        if !self.bases.contains_key(&id) && self.bases.try_reserve(1).is_err() {
+            // Fall back to the row's own (fallible) borrow rather than
+            // aborting on an infallible HashMap growth.
+            return None;
+        }
         if let Entry::Vacant(entry) = self.bases.entry(id) {
             // No parent is not by itself proof of ownership: a C extension
             // can supply an ndarray over foreign storage without setting base.
@@ -121,6 +153,20 @@ impl<'py> BatchTrajectories<'py> {
             id,
             cells: start..end,
         })
+    }
+}
+
+#[cfg(test)]
+impl BatchTrajectories<'_> {
+    pub(crate) fn covering_guard_count_for_test(&self) -> usize {
+        self.bases.len()
+    }
+}
+
+#[cfg(test)]
+impl TrajectoryRef<'_> {
+    pub(crate) fn data_ptr_for_test(&self) -> *const f64 {
+        self.0.as_ptr()
     }
 }
 
@@ -169,6 +215,35 @@ mod tests {
             drop(batch);
             assert!(
                 items[96]
+                    .cast::<PyArray2<f64>>()
+                    .unwrap()
+                    .try_readwrite()
+                    .is_ok()
+            );
+        });
+    }
+
+    #[test]
+    fn view_table_allocation_failure_is_memory_error_and_releases_guard() {
+        Python::initialize();
+        Python::attach(|py| {
+            let owner = py
+                .eval(
+                    c_str!("__import__('numpy').arange(4., dtype='float64').reshape(2, 2)"),
+                    None,
+                    None,
+                )
+                .unwrap();
+            let mut batch = BatchTrajectories::default();
+            let _ = batch.push(&owner).unwrap();
+            let err = match batch.collect_views(usize::MAX) {
+                Ok(_) => panic!("oversized batch view table allocation unexpectedly succeeded"),
+                Err(err) => err,
+            };
+            assert!(err.is_instance_of::<pyo3::exceptions::PyMemoryError>(py));
+            drop(batch);
+            assert!(
+                owner
                     .cast::<PyArray2<f64>>()
                     .unwrap()
                     .try_readwrite()

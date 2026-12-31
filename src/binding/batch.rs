@@ -8,6 +8,7 @@ use crate::distance::batch::{
 };
 use crate::{DistanceAlgorithm, DistanceType, Metric, TrajectoryLocation};
 use numpy::{PyArray1, PyArray2, PyArrayMethods};
+use pyo3::exceptions::PyMemoryError;
 use pyo3::prelude::*;
 use pyo3_stub_gen::{
     define_stub_info_gatherer, derive::gen_stub_pyclass, derive::gen_stub_pyfunction,
@@ -31,7 +32,7 @@ use pyo3_stub_gen_derive::gen_stub_pymethods;
 pub struct PyMetric {
     // Internally holds a pure Rust Metric
     // This field is invisible to Python, forcing users to use factory methods
-    inner: Metric,
+    pub(super) inner: Metric,
 }
 
 #[cfg(feature = "python-binding")]
@@ -228,10 +229,19 @@ fn build_calculator(algorithm: DistanceAlgorithm, distance_type: &str) -> PyResu
 /// Collect once so cardinality and output allocation can be checked before
 /// conversion, without requiring the input iterable to be repeatable.
 #[cfg(feature = "python-binding")]
-fn collect_trajectory_items<'py>(
+pub(super) fn collect_trajectory_items<'py>(
     trajectories: &Bound<'py, PyAny>,
 ) -> PyResult<Vec<Bound<'py, PyAny>>> {
-    trajectories.try_iter()?.collect::<Result<Vec<_>, _>>()
+    let mut items = Vec::new();
+    for item in trajectories.try_iter()? {
+        if items.len() == items.capacity() {
+            items.try_reserve(1).map_err(|err| {
+                PyMemoryError::new_err(format!("cannot grow trajectory collection buffer: {err}"))
+            })?;
+        }
+        items.push(item?);
+    }
+    Ok(items)
 }
 
 /// Compute pairwise distances between trajectories
@@ -244,7 +254,7 @@ fn collect_trajectory_items<'py>(
 ///
 /// This function assumes that the distance metric is **symmetric**, i.e.,
 /// `distance(A, B) == distance(B, A)`. All standard distance algorithms
-/// in traj-dist-rs (SSPD, DTW, Hausdorff, LCSS, EDR, ERP, Discret Frechet)
+/// in traj-dist-rs (SSPD, DTW, Hausdorff, LCSS, EDR, ERP, Discrete Fréchet)
 /// satisfy this property.
 ///
 /// **Important**: If your distance metric is **asymmetric**, use `cdist` instead
@@ -303,7 +313,7 @@ fn collect_trajectory_items<'py>(
 #[pyfunction(signature = (trajectories, metric, *, parallel=true, show_progress=false))]
 pub fn pdist<'py>(
     py: Python<'py>,
-    #[gen_stub(override_type(type_repr="typing.Iterable[typing.List[typing.List[float]] | numpy.ndarray]", imports=("typing", "numpy")))]
+    #[gen_stub(override_type(type_repr="typing.Iterable[typing.Sequence[typing.Sequence[float]] | numpy.ndarray]", imports=("typing", "numpy")))]
     trajectories: &Bound<'py, PyAny>,
     metric: &PyMetric,
     parallel: bool,
@@ -324,6 +334,7 @@ pub fn pdist<'py>(
     crate::binding::check_batch_output("pdist result", total)?;
 
     let mut batch = BatchTrajectories::default();
+    batch.try_reserve_rows_and_bases(items.len())?;
     let mut lengths = PdistLengths::default();
     for (index, item) in items.iter().enumerate() {
         let trajectory = batch.push(item)?;
@@ -336,7 +347,7 @@ pub fn pdist<'py>(
             )?,
         );
     }
-    let trajectories: Vec<_> = batch.views().collect();
+    let trajectories = batch.collect_views(items.len())?;
 
     // The arena retains the Python guards; detached workers see only slices.
     let metric_inner = metric.inner;
@@ -436,9 +447,9 @@ pub fn pdist<'py>(
 #[pyfunction(signature = (trajectories_a, trajectories_b, metric, *, parallel=true, show_progress=false))]
 pub fn cdist<'py>(
     py: Python<'py>,
-    #[gen_stub(override_type(type_repr="typing.Iterable[typing.List[typing.List[float]] | numpy.ndarray]", imports=("typing", "numpy")))]
+    #[gen_stub(override_type(type_repr="typing.Iterable[typing.Sequence[typing.Sequence[float]] | numpy.ndarray]", imports=("typing", "numpy")))]
     trajectories_a: &Bound<'py, PyAny>,
-    #[gen_stub(override_type(type_repr="typing.Iterable[typing.List[typing.List[float]] | numpy.ndarray]", imports=("typing", "numpy")))]
+    #[gen_stub(override_type(type_repr="typing.Iterable[typing.Sequence[typing.Sequence[float]] | numpy.ndarray]", imports=("typing", "numpy")))]
     trajectories_b: &Bound<'py, PyAny>,
     metric: &PyMetric,
     parallel: bool,
@@ -466,6 +477,11 @@ pub fn cdist<'py>(
     // One arena for both collections: shared owners need only one guard even
     // when the same backing ndarray supplies rows to both sides of the call.
     let mut batch = BatchTrajectories::default();
+    let row_count = items_a
+        .len()
+        .checked_add(items_b.len())
+        .ok_or_else(|| PyMemoryError::new_err("cdist arena row count overflows usize"))?;
+    batch.try_reserve_rows_and_bases(row_count)?;
     let mut max_a = 0;
     let mut max_b = 0;
     for (index, item) in items_a.iter().enumerate() {
@@ -484,7 +500,7 @@ pub fn cdist<'py>(
             TrajectoryLocation::CdistSecond { index },
         )?);
     }
-    let trajectories: Vec<_> = batch.views().collect();
+    let trajectories = batch.collect_views(row_count)?;
     let (trajectories_a, trajectories_b) = trajectories.split_at(items_a.len());
 
     let metric_inner = metric.inner;

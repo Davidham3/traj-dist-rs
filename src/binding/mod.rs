@@ -1,5 +1,7 @@
 pub mod batch;
 
+pub mod rowwise;
+
 pub mod distance;
 
 pub mod sequence;
@@ -70,16 +72,16 @@ pub(crate) fn parse_precision(precision: i64) -> PyResult<usize> {
 /// The bound is deliberately a budget rather than exact accounting: it is
 /// meant to keep a single call from aborting the process, not to reserve
 /// every transient copy a kernel may build on its way out.
-pub(crate) const MAX_DP_MATRIX_BYTES: usize = 4 << 30;
+pub(crate) const MAX_DP_MATRIX_BYTES: u64 = 4 * (1 << 30);
 
 /// Reject a call whose peak `f64` DP tables (`rows x cols`, counting every
 /// table alive at the peak) would exceed [`MAX_DP_MATRIX_BYTES`].
 pub(crate) fn check_matrix_allocation(rows: usize, cols: usize) -> PyResult<()> {
     // Saturating arithmetic keeps the check total: an `usize` overflow in the cell
     // count saturates far above the cap, so the comparison still rejects.
-    let bytes = rows
-        .saturating_mul(cols)
-        .saturating_mul(std::mem::size_of::<f64>());
+    let bytes = (rows as u64)
+        .saturating_mul(cols as u64)
+        .saturating_mul(std::mem::size_of::<f64>() as u64);
     if bytes > MAX_DP_MATRIX_BYTES {
         return Err(TrajDistError::new_err(format!(
             "DP matrix of {rows} x {cols} f64 would need {} bytes, above the {} \
@@ -120,7 +122,7 @@ pub(crate) fn parse_gap_point(g: &[f64]) -> PyResult<[f64; 2]> {
 /// Python session mid-pipeline — exactly what [`check_matrix_allocation`] was
 /// written to avoid.
 pub(crate) fn check_batch_output(what: &str, cells: usize) -> PyResult<()> {
-    let bytes = cells.saturating_mul(std::mem::size_of::<f64>());
+    let bytes = (cells as u64).saturating_mul(std::mem::size_of::<f64>() as u64);
     if bytes > MAX_DP_MATRIX_BYTES {
         return Err(TrajDistError::new_err(format!(
             "{what} of {cells} f64 distances would need {bytes} bytes, above the \
@@ -305,7 +307,11 @@ pub fn __dp_result_from_pickle(
 ) -> PyResult<PyDpResult> {
     // 1 TiB: far above any legitimate DpResult matrix, far below the
     // declarations a hostile payload uses to trigger an allocation abort.
-    let config = bincode::config::standard().with_limit::<{ 1 << 40 }>();
+    #[cfg(target_pointer_width = "64")]
+    const PICKLE_DECODE_LIMIT: usize = 1 << 40;
+    #[cfg(not(target_pointer_width = "64"))]
+    const PICKLE_DECODE_LIMIT: usize = usize::MAX;
+    let config = bincode::config::standard().with_limit::<PICKLE_DECODE_LIMIT>();
     let (dp_result, consumed) = bincode::decode_from_slice(data, config).map_err(|e| {
         pyo3::exceptions::PyRuntimeError::new_err(format!("Deserialization failed: {}", e))
     })?;

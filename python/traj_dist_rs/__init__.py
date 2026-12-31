@@ -2,14 +2,14 @@
 traj-dist-rs: High-performance trajectory distance & similarity measures in Rust with Python bindings.
 
 This package provides efficient implementations of various trajectory distance and similarity algorithms
-including SSPD, DTW, Hausdorff, LCSS, EDR, ERP, Discret Frechet, Frechet, EDwP, and SOWD.
+including SSPD, DTW, Hausdorff, LCSS, EDR, ERP, Discrete Fréchet, Frechet, EDwP, and SOWD.
 
 Trajectory similarity is often measured via trajectory distances such as DTW, LCSS, EDR, ERP, Hausdorff, and Fréchet.
 These algorithms are widely used for trajectory similarity search, clustering, and pattern mining.
 
-All measures except the continuous Frechet distance support both Euclidean (Cartesian) and
-Spherical (Haversine) distance calculations. SOWD is the mirror case: Spherical-only,
-comparing trajectories on a geohash cell lattice in cell-index units.
+Continuous Fréchet is Euclidean-only and SOWD is Spherical-only; all other measures
+support both Euclidean (Cartesian) and Spherical (Haversine) distance calculations.
+SOWD compares trajectories on a geohash cell lattice in cell-index units.
 The underlying algorithms are implemented in Rust, with Python bindings generated using PyO3.
 Where both distance models are available, pass ``distance_type`` explicitly by keyword.
 
@@ -27,7 +27,7 @@ Supported Algorithms:
 - LCSS (Longest Common Subsequence) - Euclidean & Spherical
 - EDR (Edit Distance on Real sequence) - Euclidean & Spherical
 - ERP (Edit distance with Real Penalty) - Euclidean & Spherical
-- Discret Frechet Distance - Euclidean & Spherical
+- Discrete Fréchet Distance - Euclidean & Spherical
 - Frechet Distance (Continuous) - Euclidean only
 - EDwP (Edit Distance with Projections) - Euclidean & Spherical
 - SOWD (Symmetrized One-Way Distance) - Spherical only, geohash lattice, cell-index units
@@ -35,7 +35,13 @@ Supported Algorithms:
 Batch Computation:
 - pdist: Compute pairwise distances within a trajectory collection
 - cdist: Compute distances between two trajectory collections
-- Both support parallel processing and progress bar display
+- rowwise: Compute one distance per aligned pair from two equal-length collections
+- All three support parallel processing and progress display
+
+``RowwiseError`` is a ``TrajDistError`` with the zero-based row, side, and category
+of a row-specific failure. ``Metric.sowd(lattice_scope=...)`` controls whether the
+batch uses a shared lattice (``"auto"`` or ``"shared"``) or the same pair-local
+lattice as standalone ``sowd`` (``"per_pair"``).
 
 Use Cases:
 - Trajectory similarity search and retrieval
@@ -82,6 +88,7 @@ from importlib.metadata import version
 from ._lib import (
     DpResult,
     Metric,
+    RowwiseError,
     TrajDistError,
     cdist,
     discrete_frechet,
@@ -103,6 +110,7 @@ from ._lib import (
     lcss,
     lcss_with_matrix,
     pdist,
+    rowwise,
     sowd,
     sspd,
 )
@@ -132,7 +140,9 @@ __all__ = [
     "sowd",
     "pdist",
     "cdist",
+    "rowwise",
     "Metric",
     "DpResult",
     "TrajDistError",
+    "RowwiseError",
 ]

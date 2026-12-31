@@ -149,7 +149,8 @@ use pyo3::prelude::*;
 #[cfg(feature = "python-binding")]
 #[doc(hidden)]
 pub fn __generate_stubs() -> pyo3_stub_gen::Result<()> {
-    let info = crate::binding::distance::sspd::stub_info()?;
+    let mut info = crate::binding::distance::sspd::stub_info()?;
+    crate::binding::err::fix_rowwise_stub_base(&mut info);
     info.generate()?;
 
     // pyo3-stub-gen indents empty docstring lines. Normalize these on every
@@ -169,9 +170,8 @@ pub fn __generate_stubs() -> pyo3_stub_gen::Result<()> {
 ///
 /// `gil_used = false` is a promise to a free-threaded interpreter that this module is
 /// safe to import with the GIL switched off, so the GIL stays off and the wheel ships
-/// as a supported `cp*t` build. It covers every entry point below, not only the two
-/// batch functions that call `py.detach()`: nothing here mutates a global (the single
-/// flag is `AtomicBool`), NumPy guards stay
+/// as a supported `cp*t` build. It covers every entry point below, including the
+/// batch functions that call `py.detach()`. NumPy guards stay
 /// attached while detached workers borrow only the underlying slices. What the
 /// promise does not buy is isolation from the caller: a call reads input arrays in
 /// place, so writing to them from another thread mid-call changes the answer. That
@@ -185,6 +185,8 @@ fn _lib(py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
         py.get_type::<crate::binding::err::TrajDistError>(),
     )?;
 
+    crate::binding::err::register_rowwise_error(py, m)?;
+
     // Register the DpResult class
     m.add_class::<crate::binding::PyDpResult>()?;
 
@@ -194,6 +196,7 @@ fn _lib(py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
     // Register batch computation functions
     m.add_function(wrap_pyfunction!(crate::binding::batch::pdist, m)?)?;
     m.add_function(wrap_pyfunction!(crate::binding::batch::cdist, m)?)?;
+    m.add_function(wrap_pyfunction!(crate::binding::rowwise::rowwise, m)?)?;
 
     // Register distance functions
     m.add_function(wrap_pyfunction!(crate::binding::distance::sspd::sspd, m)?)?;

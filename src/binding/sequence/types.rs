@@ -3,7 +3,7 @@ use numpy::{
 };
 use pyo3::{
     Bound, PyAny, PyErr,
-    exceptions::PyTypeError,
+    exceptions::{PyMemoryError, PyTypeError},
     ffi,
     types::{PyAnyMethods, PyList, PySequence, PySequenceMethods},
 };
@@ -77,7 +77,11 @@ impl<'a> TryFrom<&Bound<'a, PyAny>> for PyTrajectoryType<'a> {
         if seq.is_instance_of::<PyUntypedArray>() {
             Self::borrow_numpy(numpy_trajectory(seq)?)
         } else if seq.is_instance_of::<PyList>() {
-            let mut points = Vec::with_capacity(seq.len()?);
+            let declared_len = seq.len()?;
+            let mut points: Vec<[f64; 2]> = Vec::new();
+            points.try_reserve_exact(declared_len).map_err(|err| {
+                PyMemoryError::new_err(format!("cannot allocate trajectory point buffer: {err}"))
+            })?;
             for point in seq.try_iter()? {
                 let point = point?;
                 // Use the same protocol check as PyO3's fixed-array extraction.
@@ -93,7 +97,15 @@ impl<'a> TryFrom<&Bound<'a, PyAny>> for PyTrajectoryType<'a> {
                         "expected a point with exactly 2 coordinates, got {len}"
                     )));
                 }
-                points.push([point.get_item(0)?.extract()?, point.get_item(1)?.extract()?]);
+                let coords = [point.get_item(0)?.extract()?, point.get_item(1)?.extract()?];
+                if points.len() == points.capacity() {
+                    points.try_reserve(1).map_err(|err| {
+                        PyMemoryError::new_err(format!(
+                            "cannot grow trajectory point buffer: {err}"
+                        ))
+                    })?;
+                }
+                points.push(coords);
             }
             Ok(Self::Owned(points))
         } else {
