@@ -134,15 +134,51 @@ class Metric:
         Note: Frechet only supports Euclidean distance (not spherical distance).
         """
     @staticmethod
-    def sowd(precision: builtins.int = 7) -> Metric:
+    def sowd(
+        precision: builtins.int = 7,
+        *,
+        lattice_scope: typing.Literal["auto", "shared", "per_pair"] = "auto",
+    ) -> Metric:
         r"""
         SOWD (Symmetrized One-Way Distance) on a geohash-aligned cell lattice.
 
         `precision` is the geohash precision (1..=12); distances are in
         cell-index units, not metres. SOWD grids spherical lon/lat coordinates onto the lattice.
 
-        With `pdist`/`cdist` the whole batch is rasterized onto one shared
-        lattice, so matrix entries stay comparable across the batch.
+        For `pdist`, `cdist`, and `rowwise`, `lattice_scope="auto"` (the
+        default) or `"shared"` uses one lattice across the whole batch.
+        `"per_pair"` uses a separate lattice for each pair, matching the
+        standalone `sowd` for each result.
+        """
+
+class RowwiseError(TrajDistError):
+    r"""
+    A conversion, validation, or computation failure associated with a row.
+    """
+    @property
+    def row(self) -> builtins.int:
+        r"""
+        Zero-based index of the failing row.
+        """
+    @property
+    def side(self) -> typing.Literal["first", "second", "pair"]:
+        r"""
+        The failing side: 'first', 'second', or 'pair'.
+        """
+    @property
+    def category(
+        self,
+    ) -> typing.Literal[
+        "conversion",
+        "invalid_trajectory",
+        "invalid_params",
+        "invalid_matrix",
+        "data_conversion",
+        "non_finite_result",
+        "other",
+    ]:
+        r"""
+        Machine-readable failure category.
         """
 
 class TrajDistError(builtins.ValueError):
@@ -165,8 +201,12 @@ def __dp_result_from_pickle(data: bytes) -> DpResult:
     """
 
 def cdist(
-    trajectories_a: typing.Iterable[typing.List[typing.List[float]] | numpy.ndarray],
-    trajectories_b: typing.Iterable[typing.List[typing.List[float]] | numpy.ndarray],
+    trajectories_a: typing.Iterable[
+        typing.Sequence[typing.Sequence[float]] | numpy.ndarray
+    ],
+    trajectories_b: typing.Iterable[
+        typing.Sequence[typing.Sequence[float]] | numpy.ndarray
+    ],
     metric: Metric,
     *,
     parallel: builtins.bool = True,
@@ -250,16 +290,16 @@ def cdist(
     """
 
 def discrete_frechet(
-    t1: typing.List[typing.List[float]] | numpy.ndarray,
-    t2: typing.List[typing.List[float]] | numpy.ndarray,
+    t1: typing.Sequence[typing.Sequence[float]] | numpy.ndarray,
+    t2: typing.Sequence[typing.Sequence[float]] | numpy.ndarray,
     *,
     distance_type: builtins.str,
     use_full_matrix: builtins.bool = False,
 ) -> DpResult:
     r"""
-    Compute the Discret Frechet distance between two trajectories
+    Compute the Discrete Fréchet distance between two trajectories
 
-    The discret Frechet distance is a measure of similarity between two curves
+    The discrete Fréchet distance is a measure of similarity between two curves
     that takes into account the location and ordering of the points along the curves.
 
     # Arguments
@@ -272,7 +312,7 @@ def discrete_frechet(
 
     # Returns
     * A `DpResult` object with two properties:
-      - `distance`: Discret Frechet distance as f64
+      - `distance`: Discrete Fréchet distance as f64
       - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
 
     # Examples
@@ -294,7 +334,7 @@ def discrete_frechet_with_matrix(
     distance_matrix: numpy.ndarray, use_full_matrix: builtins.bool = False
 ) -> DpResult:
     r"""
-    Compute the Discret Frechet distance using a precomputed distance matrix
+    Compute the Discrete Fréchet distance using a precomputed distance matrix
 
     This function allows you to use a precomputed distance matrix instead of computing
     distances between trajectory points on the fly.
@@ -307,7 +347,7 @@ def discrete_frechet_with_matrix(
 
     # Returns
     * A `DpResult` object with two properties:
-      - `distance`: Discret Frechet distance as f64
+      - `distance`: Discrete Fréchet distance as f64
       - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
 
     # Examples
@@ -332,8 +372,8 @@ def discrete_frechet_with_matrix(
     """
 
 def dtw(
-    t1: typing.List[typing.List[float]] | numpy.ndarray,
-    t2: typing.List[typing.List[float]] | numpy.ndarray,
+    t1: typing.Sequence[typing.Sequence[float]] | numpy.ndarray,
+    t2: typing.Sequence[typing.Sequence[float]] | numpy.ndarray,
     *,
     distance_type: builtins.str,
     use_full_matrix: builtins.bool = False,
@@ -422,8 +462,8 @@ def dtw_with_matrix(
     """
 
 def edr(
-    t1: typing.List[typing.List[float]] | numpy.ndarray,
-    t2: typing.List[typing.List[float]] | numpy.ndarray,
+    t1: typing.Sequence[typing.Sequence[float]] | numpy.ndarray,
+    t2: typing.Sequence[typing.Sequence[float]] | numpy.ndarray,
     eps: builtins.float,
     *,
     distance_type: builtins.str,
@@ -468,8 +508,8 @@ def edr(
     """
 
 def edr_compat_traj_dist(
-    t1: typing.List[typing.List[float]] | numpy.ndarray,
-    t2: typing.List[typing.List[float]] | numpy.ndarray,
+    t1: typing.Sequence[typing.Sequence[float]] | numpy.ndarray,
+    t2: typing.Sequence[typing.Sequence[float]] | numpy.ndarray,
     eps: builtins.float,
     *,
     distance_type: builtins.str,
@@ -576,8 +616,8 @@ def edr_with_matrix(
     """
 
 def edwp(
-    t1: typing.List[typing.List[float]] | numpy.ndarray,
-    t2: typing.List[typing.List[float]] | numpy.ndarray,
+    t1: typing.Sequence[typing.Sequence[float]] | numpy.ndarray,
+    t2: typing.Sequence[typing.Sequence[float]] | numpy.ndarray,
     *,
     distance_type: builtins.str,
     use_full_matrix: builtins.bool = False,
@@ -632,8 +672,8 @@ def edwp(
     """
 
 def erp(
-    t1: typing.List[typing.List[float]] | numpy.ndarray,
-    t2: typing.List[typing.List[float]] | numpy.ndarray,
+    t1: typing.Sequence[typing.Sequence[float]] | numpy.ndarray,
+    t2: typing.Sequence[typing.Sequence[float]] | numpy.ndarray,
     g: typing.Sequence[builtins.float],
     *,
     distance_type: builtins.str,
@@ -681,8 +721,8 @@ def erp(
     """
 
 def erp_compat_traj_dist(
-    t1: typing.List[typing.List[float]] | numpy.ndarray,
-    t2: typing.List[typing.List[float]] | numpy.ndarray,
+    t1: typing.Sequence[typing.Sequence[float]] | numpy.ndarray,
+    t2: typing.Sequence[typing.Sequence[float]] | numpy.ndarray,
     g: typing.Sequence[builtins.float],
     *,
     distance_type: builtins.str,
@@ -837,8 +877,8 @@ def erp_with_matrix(
     """
 
 def frechet(
-    t1: typing.List[typing.List[float]] | numpy.ndarray,
-    t2: typing.List[typing.List[float]] | numpy.ndarray,
+    t1: typing.Sequence[typing.Sequence[float]] | numpy.ndarray,
+    t2: typing.Sequence[typing.Sequence[float]] | numpy.ndarray,
 ) -> builtins.float:
     r"""
     Compute the exact continuous Frechet distance between two trajectories
@@ -887,8 +927,8 @@ def frechet(
     """
 
 def hausdorff(
-    t1: typing.List[typing.List[float]] | numpy.ndarray,
-    t2: typing.List[typing.List[float]] | numpy.ndarray,
+    t1: typing.Sequence[typing.Sequence[float]] | numpy.ndarray,
+    t2: typing.Sequence[typing.Sequence[float]] | numpy.ndarray,
     *,
     distance_type: builtins.str,
 ) -> builtins.float:
@@ -919,8 +959,8 @@ def hausdorff(
     """
 
 def is_frechet_distance_at_most(
-    t1: typing.List[typing.List[float]] | numpy.ndarray,
-    t2: typing.List[typing.List[float]] | numpy.ndarray,
+    t1: typing.Sequence[typing.Sequence[float]] | numpy.ndarray,
+    t2: typing.Sequence[typing.Sequence[float]] | numpy.ndarray,
     eps: builtins.float,
 ) -> builtins.bool:
     r"""
@@ -954,8 +994,8 @@ def is_frechet_distance_at_most(
     """
 
 def lcss(
-    t1: typing.List[typing.List[float]] | numpy.ndarray,
-    t2: typing.List[typing.List[float]] | numpy.ndarray,
+    t1: typing.Sequence[typing.Sequence[float]] | numpy.ndarray,
+    t2: typing.Sequence[typing.Sequence[float]] | numpy.ndarray,
     eps: builtins.float,
     *,
     distance_type: builtins.str,
@@ -1040,7 +1080,9 @@ def lcss_with_matrix(
     """
 
 def pdist(
-    trajectories: typing.Iterable[typing.List[typing.List[float]] | numpy.ndarray],
+    trajectories: typing.Iterable[
+        typing.Sequence[typing.Sequence[float]] | numpy.ndarray
+    ],
     metric: Metric,
     *,
     parallel: builtins.bool = True,
@@ -1057,7 +1099,7 @@ def pdist(
 
     This function assumes that the distance metric is **symmetric**, i.e.,
     `distance(A, B) == distance(B, A)`. All standard distance algorithms
-    in traj-dist-rs (SSPD, DTW, Hausdorff, LCSS, EDR, ERP, Discret Frechet)
+    in traj-dist-rs (SSPD, DTW, Hausdorff, LCSS, EDR, ERP, Discrete Fréchet)
     satisfy this property.
 
     **Important**: If your distance metric is **asymmetric**, use `cdist` instead
@@ -1113,9 +1155,41 @@ def pdist(
     ```
     """
 
+def rowwise(
+    trajectories_a: typing.Iterable[
+        typing.Sequence[typing.Sequence[float]] | numpy.ndarray
+    ],
+    trajectories_b: typing.Iterable[
+        typing.Sequence[typing.Sequence[float]] | numpy.ndarray
+    ],
+    metric: Metric,
+    *,
+    parallel: builtins.bool = True,
+    show_progress: builtins.bool = False,
+    chunk_size: int | None = None,
+) -> numpy.typing.NDArray[numpy.float64]:
+    r"""
+    Compute one distance per aligned pair, in row order, as a 1D float64 array.
+
+    Each iterable is consumed once and must yield the same nonzero number of
+    trajectories. Do not pass the same one-shot generator as both arguments.
+    Lists are copied. NumPy arrays are borrowed: do not mutate or resize an
+    input array or its backing storage during the call.
+
+    `chunk_size` is the maximum number of rows per parallel work chunk;
+    `None` selects it automatically and values above the row count are clamped.
+    A supplied value must be a positive Python int that fits in Rust's `usize`,
+    even in serial mode. Booleans and other non-integers are rejected.
+    `show_progress` displays progress on stderr.
+
+    Row-specific failures raise `RowwiseError`. Conversion and validation run
+    in row order, first side before second. If multiple rows fail in parallel
+    computation, any observed failure may be reported. No partial result is returned.
+    """
+
 def sowd(
-    t1: typing.List[typing.List[float]] | numpy.ndarray,
-    t2: typing.List[typing.List[float]] | numpy.ndarray,
+    t1: typing.Sequence[typing.Sequence[float]] | numpy.ndarray,
+    t2: typing.Sequence[typing.Sequence[float]] | numpy.ndarray,
     precision: builtins.int = 7,
 ) -> builtins.float:
     r"""
@@ -1164,8 +1238,8 @@ def sowd(
     """
 
 def sspd(
-    t1: typing.List[typing.List[float]] | numpy.ndarray,
-    t2: typing.List[typing.List[float]] | numpy.ndarray,
+    t1: typing.Sequence[typing.Sequence[float]] | numpy.ndarray,
+    t2: typing.Sequence[typing.Sequence[float]] | numpy.ndarray,
     *,
     distance_type: builtins.str,
 ) -> builtins.float:

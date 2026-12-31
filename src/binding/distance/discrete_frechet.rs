@@ -4,9 +4,9 @@ use crate::binding::sequence::types::PyTrajectoryType;
 use pyo3::prelude::*;
 use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 
-/// Compute the Discret Frechet distance between two trajectories
+/// Compute the Discrete Fréchet distance between two trajectories
 ///
-/// The discret Frechet distance is a measure of similarity between two curves
+/// The discrete Fréchet distance is a measure of similarity between two curves
 /// that takes into account the location and ordering of the points along the curves.
 ///
 /// # Arguments
@@ -19,7 +19,7 @@ use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 ///
 /// # Returns
 /// * A `DpResult` object with two properties:
-///   - `distance`: Discret Frechet distance as f64
+///   - `distance`: Discrete Fréchet distance as f64
 ///   - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
 ///
 /// # Examples
@@ -38,9 +38,9 @@ use pyo3_stub_gen::{define_stub_info_gatherer, derive::gen_stub_pyfunction};
 #[gen_stub_pyfunction]
 #[pyfunction(signature = (t1, t2, *, distance_type, use_full_matrix=false))]
 pub fn discrete_frechet(
-    #[gen_stub(override_type(type_repr="typing.List[typing.List[float]] | numpy.ndarray", imports=("typing", "numpy")))]
+    #[gen_stub(override_type(type_repr="typing.Sequence[typing.Sequence[float]] | numpy.ndarray", imports=("typing", "numpy")))]
     t1: &Bound<'_, PyAny>,
-    #[gen_stub(override_type(type_repr="typing.List[typing.List[float]] | numpy.ndarray", imports=("typing", "numpy")))]
+    #[gen_stub(override_type(type_repr="typing.Sequence[typing.Sequence[float]] | numpy.ndarray", imports=("typing", "numpy")))]
     t2: &Bound<'_, PyAny>,
     distance_type: &str,
     use_full_matrix: bool,
@@ -68,7 +68,7 @@ pub fn discrete_frechet(
     Ok(PyDpResult { inner: result })
 }
 
-/// Compute the Discret Frechet distance using a precomputed distance matrix
+/// Compute the Discrete Fréchet distance using a precomputed distance matrix
 ///
 /// This function allows you to use a precomputed distance matrix instead of computing
 /// distances between trajectory points on the fly.
@@ -81,7 +81,7 @@ pub fn discrete_frechet(
 ///
 /// # Returns
 /// * A `DpResult` object with two properties:
-///   - `distance`: Discret Frechet distance as f64
+///   - `distance`: Discrete Fréchet distance as f64
 ///   - `matrix`: flat row-major numpy array of length (n0+1)*(n1+1) if use_full_matrix=True, else None
 ///
 /// # Examples
