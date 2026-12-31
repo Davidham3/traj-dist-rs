@@ -2,7 +2,7 @@
 
 ## Capability matrix
 
-The names below are direct calls and Python `Metric` factories; all are available through Rust `Metric` and both batch APIs. Each row describes the returned **scalar**. See [Known Limitations](known_limitations.md) for validation and numerical limits.
+The names below are direct calls and Python `Metric` factories. All are available through Rust `Metric` and the three batch APIs (`pdist`, `cdist`, `rowwise`). Each row describes the returned **scalar**. See [Known Limitations](known_limitations.md) for validation and numerical limits.
 
 | Measure | Geometry | Parameters and output | Definition or library convention |
 |---|---|---|---|
@@ -16,7 +16,7 @@ The names below are direct calls and Python `Metric` factories; all are availabl
 | `erp_compat_traj_dist` | Euclidean, spherical | Explicit gap coordinate `g`; unnormalized distance cost | Upstream convention: initialization uses whole-trajectory gap totals on the corresponding borders instead of cumulative prefixes. |
 | `discrete_frechet` | Euclidean, spherical | Distance units | Eiter–Mannila-style discrete Fréchet: minimize the largest vertex-link cost on a monotone coupling. |
 | `frechet` | Euclidean only | Distance units; optional decision threshold in coordinate units | Continuous Fréchet of polygonal curves with monotone traversal (Alt–Godau free-space formulation). The implementation searches in floating-point; the public threshold operation has a separate [precision contract](known_limitations.md#the-continuous-frechet-kernel). |
-| `edwp` | Euclidean, spherical | Unnormalized distance cost | Edit Distance with Projections: projection insertion and length-weighted replacement; spherical is this library's great-circle extension. Both stationary sides return the point separation. |
+| `edwp` | Euclidean, spherical | Unnormalized distance cost | Edit Distance with Projections: projection insertion and length-weighted replacement; spherical is this library's great-circle extension. Exact row/column score ties use a deterministic trajectory order (length, then coordinate sequence) so swapping inputs keeps the same score. Both stationary sides return the point separation. |
 | `sowd` | Spherical only | Geohash `precision` in `1..=12` (Python default 7); cell-index units | Grid SOWD: mean nearest-cell Euclidean distance in index space, averaged over both directions. A revisited cell contributes again. |
 
 ## Distance models and coordinate assumptions
@@ -39,7 +39,18 @@ Rust requests the table via `DpOutput::WithMatrix`; Python uses `use_full_matrix
 
 ## SOWD: what it measures and where it diverges
 
-The pair API rasterizes two trajectories onto a geohash-aligned lattice built from their joint extents. The batch API rasterizes **all** trajectories onto one shared lattice. Extents can affect the grid walk, so a pairwise score need not equal its batch cell. Cell-index units depend on the lattice and precision; do not compare values across precisions or interpret them as metres. Single-point paths are allowed. There is no public directional OWD, manual grid reuse, or preconverted-cell interface in 2.0.
+SOWD rasterizes trajectories onto a geohash-aligned lattice built from their extents. Configure `SowdLatticeScope` with Rust `Metric::sowd` or use Python `Metric.sowd(precision=7, *, lattice_scope="auto")` with `"auto"`, `"shared"` or `"per_pair"`.
+
+| Entry point | `Auto` (default) | `Shared` | `PerPair` |
+|---|---|---|---|
+| Standalone `sowd` / single-pair Rust `Metric::distance` | Pair's joint lattice | Same pair lattice | Same pair lattice |
+| `pdist` | One lattice for the collection | Same shared lattice | One lattice per `i < j` pair |
+| `cdist` | One lattice across both collections | Same shared lattice | One lattice per output cell |
+| `rowwise` | One lattice across both collections | Same shared lattice, independent of chunks | One lattice per aligned pair |
+
+Standalone `sowd` takes no scope option. Extents affect the grid walk, so `PerPair` matches standalone SOWD but may differ from `Shared`. With the same inputs and shared lattice, `rowwise` matches the diagonal of `cdist`. Cell-index units depend on the lattice and precision; do not compare across precisions or interpret them as metres. Single-point paths are allowed. There is no public directional OWD, manual grid reuse, or preconverted-cell interface. See [SOWD limits](known_limitations.md#comparing-sowd-lattice-scores).
+
+Rasterization uses half-open cell membership: a vertex exactly on an internal grid line belongs to the lower cell on each axis, and each segment starts from its own endpoint's cell. The traversal walks from the start cell to the end cell in 4-connected steps, advancing only toward the endpoint on each axis, so its length is `1 + |dx| + |dy|` cells. For a canonical increasing-longitude direction, a corner crossing advances X then Y on positive slopes and Y then X on negative slopes; a robust orientation predicate with exact fallback distinguishes exact collinear corners from near-corner crossings, and reversing the segment reverses the path exactly. Consecutive duplicate points contribute no segment, and a segment lying on an internal grid line stays on that row or column. This is a deliberate correction to the upstream port for boundary-aligned and collinear-vertex inputs; ordinary interior paths retain the upstream grid walk.
 
 ## Correctness evidence and its scope
 
@@ -55,13 +66,18 @@ The files below are in the repository's [`tests/`](https://github.com/Davidham3/
 | ERP | `matrix_return.rs` (`erp_prefix_deletion_costs_the_explicit_gap_distance`): a deletion costs the specified point-to-gap distance, with hand-derived prefix totals; checks coordinate and precomputed calls. |
 | Discrete Fréchet | `algorithms.rs` (`test_discrete_frechet_integer_grid_regression`): fixed integer-grid case distinguishes the allowed coupling; `matrix_return.rs` checks DP values. |
 | Continuous Fréchet | `frechet_properties.rs`: independent arc-length mesh reachability away from the threshold envelope, plus the continuous ≤ discrete invariant. `frechet_decision.rs`: hand-derived distance 10 for the apex counterexample, analytical endpoint, parallel-curve and tent bounds, extreme scales and explicit uncertainty. |
-| EDwP | `algorithms.rs` and `spherical_short_arcs.rs`: an equatorial insertion with shared endpoints reduces to the independently determined apex-to-foot distance, including a metre-scale arc; planar DP cells are checked in `matrix_return.rs`. |
-| SOWD | `sowd.rs`: explicit raster paths and mean-of-min cell distances, including hand-built lattices, not just upstream outputs. |
+| EDwP | `algorithms.rs` and `spherical_short_arcs.rs`: an equatorial insertion with shared endpoints reduces to the independently determined apex-to-foot distance, including a metre-scale arc; planar DP cells are checked in `matrix_return.rs`; an exact equal-length row/column tie checks full, rolling, scratch, `cdist` and `rowwise` symmetry. |
+| SOWD | `sowd.rs`: explicit raster paths, half-open boundary ownership, robust exact-collinear corner orientation, reversal consistency and mean-of-min cell distances, including hand-built lattices, not just upstream outputs. |
 
 Paper references for the audited definitions: Besse et al., [Review and Perspective for Distance-Based Trajectory Clustering](https://arxiv.org/abs/1508.04904), Definition 15 (SSPD), and Chen et al., [Robust and Fast Similarity Search for Moving Object Trajectories](https://cse.hkust.edu.hk/~leichen/pub/05/sigmod05.pdf), Definitions 1–2 (planar EDR). The standard EDR corpus uses a separate reference DP; its spherical comparisons use the vector-angle formula, not production Haversine. The zero-threshold LCSS corpus uses an independent matching-index approach.
+
+Batch regression checks use the same coordinate inputs on both sides of each comparison:
+
+- `tests/rowwise_core.rs` checks all non-SOWD metrics against aligned single-pair results bit for bit and pins validation order, row/side and late pair failures. `tests/rowwise_chunking.rs` checks chunk and execution invariance, feature fallback and progress. `py_tests/test_rowwise.py` checks the NumPy result contract, conversion/validation precedence, exception chaining and getter-only error fields; `py_tests/test_free_threaded.py` exercises concurrent read-only calls.
+- `tests/rowwise_sowd.rs` and `py_tests/test_rowwise_sowd.py` pin a two-row precision-1 fixture: `Auto`/`Shared` returns `[1.0, 0.0]` and matches the `cdist` diagonal; `PerPair` returns `[0.0, 0.0]` and matches standalone `sowd`. The Rust tests also exercise singleton paths, exact geographic bounds, input permutations, chunk invariance and row-specific coordinate errors. `tests/sowd_scope.rs` checks single-pair and `pdist`/`cdist` scope behavior, including legacy defaults and per-pair scalar parity.
 
 The named compat variants use the upstream recurrences intentionally. The vendored Cython samples and SOWD golden corpus are **compatibility** evidence, not independent paper oracles. The [upstream migration guide](migrating_from_traj_dist.md) explains known divergences.
 
 ## Performance benchmarks
 
-The [Performance Benchmark Report](performance.md) compares the 2.0 Rust implementation with upstream `traj-dist` on like-for-like cells and separates changed-semantics rows from speedup aggregates. The [Scratch benchmark](scratch_benchmark.md) measures reused per-row buffers in Rust, and the [Benchmark Reproduction Guide](benchmark_guide.md) documents how to reproduce both harnesses on an isolated setup. See [Known Limitations](known_limitations.md) for the spherical projection and continuous Fréchet precision contracts.
+The [Performance Benchmark Report](performance.md) compares the 2.0 Rust implementation with upstream `traj-dist` on like-for-like cells and separates changed-semantics rows from speedup aggregates. The [Scratch benchmark](scratch_benchmark.md) measures reused per-row buffers in Rust, and the [Benchmark Reproduction Guide](benchmark_guide.md) covers both 2.0 harnesses and the separate 2.1 aligned-row benchmarks. See [Known Limitations](known_limitations.md) for the spherical projection and continuous Fréchet precision contracts.
