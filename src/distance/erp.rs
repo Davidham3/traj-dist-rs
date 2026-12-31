@@ -20,7 +20,11 @@
 //! - Time complexity: O(n*m) where n and m are the lengths of the two trajectories
 //! - Space complexity:
 //!   - O(n*m) when using full matrix (use_full_matrix=true)
-//!   - O(min(n,m)) when using optimized 2-row matrix (use_full_matrix=false, default)
+//!   - O(m) for the rolling DP rows when using the optimized two-row matrix
+//!     (use_full_matrix=false, default), where m is the second trajectory length
+//!   - Total auxiliary space in rolling mode is O(n+m): ERP precomputes the gap
+//!     distances for every point of both trajectories, and spherical mode also
+//!     caches both trajectories' trig values
 
 use crate::distance::base::{DistanceCalculator, TrajectoryCalculator};
 use crate::distance::distance_type::DistanceType;

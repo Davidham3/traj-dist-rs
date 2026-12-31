@@ -30,7 +30,10 @@
 //! - Time complexity: O(n*m) where n and m are the lengths of the two trajectories
 //! - Space complexity:
 //!   - O(n*m) when using full matrix (use_full_matrix=true)
-//!   - O(min(n,m)) when using optimized 2-row matrix (use_full_matrix=false, default)
+//!   - O(m) for the rolling DP rows when using the optimized two-row matrix
+//!     (use_full_matrix=false, default), where m is the second trajectory length
+//!   - Total auxiliary space in rolling mode is O(n+m) when spherical
+//!     trajectory caches (or other per-trajectory precomputation) are active
 
 use crate::distance::base::DistanceCalculator;
 use crate::distance::distance_type::DistanceType;
