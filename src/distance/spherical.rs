@@ -68,6 +68,10 @@ fn clamp_domain(x: f64, lo: f64, hi: f64) -> f64 {
 /// # Example
 ///
 pub struct SphericalTrajectoryCache {
+    /// Raw longitude in degrees (preserves sub-ulp differences before scaling)
+    lng_deg: Vec<f64>,
+    /// Raw latitude in degrees
+    lat_deg: Vec<f64>,
     /// Longitude in radians
     lng_rad: Vec<f64>,
     /// Latitude in radians
@@ -79,6 +83,8 @@ pub struct SphericalTrajectoryCache {
 impl SphericalTrajectoryCache {
     pub(crate) fn new() -> Self {
         Self {
+            lng_deg: Vec::new(),
+            lat_deg: Vec::new(),
             lng_rad: Vec::new(),
             lat_rad: Vec::new(),
             cos_lat: Vec::new(),
@@ -91,23 +97,33 @@ impl SphericalTrajectoryCache {
         T::Coord: AsCoord,
     {
         let n = traj.len();
+        self.lng_deg.clear();
+        self.lat_deg.clear();
         self.lng_rad.clear();
         self.lat_rad.clear();
         self.cos_lat.clear();
+        self.lng_deg.reserve(n);
+        self.lat_deg.reserve(n);
         self.lng_rad.reserve(n);
         self.lat_rad.reserve(n);
         self.cos_lat.reserve(n);
 
         for i in 0..n {
             let p = traj.get(i);
-            let lat_r = RAD * p.y();
-            self.lng_rad.push(RAD * p.x());
+            let lon_deg = p.x();
+            let lat_deg = p.y();
+            let lat_r = RAD * lat_deg;
+            self.lng_deg.push(lon_deg);
+            self.lat_deg.push(lat_deg);
+            self.lng_rad.push(RAD * lon_deg);
             self.lat_rad.push(lat_r);
             self.cos_lat.push(lat_r.cos());
         }
     }
 
     pub(crate) fn release_capacity(&mut self) {
+        self.lng_deg = Vec::new();
+        self.lat_deg = Vec::new();
         self.lng_rad = Vec::new();
         self.lat_rad = Vec::new();
         self.cos_lat = Vec::new();
@@ -149,17 +165,87 @@ pub fn great_circle_distance_cached(
     cache2: &SphericalTrajectoryCache,
     j: usize,
 ) -> f64 {
-    let lat1 = cache1.lat_rad[i];
-    let lon1 = cache1.lng_rad[i];
-    let lat2 = cache2.lat_rad[j];
-    let lon2 = cache2.lng_rad[j];
+    let lat1 = cache1.lat_deg[i];
+    let lon1 = cache1.lng_deg[i];
+    let lat2 = cache2.lat_deg[j];
+    let lon2 = cache2.lng_deg[j];
+    haversine_distance_degrees(lat1, lon1, cache1.cos_lat[i], lat2, lon2, cache2.cos_lat[j])
+}
 
-    let dlat = lat2 - lat1;
-    let dlon = lon2 - lon1;
+/// Reduce a finite longitude in degrees into `[-180, 180)` using exact
+/// periodic adjustments once the remainder is in range. Ordinary longitudes
+/// already inside `[-180, 180)` are returned unchanged, preserving adjacent
+/// f64 differences; this is only for coordinates whose raw difference cannot
+/// be formed without overflowing.
+#[inline]
+pub(crate) fn normalize_longitude_degrees(x: f64) -> f64 {
+    if (-180.0..180.0).contains(&x) {
+        return x;
+    }
+    let x = x % 360.0;
+    if x >= 180.0 {
+        x - 360.0
+    } else if x < -180.0 {
+        x + 360.0
+    } else {
+        x
+    }
+}
+
+/// Degree-domain longitude difference with a periodic fallback for finite
+/// inputs whose subtraction overflows (`-1e308` to `1e308`). Non-finite
+/// operands keep the ordinary arithmetic result so NaN/infinity propagation
+/// is unchanged.
+#[inline]
+fn longitude_difference_degrees(lon1: f64, lon2: f64) -> f64 {
+    let diff = lon2 - lon1;
+    if diff.is_finite() || !lon1.is_finite() || !lon2.is_finite() {
+        return diff;
+    }
+    normalize_longitude_degrees(lon2) - normalize_longitude_degrees(lon1)
+}
+
+/// Compute the great circle distance between two raw degree pairs with
+/// precomputed cosines. Exact physical aliases (same point, ±180° longitude
+/// difference, or either pole at the same latitude) return exact zero, and
+/// differences are formed in degrees before scaling so adjacent f64 values do
+/// not collapse to the same radian value.
+#[inline]
+fn haversine_distance_degrees(
+    lat1: f64,
+    lon1: f64,
+    cos_lat1: f64,
+    lat2: f64,
+    lon2: f64,
+    cos_lat2: f64,
+) -> f64 {
+    if lat1 == lat2 && (lat1.abs() == 90.0 || lon1 == lon2) {
+        return 0.0;
+    }
+    // Only the exact degree-domain alias (±180°) collapses to zero. Do not
+    // normalize a rounded difference of 360°: coordinates adjacent to ±180°
+    // can subtract to exactly 360.0 in f64 despite denoting distinct points.
+    let alias_antimeridian = (lon1 == -180.0 && lon2 == 180.0) || (lon1 == 180.0 && lon2 == -180.0);
+    let dlon_deg = if alias_antimeridian {
+        0.0
+    } else {
+        longitude_difference_degrees(lon1, lon2)
+    };
+    let dlat = RAD * (lat2 - lat1);
+    let dlon = RAD * dlon_deg;
     let sin_dlat_half = (dlat * 0.5).sin();
     let sin_dlon_half = (dlon * 0.5).sin();
-    let a = sin_dlat_half * sin_dlat_half
-        + cache1.cos_lat[i] * cache2.cos_lat[j] * sin_dlon_half * sin_dlon_half;
+    let a = sin_dlat_half * sin_dlat_half + cos_lat1 * cos_lat2 * sin_dlon_half * sin_dlon_half;
+    if a < f64::MIN_POSITIVE && (dlat != 0.0 || dlon != 0.0) {
+        // Squaring tiny half-angle sines can underflow to zero or a subnormal
+        // with few significant bits while the separation itself is
+        // representable. Compute sqrt(a) via hypot so genuinely moving
+        // microscopic paths stay distinguishable.
+        let x = (dlat * 0.5).sin();
+        let y = (dlon * 0.5).sin() * (cos_lat1 * cos_lat2).max(0.0).sqrt();
+        let s = x.hypot(y);
+        return R * 2.0 * s.asin();
+    }
     let a = clamp_domain(a, 0.0, 1.0);
     let c = 2.0 * a.sqrt().atan2((1.0 - a).sqrt());
     R * c
@@ -173,17 +259,17 @@ pub fn great_circle_distance<C: AsCoord, D: AsCoord>(p1: &C, p2: &D) -> f64 {
     let lon1 = p1.x();
     let lat2: f64 = p2.y();
     let lon2 = p2.x();
-
-    let dlat = RAD * (lat2 - lat1);
-    let dlon = RAD * (lon2 - lon1);
-    let sin_dlat_half = (dlat * 0.5).sin();
-    let sin_dlon_half = (dlon * 0.5).sin();
-    let cos_lat1 = (RAD * lat1).cos();
-    let cos_lat2 = (RAD * lat2).cos();
-    let a = sin_dlat_half * sin_dlat_half + cos_lat1 * cos_lat2 * sin_dlon_half * sin_dlon_half;
-    let a = clamp_domain(a, 0.0, 1.0);
-    let c = 2.0 * a.sqrt().atan2((1.0 - a).sqrt());
-    R * c
+    if lat1 == lat2 && (lat1.abs() == 90.0 || lon1 == lon2) {
+        return 0.0;
+    }
+    haversine_distance_degrees(
+        lat1,
+        lon1,
+        (RAD * lat1).cos(),
+        lat2,
+        lon2,
+        (RAD * lat2).cos(),
+    )
 }
 
 #[derive(Clone, Copy)]
@@ -249,8 +335,14 @@ fn arc_foot(
     d23: f64,
     d12: f64,
 ) -> Option<ArcFoot> {
+    if d12 == 0.0 {
+        // A zero-length arc (including physical aliases) has no direction;
+        // callers treat the path as its single endpoint (returning the
+        // nearest endpoint distance) rather than projecting onto a bearing.
+        return None;
+    }
     let sin_lat = a.lat.sin();
-    let coincident = d12 == 0.0 || (a.lat == b.lat && a.lon == b.lon);
+    let coincident = a.lat == b.lat && a.lon == b.lon;
     let antipodal = d12 == std::f64::consts::PI * R
         || (a.lat == -b.lat && ((b.lon - a.lon) * 0.5).sin().abs() == 1.0);
     if coincident || antipodal {
@@ -305,6 +397,10 @@ pub(crate) fn point_to_path_simple<C: AsCoord>(p1: &C, p2: &C, p3: &C) -> f64 {
     if d13 == 0.0 || d23 == 0.0 {
         return 0.0;
     }
+    if d12 == 0.0 {
+        // Degenerate arc: distance to the path is the distance to its point.
+        return d13.min(d23);
+    }
     arc_foot(
         ArcPoint::from_coord(p1),
         ArcPoint::from_coord(p2),
@@ -324,7 +420,7 @@ pub(crate) fn point_to_path_simple<C: AsCoord>(p1: &C, p2: &C, p3: &C) -> f64 {
 ///
 /// An exterior foot selects the nearer endpoint. A degenerate (zero-length)
 /// arc has no direction and projects to `p3` itself, matching the Euclidean
-/// kernel's `l2 == 0` branch.
+/// kernel's `dx == 0 && dy == 0` branch.
 ///
 /// Note this projection uses the plain `t < 0 || t > 1` clamp semantics: like
 /// the Euclidean EDwP kernel (unlike the point-to-segment kernel behind SSPD
@@ -340,7 +436,8 @@ pub fn project_point_to_segment_spherical<C: AsCoord, D: AsCoord, E: AsCoord>(
 
     if d12 == 0.0 {
         // Degenerate arc: no direction to project against (matches the
-        // Euclidean kernel's l2 == 0 branch, which returns the point itself).
+        // Euclidean kernel's dx == 0 && dy == 0 branch, which returns the
+        // point itself rather than keying on the squared length).
         return [p3.x(), p3.y()];
     }
 
@@ -390,6 +487,11 @@ pub(crate) fn point_to_path_cached(
     // component can give a small residual after normalizing the tangent.
     if d_ik == 0.0 || d_jk == 0.0 {
         return 0.0;
+    }
+    if d_ij == 0.0 {
+        // A zero-length arc is a single point; do not feed it through the
+        // bearing/cosine ratio, which is undefined without a direction.
+        return d_ik.min(d_jk);
     }
     arc_foot(
         ArcPoint::from_cache(cache1, i),
@@ -561,6 +663,67 @@ mod tests {
         let cache2 = SphericalTrajectoryCache::from_trajectory(&traj2);
         assert!(great_circle_distance_cached(&cache1, 0, &cache2, 0).is_nan());
         assert!(great_circle_distance_cached(&cache1, 1, &cache2, 1).is_nan());
+    }
+
+    #[test]
+    fn test_huge_finite_longitudes_are_finite_and_cached_matches_uncached() {
+        let lons = [
+            -1e308,
+            -1e300,
+            -180.0,
+            0.0,
+            180.0,
+            1e300,
+            1e308,
+            f64::MAX,
+            f64::MIN,
+        ];
+        let traj: Vec<[f64; 2]> = lons.iter().map(|&lon| [lon, 0.0]).collect();
+        let cache = SphericalTrajectoryCache::from_trajectory(&traj);
+        let half_circumference = std::f64::consts::PI * R;
+        for i in 0..traj.len() {
+            for j in 0..traj.len() {
+                let uncached = great_circle_distance(&traj[i], &traj[j]);
+                let cached = great_circle_distance_cached(&cache, i, &cache, j);
+                assert!(
+                    uncached.is_finite() && !uncached.is_nan(),
+                    "uncached({}, {}) = {uncached}",
+                    traj[i][0],
+                    traj[j][0]
+                );
+                assert!(
+                    cached.is_finite() && !cached.is_nan(),
+                    "cached({}, {}) = {cached}",
+                    traj[i][0],
+                    traj[j][0]
+                );
+                assert!(
+                    (0.0..=half_circumference + 1.0).contains(&uncached),
+                    "distance out of range: {uncached}"
+                );
+                assert_eq!(uncached.to_bits(), cached.to_bits());
+            }
+        }
+    }
+
+    #[test]
+    fn test_subnormal_haversine_argument_stays_accurate() {
+        let lon2 = 1e-158;
+        let dlon = RAD * lon2;
+        let a = (dlon * 0.5).sin().powi(2);
+        assert!(
+            a > 0.0 && a < f64::MIN_POSITIVE,
+            "fixture must produce a subnormal a, got {a:e}"
+        );
+        let expected = R * dlon;
+        for (p1, p2) in [([0.0, 0.0], [lon2, 0.0]), ([0.0, 0.0], [0.0, lon2])] {
+            let d = great_circle_distance(&p1, &p2);
+            let rel = (d - expected).abs() / expected;
+            assert!(
+                d > 0.0 && rel < 1e-12,
+                "{p1:?} -> {p2:?}: got {d:e}, expected {expected:e}, rel {rel:e}"
+            );
+        }
     }
 
     /// Random finite coordinates must never produce `NaN`, whatever the shape:

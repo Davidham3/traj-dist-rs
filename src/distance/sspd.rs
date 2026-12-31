@@ -89,16 +89,50 @@ where
     let l_probes = probes.len();
     let l_path = path.len();
     let mut sum = 0.0;
+    let mut overflowed = false;
     for i in 0..l_probes {
-        sum += point_to_trajectory(
+        let dist = point_to_trajectory(
             &probes.get(i),
             path,
             &table[i * l_path..(i + 1) * l_path],
             path_seg,
             l_path,
         );
+        let next = sum + dist;
+        if !next.is_finite() {
+            overflowed = true;
+            break;
+        }
+        sum = next;
     }
-    sum / l_probes as f64
+    if !overflowed {
+        return sum / l_probes as f64;
+    }
+    // The final mean is representable even when an intermediate sum grows
+    // past f64::MAX. Use an incremental mean on the overflow-only path so
+    // ordinary inputs keep their original bit-exact result.
+    let mut mean = 0.0;
+    for i in 0..l_probes {
+        let dist = point_to_trajectory(
+            &probes.get(i),
+            path,
+            &table[i * l_path..(i + 1) * l_path],
+            path_seg,
+            l_path,
+        );
+        mean += (dist - mean) / (i + 1) as f64;
+    }
+    mean
+}
+
+#[inline]
+fn symmetric_mean(a: f64, b: f64) -> f64 {
+    let sum = a + b;
+    if sum.is_finite() {
+        sum / 2.0
+    } else {
+        a * 0.5 + b * 0.5
+    }
 }
 
 /// Great-circle distances from every point of `probes` to every point of `path`,
@@ -133,28 +167,54 @@ fn spd_from_tables_spherical(
     table: &[f64],
     path_seg: &[f64],
 ) -> f64 {
-    let l_path = path.len();
     let l_probes = probes.len();
     let mut sum = 0.0;
+    let mut overflowed = false;
     for j in 0..l_probes {
-        let mut dist_j0 = f64::MAX;
-        for i in 0..(l_path - 1) {
-            let dist = point_to_path_cached(
-                path,
-                i,
-                path,
-                i + 1,
-                probes,
-                j,
-                table[i * l_probes + j],
-                table[(i + 1) * l_probes + j],
-                path_seg[i],
-            );
-            dist_j0 = dist_j0.min(dist);
+        let dist_j0 = spherical_probe_distance(path, probes, table, path_seg, j);
+        let next = sum + dist_j0;
+        if !next.is_finite() {
+            overflowed = true;
+            break;
         }
-        sum += dist_j0;
+        sum = next;
     }
-    sum / l_probes as f64
+    if !overflowed {
+        return sum / l_probes as f64;
+    }
+    let mut mean = 0.0;
+    for j in 0..l_probes {
+        let dist_j0 = spherical_probe_distance(path, probes, table, path_seg, j);
+        mean += (dist_j0 - mean) / (j + 1) as f64;
+    }
+    mean
+}
+
+fn spherical_probe_distance(
+    path: &SphericalTrajectoryCache,
+    probes: &SphericalTrajectoryCache,
+    table: &[f64],
+    path_seg: &[f64],
+    j: usize,
+) -> f64 {
+    let l_path = path.len();
+    let l_probes = probes.len();
+    let mut dist_j0 = f64::MAX;
+    for i in 0..(l_path - 1) {
+        let dist = point_to_path_cached(
+            path,
+            i,
+            path,
+            i + 1,
+            probes,
+            j,
+            table[i * l_probes + j],
+            table[(i + 1) * l_probes + j],
+            path_seg[i],
+        );
+        dist_j0 = dist_j0.min(dist);
+    }
+    dist_j0
 }
 
 #[cfg(test)]
@@ -219,7 +279,7 @@ where
             let spd1 = spd_from_tables_euclidean(t1, t2, table_12, t2_seg);
             let spd2 = spd_from_tables_euclidean(t2, t1, table_21, t1_seg);
 
-            (spd1 + spd2) / 2.0
+            symmetric_mean(spd1, spd2)
         }
         DistanceType::Spherical => {
             let Scratch {
@@ -253,7 +313,7 @@ where
             // definition. Note: the original traj-dist library returned the sum
             // here (a known bug, see upstream PR bguillouet/traj-dist#23); we
             // intentionally diverge from that behavior.
-            (dist1 + dist2) / 2.0
+            symmetric_mean(dist1, dist2)
         }
     }
 }

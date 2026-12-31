@@ -160,24 +160,23 @@ fn spherical_edwp_does_not_treat_rounded_longitude_difference_as_stationary() {
 }
 
 #[test]
-fn edwp_reports_underflow_instead_of_treating_moving_paths_as_stationary() {
+fn edwp_preserves_tiny_moving_paths_without_underflow() {
     let fixed = [[0.0, 0.0]; 2];
     let moving = [[0.0, 0.0], [1e-200, 0.0]];
     let mut scratch = Scratch::new();
     for model in [Euclidean, Spherical] {
         for output in [DistanceOnly, WithMatrix] {
-            let result = edwp(&fixed, &moving, model, output);
+            let result = edwp(&fixed, &moving, model, output).unwrap();
             assert!(
-                matches!(result, Err(TrajDistError::NonFiniteResult(_))),
+                result.distance.is_finite() && result.distance > 0.0,
                 "{model:?}/{output:?}: {result:?}"
             );
         }
         let metric = Metric::new(DistanceAlgorithm::Edwp, model).unwrap();
-        let result = metric.distance_with_scratch(&mut scratch, &fixed, &moving);
-        assert!(
-            matches!(result, Err(TrajDistError::NonFiniteResult(_))),
-            "{model:?}: {result:?}"
-        );
+        let distance = metric
+            .distance_with_scratch(&mut scratch, &fixed, &moving)
+            .unwrap();
+        assert!(distance.is_finite() && distance > 0.0, "{model:?}");
         assert_eq!(
             metric
                 .distance_with_scratch(&mut scratch, &fixed, &fixed)
