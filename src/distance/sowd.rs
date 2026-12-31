@@ -61,6 +61,286 @@ fn push_cell(path: &mut CellPath, cell: [i64; 2]) -> Result<(), TrajDistError> {
     Ok(())
 }
 
+/// Sign of `orient2d(from, corner, to)`:
+/// `(corner.x - from.x) * (to.y - from.y) - (corner.y - from.y) * (to.x - from.x)`.
+///
+/// The common case is decided by a rounded evaluation plus Shewchuk's
+/// orientation error bound. When the rounded result is inside that bound (or
+/// an operation underflowed/overflowed), the sign is recomputed exactly over
+/// the binary values of the inputs, so exact collinear corners and one-ulp
+/// near-corner cases are distinguished without an epsilon.
+fn orient2d_sign(from: (f64, f64), corner: (f64, f64), to: (f64, f64)) -> Option<i8> {
+    if !from.0.is_finite()
+        || !from.1.is_finite()
+        || !corner.0.is_finite()
+        || !corner.1.is_finite()
+        || !to.0.is_finite()
+        || !to.1.is_finite()
+    {
+        return None;
+    }
+    let detleft = (corner.0 - from.0) * (to.1 - from.1);
+    let detright = (corner.1 - from.1) * (to.0 - from.0);
+    if !detleft.is_finite() || !detright.is_finite() {
+        return orient2d_exact_sign(from, corner, to);
+    }
+    // These bounds are deliberately more conservative than Shewchuk's
+    // ccwerrboundA (which uses eps = 2^-53) and include an absolute floor so
+    // subnormal products always take the exact path.
+    const ERRBOUND: f64 = (3.0 + 16.0 * f64::EPSILON) * f64::EPSILON;
+    const ABS_FLOOR: f64 = 16.0 * f64::MIN_POSITIVE;
+    let detsum = if detleft > 0.0 {
+        if detright <= 0.0 {
+            return Some(1);
+        }
+        detleft + detright
+    } else if detleft < 0.0 {
+        if detright >= 0.0 {
+            return Some(-1);
+        }
+        -detleft - detright
+    } else {
+        return orient2d_exact_sign(from, corner, to);
+    };
+    let det = detleft - detright;
+    if det.is_finite() && det.abs() > ERRBOUND * detsum + ABS_FLOOR {
+        return Some(if det > 0.0 { 1 } else { -1 });
+    }
+    orient2d_exact_sign(from, corner, to)
+}
+
+/// Maximum limb count needed for the exact orientation determinant of any
+/// finite `f64` coordinates: the exponent span of `f64` is 2098 bits, so a
+/// coordinate difference needs at most 33 limbs and its product 66 limbs.
+const EXACT_LIMBS: usize = 72;
+
+#[derive(Clone, Copy)]
+struct ExactInt {
+    limbs: [u64; EXACT_LIMBS],
+    len: usize,
+    neg: bool,
+}
+
+impl ExactInt {
+    fn zero() -> Self {
+        Self {
+            limbs: [0; EXACT_LIMBS],
+            len: 0,
+            neg: false,
+        }
+    }
+
+    fn normalize(&mut self) {
+        while self.len > 0 && self.limbs[self.len - 1] == 0 {
+            self.len -= 1;
+        }
+        if self.len == 0 {
+            self.neg = false;
+        }
+    }
+
+    fn is_zero(&self) -> bool {
+        self.len == 0
+    }
+
+    /// Exact binary value of a finite `f64`, scaled by `2^-e0`.
+    fn from_f64_scaled(x: f64, e0: i32) -> Self {
+        let bits = x.to_bits();
+        let exp_bits = ((bits >> 52) & 0x7ff) as i32;
+        let frac = bits & ((1u64 << 52) - 1);
+        let (mantissa, exp) = if exp_bits == 0 {
+            (frac, -1074)
+        } else {
+            (frac | (1u64 << 52), exp_bits - 1023 - 52)
+        };
+        if mantissa == 0 {
+            return Self::zero();
+        }
+        let shift = (exp - e0) as usize;
+        let word = shift / 64;
+        let bit = shift % 64;
+        let mut out = Self::zero();
+        debug_assert!(word + 2 <= EXACT_LIMBS);
+        out.limbs[word] = mantissa << bit;
+        if bit != 0 {
+            out.limbs[word + 1] = mantissa >> (64 - bit);
+            out.len = word + 2;
+        } else {
+            out.len = word + 1;
+        }
+        out.neg = (bits >> 63) != 0;
+        out.normalize();
+        out
+    }
+
+    fn cmp_abs(&self, other: &Self) -> std::cmp::Ordering {
+        if self.len != other.len {
+            return self.len.cmp(&other.len);
+        }
+        for i in (0..self.len).rev() {
+            match self.limbs[i].cmp(&other.limbs[i]) {
+                std::cmp::Ordering::Equal => {}
+                order => return order,
+            }
+        }
+        std::cmp::Ordering::Equal
+    }
+
+    fn add_abs(&self, other: &Self) -> Self {
+        let max_len = self.len.max(other.len);
+        let mut out = Self::zero();
+        let mut carry = 0u128;
+        for i in 0..max_len {
+            let a = if i < self.len { self.limbs[i] } else { 0 };
+            let b = if i < other.len { other.limbs[i] } else { 0 };
+            let sum = a as u128 + b as u128 + carry;
+            if i < EXACT_LIMBS {
+                out.limbs[i] = sum as u64;
+            }
+            carry = sum >> 64;
+        }
+        out.len = max_len;
+        if carry != 0 {
+            debug_assert!(max_len < EXACT_LIMBS);
+            out.limbs[max_len] = carry as u64;
+            out.len = max_len + 1;
+        }
+        out
+    }
+
+    fn sub_abs(&self, other: &Self) -> Self {
+        debug_assert!(self.cmp_abs(other) != std::cmp::Ordering::Less);
+        let mut out = Self::zero();
+        let mut borrow = 0u64;
+        for i in 0..self.len {
+            let a = self.limbs[i];
+            let b = if i < other.len { other.limbs[i] } else { 0 };
+            let (d1, b1) = a.overflowing_sub(b);
+            let (d2, b2) = d1.overflowing_sub(borrow);
+            out.limbs[i] = d2;
+            borrow = if b1 || b2 { 1 } else { 0 };
+        }
+        debug_assert_eq!(borrow, 0);
+        out.len = self.len;
+        out.normalize();
+        out
+    }
+
+    fn add_signed(&self, other: &Self) -> Self {
+        if self.is_zero() {
+            return *other;
+        }
+        if other.is_zero() {
+            return *self;
+        }
+        if self.neg == other.neg {
+            let mut out = self.add_abs(other);
+            out.neg = self.neg;
+            out.normalize();
+            return out;
+        }
+        match self.cmp_abs(other) {
+            std::cmp::Ordering::Greater => {
+                let mut out = self.sub_abs(other);
+                out.neg = self.neg;
+                out
+            }
+            std::cmp::Ordering::Less => {
+                let mut out = other.sub_abs(self);
+                out.neg = other.neg;
+                out
+            }
+            std::cmp::Ordering::Equal => Self::zero(),
+        }
+    }
+
+    fn sub_signed(&self, other: &Self) -> Self {
+        let mut negated = *other;
+        if !negated.is_zero() {
+            negated.neg = !negated.neg;
+        }
+        self.add_signed(&negated)
+    }
+
+    fn mul(&self, other: &Self) -> Self {
+        if self.is_zero() || other.is_zero() {
+            return Self::zero();
+        }
+        let mut out = Self::zero();
+        for i in 0..self.len {
+            let mut carry = 0u128;
+            for j in 0..other.len {
+                let k = i + j;
+                debug_assert!(k < EXACT_LIMBS);
+                let cur = out.limbs[k] as u128
+                    + (self.limbs[i] as u128) * (other.limbs[j] as u128)
+                    + carry;
+                out.limbs[k] = cur as u64;
+                carry = cur >> 64;
+            }
+            let mut k = i + other.len;
+            while carry != 0 {
+                debug_assert!(k < EXACT_LIMBS);
+                let cur = out.limbs[k] as u128 + carry;
+                out.limbs[k] = cur as u64;
+                carry = cur >> 64;
+                k += 1;
+            }
+        }
+        out.len = (self.len + other.len).min(EXACT_LIMBS);
+        out.neg = self.neg != other.neg;
+        out.normalize();
+        out
+    }
+}
+
+fn orient2d_exact_sign(from: (f64, f64), corner: (f64, f64), to: (f64, f64)) -> Option<i8> {
+    let values = [from.0, from.1, corner.0, corner.1, to.0, to.1];
+    for &value in &values {
+        if !value.is_finite() {
+            return None;
+        }
+    }
+    let mut e0: Option<i32> = None;
+    for &value in &values {
+        if value == 0.0 {
+            continue;
+        }
+        let bits = value.to_bits();
+        let exp_bits = ((bits >> 52) & 0x7ff) as i32;
+        let exp = if exp_bits == 0 {
+            -1074
+        } else {
+            exp_bits - 1023 - 52
+        };
+        e0 = Some(match e0 {
+            Some(current) => current.min(exp),
+            None => exp,
+        });
+    }
+    let Some(e0) = e0 else {
+        return Some(0);
+    };
+    let fx = ExactInt::from_f64_scaled(from.0, e0);
+    let fy = ExactInt::from_f64_scaled(from.1, e0);
+    let gx = ExactInt::from_f64_scaled(corner.0, e0);
+    let gy = ExactInt::from_f64_scaled(corner.1, e0);
+    let tx = ExactInt::from_f64_scaled(to.0, e0);
+    let ty = ExactInt::from_f64_scaled(to.1, e0);
+    let p = gx.sub_signed(&fx);
+    let q = ty.sub_signed(&fy);
+    let r = gy.sub_signed(&fy);
+    let s = tx.sub_signed(&fx);
+    let det = p.mul(&q).sub_signed(&r.mul(&s));
+    Some(if det.is_zero() {
+        0
+    } else if det.neg {
+        -1
+    } else {
+        1
+    })
+}
+
 /// Geohash-aligned lattice shared by all trajectories of one grid conversion.
 ///
 /// Mirrors `traj_dist.pydist.linecell.trajectory_set_grid`: the boundary arrays
@@ -71,9 +351,6 @@ fn push_cell(path: &mut CellPath, cell: [i64; 2]) -> Result<(), TrajDistError> {
 pub(crate) struct Lattice {
     lons_all: Boundaries,
     lats_all: Boundaries,
-    /// Half-width of the top-right reference cell.
-    dlat: f64,
-    dlon: f64,
 }
 
 /// Virtual `arange`: keep exactly the original boundary values without
@@ -114,11 +391,6 @@ fn last_lt(arr: &Boundaries, x: f64) -> usize {
     arr.partition_point(|b| b < x).saturating_sub(1)
 }
 
-fn first_gt(arr: &Boundaries, x: f64) -> usize {
-    arr.partition_point(|b| b <= x)
-        .min(arr.len.saturating_sub(1))
-}
-
 fn boundary_at(arr: &Boundaries, i: usize) -> f64 {
     if i < arr.len {
         arr.at(i)
@@ -152,6 +424,13 @@ impl Extrema {
         self.max_lon = self.max_lon.max(x);
         self.max_lat = self.max_lat.max(y);
     }
+
+    fn observe_trajectory<T: CoordSequence>(&mut self, traj: &T) {
+        for i in 0..traj.len() {
+            let p = traj.get(i);
+            self.observe(p.x(), p.y());
+        }
+    }
 }
 
 impl Lattice {
@@ -159,8 +438,6 @@ impl Lattice {
         Self {
             lons_all: Boundaries::default(),
             lats_all: Boundaries::default(),
-            dlat: 0.0,
-            dlon: 0.0,
         }
     }
 
@@ -184,10 +461,7 @@ impl Lattice {
     ) -> Result<(), TrajDistError> {
         let mut extrema = Extrema::new();
         for traj in trajs {
-            for i in 0..traj.len() {
-                let p = traj.get(i);
-                extrema.observe(p.x(), p.y());
-            }
+            extrema.observe_trajectory(traj);
         }
         self.fill_from_extrema(extrema, precision)
     }
@@ -201,14 +475,8 @@ impl Lattice {
         precision: usize,
     ) -> Result<(), TrajDistError> {
         let mut extrema = Extrema::new();
-        for i in 0..t1.len() {
-            let p = t1.get(i);
-            extrema.observe(p.x(), p.y());
-        }
-        for i in 0..t2.len() {
-            let p = t2.get(i);
-            extrema.observe(p.x(), p.y());
-        }
+        extrema.observe_trajectory(t1);
+        extrema.observe_trajectory(t2);
         self.fill_from_extrema(extrema, precision)
     }
 
@@ -257,8 +525,6 @@ impl Lattice {
 
         // Upstream: lats_all/lons_all start at the bottom-left cell's lower edge
         // but step with the top-right cell's widths (Python rebinds dlat/dlon).
-        self.dlat = dlat;
-        self.dlon = dlon;
         self.lats_all = Boundaries::new(ble_center.1 - dlat, tre_center.1 + 3.0 * dlat, 2.0 * dlat);
         self.lons_all = Boundaries::new(ble_center.0 - dlon, tre_center.0 + 3.0 * dlon, 2.0 * dlon);
         Ok(())
@@ -273,198 +539,127 @@ impl Lattice {
         ]
     }
 
-    /// Rasterize a segment walking the dominant longitude axis
-    /// (upstream `linecell_lons_bigger_step`, line-for-line).
+    /// Rasterize a segment walk (retained test shim; both axes use the same
+    /// start/end-cell traversal).
     #[cfg(test)]
     fn segment_lons_major(
         &self,
         p_from: (f64, f64),
         p_to: (f64, f64),
-        cell_start: [i64; 2],
+        _cell_start: [i64; 2],
     ) -> Vec<[i64; 2]> {
         let mut cell = Vec::new();
-        self.segment_lons_major_into(p_from, p_to, cell_start, &mut cell)
+        self.rasterize_segment_into(p_from, p_to, &mut cell)
             .unwrap();
         cell
     }
 
-    fn segment_lons_major_into(
-        &self,
-        p_from: (f64, f64),
-        p_to: (f64, f64),
-        cell_start: [i64; 2],
-        cell: &mut Vec<[i64; 2]>,
-    ) -> Result<(), TrajDistError> {
-        let (mut a, mut b) = (p_from, p_to);
-        let reverse = b.1 < a.1;
-        if reverse {
-            std::mem::swap(&mut a, &mut b);
-        }
-        // latitudes: the traversal axis keeps y non-decreasing.
-        let lats_a = last_lt(&self.lats_all, a.1);
-        let lats_end = first_gt(&self.lats_all, b.1).max(lats_a + 1);
-        let nlats = (lats_end - lats_a) as i64 - 1;
-        // longitudes: monotone in one direction, recorded as a step sign.
-        let (step, ls, le): (i64, usize, usize) = if a.0 < b.0 {
-            (
-                1,
-                last_lt(&self.lons_all, a.0),
-                first_gt(&self.lons_all, b.0),
-            )
-        } else {
-            (
-                -1,
-                last_lt(&self.lons_all, b.0),
-                first_gt(&self.lons_all, a.0),
-            )
-        };
-        let le = le.max(ls + 1);
-        let nlons = (le - ls) as i64 - 1;
-
-        let xs_count = le.saturating_sub(ls + 1);
-        cell.clear();
-        // At least one cell per major-axis crossing, plus the first cell.
-        // Reserve this lower bound before rasterization; minor-axis steps can
-        // grow the buffer fallibly without pessimistically doubling it.
-        let min_cells = xs_count.saturating_add(1);
-        if cell.capacity() < min_cells {
-            reserve_path(cell, min_cells)?;
-        }
-        if !reverse {
-            push_cell(cell, cell_start)?;
-        } else {
-            let sx = if step == 1 {
-                cell_start[0] - nlons
-            } else {
-                cell_start[0] + nlons
-            };
-            push_cell(cell, [sx, cell_start[1] - nlats])?;
-        }
-
-        // Interior vertical boundaries in traversal order.
-        let mut idx_lat = 0usize; // index into the upstream lats slice
-        for k in 0..xs_count {
-            let ix = if step == 1 { ls + 1 + k } else { le - 1 - k };
-            let bx = boundary_at(&self.lons_all, ix);
-            // Intersection of the segment with the vertical line x = bx
-            // (upstream computes it with Shapely; same arithmetic).
-            let py = a.1 + (bx - a.0) * (b.1 - a.1) / (b.0 - a.0);
-            let lat_next = boundary_at(&self.lats_all, lats_a + idx_lat + 1);
-            let last = *cell.last().unwrap();
-            if py < lat_next {
-                push_cell(cell, [last[0] + step, last[1]])?;
-            } else {
-                push_cell(cell, [last[0], last[1] + 1])?;
-                let moved = *cell.last().unwrap();
-                push_cell(cell, [moved[0] + step, moved[1]])?;
-                idx_lat += 1;
-            }
-        }
-        if b.1 > boundary_at(&self.lats_all, lats_a + idx_lat + 1) {
-            let last = *cell.last().unwrap();
-            push_cell(cell, [last[0], last[1] + 1])?;
-        }
-        if reverse {
-            cell.reverse();
-        }
-        Ok(())
-    }
-
-    /// Rasterize a segment walking the dominant latitude axis
-    /// (upstream `linecell_lats_bigger_step`, line-for-line).
+    /// Rasterize a segment walk (retained test shim; both axes use the same
+    /// start/end-cell traversal).
     #[cfg(test)]
     fn segment_lats_major(
         &self,
         p_from: (f64, f64),
         p_to: (f64, f64),
-        cell_start: [i64; 2],
+        _cell_start: [i64; 2],
     ) -> Vec<[i64; 2]> {
         let mut cell = Vec::new();
-        self.segment_lats_major_into(p_from, p_to, cell_start, &mut cell)
+        self.rasterize_segment_into(p_from, p_to, &mut cell)
             .unwrap();
         cell
     }
 
-    fn segment_lats_major_into(
+    /// Walk exactly the cells between `cell_of(from)` and `cell_of(to)`.
+    ///
+    /// The canonical endpoint order makes the traversal independent of the
+    /// argument direction, so reversing a segment reverses its cell path
+    /// bit-for-bit. Both axes only move toward the target cell, which makes a
+    /// grid-aligned segment stay on its row or column and guarantees
+    /// `1 + |dx| + |dy|` 4-connected cells. At a corner the canonical order
+    /// advances X before Y for positive slopes and Y before X for negative
+    /// slopes; reversing the original direction reverses that order.
+    fn rasterize_segment_into(
         &self,
         p_from: (f64, f64),
         p_to: (f64, f64),
-        cell_start: [i64; 2],
         cell: &mut Vec<[i64; 2]>,
     ) -> Result<(), TrajDistError> {
-        let (mut a, mut b) = (p_from, p_to);
-        let reverse = b.0 < a.0;
-        if reverse {
-            std::mem::swap(&mut a, &mut b);
-        }
-        // longitudes: after the swap x is always non-decreasing (step +1).
-        let ls = last_lt(&self.lons_all, a.0);
-        let le = first_gt(&self.lons_all, b.0).max(ls + 1);
-        let nlons = (le - ls) as i64 - 1;
-        // latitudes: the traversal axis may rise or fall.
-        let (step, lats_a, lats_end): (i64, usize, usize) = if a.1 < b.1 {
-            (
-                1,
-                last_lt(&self.lats_all, a.1),
-                first_gt(&self.lats_all, b.1),
-            )
+        let (from, to, reversed) = if p_to.0 < p_from.0 || (p_to.0 == p_from.0 && p_to.1 < p_from.1)
+        {
+            (p_to, p_from, true)
         } else {
-            (
-                -1,
-                last_lt(&self.lats_all, b.1),
-                first_gt(&self.lats_all, a.1),
-            )
+            (p_from, p_to, false)
         };
-        let lats_end = lats_end.max(lats_a + 1);
-        let nlats = (lats_end - lats_a) as i64 - 1;
-
-        let ys_count = lats_end.saturating_sub(lats_a + 1);
+        let start = self.cell_of(from.0, from.1);
+        let end = self.cell_of(to.0, to.1);
+        let dx = to.0 - from.0;
+        let dy = to.1 - from.1;
+        let step_x = (end[0] - start[0]).signum();
+        let step_y = (end[1] - start[1]).signum();
+        let nx = (end[0] - start[0]).unsigned_abs();
+        let ny = (end[1] - start[1]).unsigned_abs();
+        let nx = usize::try_from(nx).map_err(|_| {
+            TrajDistError::InvalidMatrix("SOWD cell path length does not fit in usize".into())
+        })?;
+        let ny = usize::try_from(ny).map_err(|_| {
+            TrajDistError::InvalidMatrix("SOWD cell path length does not fit in usize".into())
+        })?;
+        let total = nx
+            .checked_add(ny)
+            .and_then(|steps| steps.checked_add(1))
+            .ok_or_else(|| TrajDistError::InvalidMatrix("SOWD cell path length overflow".into()))?;
         cell.clear();
-        // At least one cell per major-axis crossing, plus the first cell.
-        // Reserve this lower bound before rasterization; minor-axis steps can
-        // grow the buffer fallibly without pessimistically doubling it.
-        let min_cells = ys_count.saturating_add(1);
-        if cell.capacity() < min_cells {
-            reserve_path(cell, min_cells)?;
-        }
-        if !reverse {
-            push_cell(cell, cell_start)?;
-        } else {
-            let sy = if step == 1 {
-                cell_start[1] - nlats
-            } else {
-                cell_start[1] + nlats
-            };
-            push_cell(cell, [cell_start[0] - nlons, sy])?;
-        }
+        reserve_path(cell, total)?;
+        push_cell(cell, start)?;
 
-        // Interior horizontal boundaries in traversal order.
-        let mut idx_lon = 0usize; // index into the upstream lons slice
-        for k in 0..ys_count {
-            let iy = if step == 1 {
-                lats_a + 1 + k
-            } else {
-                lats_end - 1 - k
+        let mut current = start;
+        for _ in 0..nx + ny {
+            let need_x = current[0] != end[0];
+            let need_y = current[1] != end[1];
+            let take_x = match (need_x, need_y) {
+                (true, false) => true,
+                (false, true) => false,
+                (true, true) => {
+                    let ix = if step_x > 0 {
+                        (current[0] + 1) as usize
+                    } else {
+                        current[0] as usize
+                    };
+                    let iy = if step_y > 0 {
+                        (current[1] + 1) as usize
+                    } else {
+                        current[1] as usize
+                    };
+                    let gx = boundary_at(&self.lons_all, ix);
+                    let gy = boundary_at(&self.lats_all, iy);
+                    let sign = orient2d_sign(from, (gx, gy), to).unwrap_or_else(|| {
+                        // Unreachable for finite coordinates; keep the old
+                        // total-order fallback if a synthetic lattice ever
+                        // produces a non-finite boundary.
+                        let lhs = (gx - from.0).abs() * dy.abs();
+                        let rhs = (gy - from.1).abs() * dx.abs();
+                        match lhs.total_cmp(&rhs) {
+                            std::cmp::Ordering::Less => -1,
+                            std::cmp::Ordering::Greater => 1,
+                            std::cmp::Ordering::Equal => 0,
+                        }
+                    });
+                    // det = (gx - from.x) * dy - (gy - from.y) * dx.
+                    // For dy > 0, lhs < rhs iff det < 0; for dy < 0 the
+                    // comparison flips. Exact ties keep the canonical order:
+                    // X first on positive slopes, Y first on negative slopes.
+                    if dy > 0.0 { sign <= 0 } else { sign > 0 }
+                }
+                (false, false) => break,
             };
-            let by = boundary_at(&self.lats_all, iy);
-            // Intersection of the segment with the horizontal line y = by.
-            let px = a.0 + (by - a.1) * (b.0 - a.0) / (b.1 - a.1);
-            let lon_next = boundary_at(&self.lons_all, ls + idx_lon + 1);
-            let last = *cell.last().unwrap();
-            if px < lon_next {
-                push_cell(cell, [last[0], last[1] + step])?;
+            if take_x {
+                current[0] += step_x;
             } else {
-                push_cell(cell, [last[0] + 1, last[1]])?;
-                let moved = *cell.last().unwrap();
-                push_cell(cell, [moved[0], moved[1] + step])?;
-                idx_lon += 1;
+                current[1] += step_y;
             }
+            push_cell(cell, current)?;
         }
-        if b.0 > boundary_at(&self.lons_all, ls + idx_lon + 1) {
-            let last = *cell.last().unwrap();
-            push_cell(cell, [last[0] + 1, last[1]])?;
-        }
-        if reverse {
+        if reversed {
             cell.reverse();
         }
         Ok(())
@@ -482,14 +677,7 @@ impl Lattice {
         Ok(cells)
     }
 
-    /// Append or fill `cells` with the trajectory's cell path, reusing
-    /// `segment` as the per-segment traversal buffer.
-    pub(crate) fn rasterize_into<T: CoordSequence>(
-        &self,
-        traj: &T,
-        cells: &mut Vec<[i64; 2]>,
-        segment: &mut Vec<[i64; 2]>,
-    ) -> Result<(), TrajDistError> {
+    fn check_axes(&self) -> Result<(), TrajDistError> {
         // Each axis must enclose at least one cell. The lookup clamps
         // edge ties, so an empty axis would otherwise look like cell zero.
         if self.lons_all.len < 2 || self.lats_all.len < 2 {
@@ -497,22 +685,46 @@ impl Lattice {
                 "SOWD lattice must enclose at least one cell on each axis".into(),
             ));
         }
+        Ok(())
+    }
+
+    /// Append or fill `cells` with the trajectory's cell path, reusing
+    /// `segment` as the per-segment traversal buffer.
+    pub(crate) fn rasterize_into<T: CoordSequence>(
+        &self,
+        traj: &T,
+        cells: &mut CellPath,
+        segment: &mut CellPath,
+    ) -> Result<(), TrajDistError> {
+        self.check_axes()?;
+        self.rasterize_with_valid_axes(traj, cells, segment)
+    }
+
+    fn rasterize_with_valid_axes<T: CoordSequence>(
+        &self,
+        traj: &T,
+        cells: &mut CellPath,
+        segment: &mut CellPath,
+    ) -> Result<(), TrajDistError> {
         cells.clear();
         let n = traj.len();
         debug_assert!(n > 0);
-        let p0 = traj.get(0);
-        let mut cell_start = self.cell_of(p0.x(), p0.y());
         for seg in 0..n - 1 {
             let s = traj.get(seg);
             let e = traj.get(seg + 1);
             let from = (s.x(), s.y());
             let to = (e.x(), e.y());
-            if (from.0 - to.0).abs() / self.dlon > (from.1 - to.1).abs() / self.dlat {
-                self.segment_lons_major_into(from, to, cell_start, segment)?;
-            } else {
-                self.segment_lats_major_into(from, to, cell_start, segment)?;
+            if from == to {
+                // Consecutive duplicate points have no segment to walk;
+                // dispatching them through interpolation would divide by
+                // zero when the point lies on an internal lattice boundary.
+                continue;
             }
-            let last_cell = *segment.last().unwrap();
+            // Canonical half-open cell membership: each segment derives its
+            // own start and end from its endpoints, so a vertex on an internal
+            // boundary belongs to the lower cell rather than inheriting a
+            // crossing from the previous segment.
+            self.rasterize_segment_into(from, to, segment)?;
             let slice = if !cells.is_empty() && segment[0] == *cells.last().unwrap() {
                 &segment[1..]
             } else {
@@ -522,14 +734,14 @@ impl Lattice {
                 reserve_path(cells, slice.len())?;
             }
             cells.extend_from_slice(slice);
-            cell_start = last_cell;
         }
         // Upstream excludes the traversal's last cell from the body and
         // re-appends it here when distinct; extending with the full traversal
         // gives the same sequence, so only the single-point trajectory (no
         // segments at all, upstream IndexError) needs the extra push.
         if cells.is_empty() {
-            push_cell(cells, cell_start)?;
+            let p0 = traj.get(0);
+            push_cell(cells, self.cell_of(p0.x(), p0.y()))?;
         }
         Ok(())
     }
@@ -554,6 +766,81 @@ pub(crate) fn trajectories_to_grid<'a, T: CoordSequence + 'a>(
     Ok(paths)
 }
 
+/// A preparation failure for the shared lattice or an individual input path.
+#[derive(Debug)]
+pub(crate) enum SowdGridError {
+    Collection(TrajDistError),
+    First { index: usize, source: TrajDistError },
+    Second { index: usize, source: TrajDistError },
+}
+
+/// Rasterize two validated collections, in input order, onto one shared lattice.
+pub(crate) fn trajectories_to_grid_two_sides<A: CoordSequence, B: CoordSequence>(
+    first: &[A],
+    second: &[B],
+    precision: usize,
+) -> Result<(Vec<CellPath>, Vec<CellPath>), SowdGridError> {
+    let mut extrema = Extrema::new();
+    for traj in first {
+        extrema.observe_trajectory(traj);
+    }
+    for traj in second {
+        extrema.observe_trajectory(traj);
+    }
+    let mut lattice = Lattice::new_empty();
+    lattice
+        .fill_from_extrema(extrema, precision)
+        .map_err(SowdGridError::Collection)?;
+    lattice.check_axes().map_err(SowdGridError::Collection)?;
+
+    let mut first_paths = Vec::new();
+    let mut second_paths = Vec::new();
+    for (paths, len) in [
+        (&mut first_paths, first.len()),
+        (&mut second_paths, second.len()),
+    ] {
+        paths.try_reserve_exact(len).map_err(|e| {
+            SowdGridError::Collection(TrajDistError::InvalidMatrix(format!(
+                "cannot allocate SOWD cell path collection: {e}"
+            )))
+        })?;
+    }
+
+    let mut segment = Vec::new();
+    rasterize_side(
+        &lattice,
+        first,
+        &mut first_paths,
+        &mut segment,
+        |index, source| SowdGridError::First { index, source },
+    )?;
+    rasterize_side(
+        &lattice,
+        second,
+        &mut second_paths,
+        &mut segment,
+        |index, source| SowdGridError::Second { index, source },
+    )?;
+    Ok((first_paths, second_paths))
+}
+
+fn rasterize_side<T: CoordSequence>(
+    lattice: &Lattice,
+    trajectories: &[T],
+    paths: &mut Vec<CellPath>,
+    segment: &mut CellPath,
+    locate: impl Fn(usize, TrajDistError) -> SowdGridError,
+) -> Result<(), SowdGridError> {
+    for (index, trajectory) in trajectories.iter().enumerate() {
+        let mut path = Vec::new();
+        lattice
+            .rasterize_with_valid_axes(trajectory, &mut path, segment)
+            .map_err(|source| locate(index, source))?;
+        paths.push(path);
+    }
+    Ok(())
+}
+
 /// One-way distance from cell path `from_cells` to cell path `to_cells`:
 /// average, over each occurrence of `from_cells`, of the Euclidean distance in
 /// cell-index space to the nearest occurrence of `to_cells`.
@@ -566,6 +853,9 @@ fn owd_grid(from_cells: &[[i64; 2]], to_cells: &[[i64; 2]]) -> f64 {
             let dx = (p[0] - q[0]) as f64;
             let dy = (p[1] - q[1]) as f64;
             best = best.min(dx.hypot(dy));
+            if best == 0.0 {
+                break;
+            }
         }
         total += best;
     }
@@ -603,6 +893,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn two_side_paths_match_legacy_shared_paths_in_order() {
+        let first = [vec![[0.001, 0.001]], vec![[0.02, 0.011], [0.041, 0.001]]];
+        let second = [vec![[0.001, 0.001]], vec![[0.12, 0.11], [-0.08, -0.04]]];
+        let legacy = trajectories_to_grid(first.iter().chain(&second), 5).unwrap();
+        let (left, right) = trajectories_to_grid_two_sides(&first, &second, 5).unwrap();
+        assert_eq!(left, legacy[..first.len()]);
+        assert_eq!(right, legacy[first.len()..]);
+        assert_eq!(left[0].len(), 1);
+        assert_eq!(left[0], right[0]);
+    }
+
+    #[test]
+    fn two_side_missing_extrema_are_a_collection_error() {
+        let empty: [[[f64; 2]; 1]; 0] = [];
+        assert!(matches!(
+            trajectories_to_grid_two_sides(&empty, &empty, 5),
+            Err(SowdGridError::Collection(TrajDistError::InvalidParams(_)))
+        ));
+    }
+
+    #[test]
     fn rasterizer_rejects_an_empty_lattice_axis() {
         for lattice in [
             Lattice {
@@ -637,8 +948,6 @@ mod tests {
         Lattice {
             lons_all: Boundaries::new(0.0, 4.0, 1.0),
             lats_all: Boundaries::new(0.0, 4.0, 1.0),
-            dlat: 0.5,
-            dlon: 0.5,
         }
     }
 
@@ -661,6 +970,322 @@ mod tests {
         let lat = synthetic_lattice();
         let cells = lat.segment_lats_major((0.1, 0.1), (1.9, 2.9), [0, 0]);
         assert_eq!(cells, vec![[0, 0], [0, 1], [1, 1], [1, 2]]);
+    }
+
+    #[test]
+    fn zero_length_segments_stay_in_start_cell() {
+        let lat = synthetic_lattice();
+        // y = 1.0 is an internal latitude boundary; a repeated point must not
+        // enter the latitude interpolation branch and divide by zero.
+        assert_eq!(
+            lat.rasterize(&[[0.5, 1.0], [0.5, 1.0]]).unwrap(),
+            vec![[0, 0]]
+        );
+        assert_eq!(
+            lat.rasterize(&[[0.1, 0.1], [0.1, 0.1], [2.9, 0.9], [2.9, 0.9]])
+                .unwrap(),
+            vec![[0, 0], [1, 0], [2, 0]]
+        );
+    }
+
+    #[test]
+    fn collinear_vertex_on_boundary_matches_unsplit_path() {
+        let lat = synthetic_lattice();
+        let direct = lat.rasterize(&[[0.1, 0.5], [2.9, 0.5]]).unwrap();
+        let split = lat
+            .rasterize(&[[0.1, 0.5], [1.0, 0.5], [2.9, 0.5]])
+            .unwrap();
+        assert_eq!(direct, vec![[0, 0], [1, 0], [2, 0]]);
+        assert_eq!(split, direct);
+        assert_eq!(
+            lat.rasterize(&[[2.9, 0.5], [1.0, 0.5], [0.1, 0.5]])
+                .unwrap(),
+            vec![[2, 0], [1, 0], [0, 0]]
+        );
+    }
+
+    #[test]
+    fn segments_on_internal_grid_lines_do_not_drift_off_axis() {
+        let lat = synthetic_lattice();
+        // Horizontal line exactly on latitude boundary y = 1.0.
+        assert_eq!(
+            lat.rasterize(&[[0.1, 1.0], [2.9, 1.0]]).unwrap(),
+            vec![[0, 0], [1, 0], [2, 0]]
+        );
+        assert_eq!(
+            lat.rasterize(&[[2.9, 1.0], [0.1, 1.0]]).unwrap(),
+            vec![[2, 0], [1, 0], [0, 0]]
+        );
+        // Vertical line exactly on longitude boundary x = 1.0.
+        assert_eq!(
+            lat.rasterize(&[[1.0, 0.1], [1.0, 2.9]]).unwrap(),
+            vec![[0, 0], [0, 1], [0, 2]]
+        );
+        assert_eq!(
+            lat.rasterize(&[[1.0, 2.9], [1.0, 0.1]]).unwrap(),
+            vec![[0, 2], [0, 1], [0, 0]]
+        );
+    }
+
+    #[test]
+    fn single_segment_rasterization_is_reversal_consistent() {
+        let lat = synthetic_lattice();
+        for points in [
+            vec![[0.1, 0.5], [2.9, 0.5]],
+            vec![[0.1, 1.0], [2.9, 1.0]],
+            vec![[1.0, 0.1], [1.0, 2.9]],
+            vec![[0.5, 0.5], [2.5, 2.5]],
+            vec![[0.5, 0.5], [1.5, 1.5]],
+            vec![[0.5, 0.5], [2.5, 1.0]],
+            vec![[0.1, 0.1], [1.0, 2.9]],
+        ] {
+            let forward = lat.rasterize(&points).unwrap();
+            let mut backward = lat
+                .rasterize(&[points[1], points[0]].as_slice().to_vec())
+                .unwrap();
+            backward.reverse();
+            assert_eq!(forward, backward, "segment {points:?}");
+        }
+    }
+
+    #[test]
+    fn corner_ties_use_reversible_order_and_match_split_segments() {
+        let lat = synthetic_lattice();
+        let cases = [
+            ([0.5, 0.5], [1.5, 1.5], [[0, 0], [1, 0], [1, 1]]),
+            ([1.5, 1.5], [0.5, 0.5], [[1, 1], [1, 0], [0, 0]]),
+            ([0.5, 1.5], [1.5, 0.5], [[0, 1], [0, 0], [1, 0]]),
+            ([1.5, 0.5], [0.5, 1.5], [[1, 0], [0, 0], [0, 1]]),
+        ];
+        for (from, to, expected) in cases {
+            assert_eq!(lat.rasterize(&[from, to]).unwrap(), expected.to_vec());
+        }
+        for (from, to) in [([0.5, 1.5], [1.5, 0.5]), ([0.5, 0.5], [1.5, 1.5])] {
+            let corner = [(from[0] + to[0]) / 2.0, (from[1] + to[1]) / 2.0];
+            let direct = lat.rasterize(&[from, to]).unwrap();
+            let split = lat.rasterize(&[from, corner, to]).unwrap();
+            assert_eq!(direct, split, "from {from:?} to {to:?} via {corner:?}");
+        }
+    }
+
+    #[test]
+    fn non_binary_collinear_corner_matches_split_path_and_zero_sowd() {
+        let direct = vec![[-0.1, -0.3], [0.4, 1.2]];
+        let split = vec![[-0.1, -0.3], [0.0, 0.0], [0.4, 1.2]];
+        let lattice = Lattice::from_trajectories([&direct, &split], 1).unwrap();
+        let direct_path = lattice.rasterize(&direct).unwrap();
+        let split_path = lattice.rasterize(&split).unwrap();
+        assert_eq!(direct_path, split_path);
+        let paths = trajectories_to_grid([&direct, &split].into_iter(), 1).unwrap();
+        assert_eq!(sowd_grid_cells(&paths[0], &paths[1]), 0.0);
+    }
+
+    #[test]
+    fn near_corner_one_ulp_offsets_are_not_ties_in_all_four_directions() {
+        let lat = synthetic_lattice();
+        let up = |x: f64| {
+            assert!(x > 0.0 && x.is_finite());
+            f64::from_bits(x.to_bits() + 1)
+        };
+        let down = |x: f64| {
+            assert!(x > 0.0 && x.is_finite());
+            f64::from_bits(x.to_bits() - 1)
+        };
+        let check = |from: [f64; 2],
+                     to: [f64; 2],
+                     shift_to_y: bool,
+                     up_cells: &[[i64; 2]],
+                     down_cells: &[[i64; 2]]| {
+            let make = |y: f64| {
+                if shift_to_y {
+                    [from, [to[0], y]]
+                } else {
+                    [[from[0], y], to]
+                }
+            };
+            let y = if shift_to_y { to[1] } else { from[1] };
+            let path_up = lat.rasterize(&make(up(y))).unwrap();
+            let path_down = lat.rasterize(&make(down(y))).unwrap();
+            assert_eq!(path_up, up_cells, "from {from:?} to {to:?} up");
+            assert_eq!(path_down, down_cells, "from {from:?} to {to:?} down");
+            assert_ne!(path_up, path_down);
+        };
+        // Positive slope (NE): +ulp y is above the diagonal and crosses Y first.
+        check(
+            [0.5, 0.5],
+            [1.5, 1.5],
+            true,
+            &[[0, 0], [0, 1], [1, 1]],
+            &[[0, 0], [1, 0], [1, 1]],
+        );
+        // Positive slope (SW), reversed: the same corner read backwards.
+        check(
+            [1.5, 1.5],
+            [0.5, 0.5],
+            false,
+            &[[1, 1], [0, 1], [0, 0]],
+            &[[1, 1], [1, 0], [0, 0]],
+        );
+        // Negative slope (SE): +ulp y is above the diagonal and crosses X first.
+        check(
+            [0.5, 1.5],
+            [1.5, 0.5],
+            true,
+            &[[0, 1], [1, 1], [1, 0]],
+            &[[0, 1], [0, 0], [1, 0]],
+        );
+        // Negative slope (NW), reversed.
+        check(
+            [1.5, 0.5],
+            [0.5, 1.5],
+            false,
+            &[[1, 0], [1, 1], [0, 1]],
+            &[[1, 0], [0, 0], [0, 1]],
+        );
+    }
+
+    #[test]
+    fn decimal_collinear_corner_one_ulp_offsets_change_path() {
+        let direct = vec![[-0.1, -0.3], [0.4, 1.2]];
+        let split = vec![[-0.1, -0.3], [0.0, 0.0], [0.4, 1.2]];
+        let lattice = Lattice::from_trajectories([&direct, &split], 1).unwrap();
+        let tie_path = lattice.rasterize(&direct).unwrap();
+        assert_eq!(tie_path, lattice.rasterize(&split).unwrap());
+        let up = f64::from_bits((1.2f64).to_bits() + 1);
+        let down = f64::from_bits((1.2f64).to_bits() - 1);
+        let path_up = lattice.rasterize(&[[-0.1, -0.3], [0.4, up]]).unwrap();
+        let path_down = lattice.rasterize(&[[-0.1, -0.3], [0.4, down]]).unwrap();
+        assert_ne!(path_up, path_down);
+        assert_eq!(path_down, tie_path);
+        assert_ne!(path_up, tie_path);
+        assert_eq!(orient2d_sign((-0.1, -0.3), (0.0, 0.0), (0.4, 1.2)), Some(0));
+        assert_eq!(orient2d_sign((-0.1, -0.3), (0.0, 0.0), (0.4, up)), Some(1));
+        assert_eq!(
+            orient2d_sign((-0.1, -0.3), (0.0, 0.0), (0.4, down)),
+            Some(-1)
+        );
+    }
+
+    #[test]
+    fn exact_orientation_handles_extreme_exponents_and_underflow() {
+        let tiny = f64::from_bits(1);
+        // The product of two minimum subnormals underflows in f64, but the
+        // exact determinant is strictly negative.
+        assert_eq!(
+            orient2d_sign((tiny, 0.0), (0.0, 0.0), (0.0, tiny)),
+            Some(-1)
+        );
+        assert_eq!(
+            orient2d_exact_sign((tiny, 0.0), (0.0, 0.0), (0.0, tiny)),
+            Some(-1)
+        );
+        // Opposite-exponent span across the full f64 range.
+        assert_eq!(
+            orient2d_sign((f64::MAX, tiny), (0.0, 0.0), (tiny, f64::MAX)),
+            Some(-1)
+        );
+        assert_eq!(
+            orient2d_sign((f64::NEG_INFINITY, -tiny), (0.0, 0.0), (0.0, 0.0)),
+            None
+        );
+    }
+
+    #[test]
+    fn exact_orientation_matches_known_collinear_and_ulp_cases() {
+        // Include exact collinear decimal triples and one-ulp perturbations of
+        // both signs; the exact fallback must agree with rational arithmetic.
+        for &(from, corner, to, expected) in &[
+            ((-0.1, -0.3), (0.0, 0.0), (0.4, 1.2), 0),
+            (
+                (-0.1, -0.3),
+                (0.0, 0.0),
+                (0.4, f64::from_bits((1.2f64).to_bits() + 1)),
+                1,
+            ),
+            (
+                (-0.1, -0.3),
+                (0.0, 0.0),
+                (0.4, f64::from_bits((1.2f64).to_bits() - 1)),
+                -1,
+            ),
+            ((0.125, 0.125), (0.5, 0.5), (0.875, 0.875), 0),
+            (
+                (0.125, 0.125),
+                (0.5, 0.5),
+                (0.875, f64::from_bits((0.875f64).to_bits() + 1)),
+                1,
+            ),
+            (
+                (0.125, 0.125),
+                (0.5, 0.5),
+                (0.875, f64::from_bits((0.875f64).to_bits() - 1)),
+                -1,
+            ),
+        ] {
+            assert_eq!(orient2d_sign(from, corner, to), Some(expected));
+            assert_eq!(orient2d_exact_sign(from, corner, to), Some(expected));
+        }
+    }
+
+    #[test]
+    fn boundary_endpoints_and_real_revisits_keep_exact_paths() {
+        let lat = synthetic_lattice();
+        for (from, to, expected) in [
+            ([0.5, 0.5], [1.0, 0.5], vec![[0, 0]]),
+            ([1.0, 0.5], [1.5, 0.5], vec![[0, 0], [1, 0]]),
+            ([1.5, 0.5], [1.0, 0.5], vec![[1, 0], [0, 0]]),
+            ([1.0, 0.5], [0.5, 0.5], vec![[0, 0]]),
+            ([0.5, 1.0], [2.5, 1.0], vec![[0, 0], [1, 0], [2, 0]]),
+            ([1.0, 0.5], [1.0, 2.5], vec![[0, 0], [0, 1], [0, 2]]),
+        ] {
+            assert_eq!(lat.rasterize(&[from, to]).unwrap(), expected);
+        }
+        assert_eq!(
+            lat.rasterize(&[[0.5, 0.5], [1.5, 0.5], [0.5, 0.5]])
+                .unwrap(),
+            vec![[0, 0], [1, 0], [0, 0]]
+        );
+    }
+
+    #[test]
+    fn small_grid_segments_satisfy_traversal_invariants() {
+        let lat = synthetic_lattice();
+        let coords = [0.0, 0.25, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0];
+        for &ax in &coords {
+            for &ay in &coords {
+                for &bx in &coords {
+                    for &by in &coords {
+                        let from = [ax, ay];
+                        let to = [bx, by];
+                        let path = lat.rasterize(&[from, to]).unwrap();
+                        let start = lat.cell_of(ax, ay);
+                        let end = lat.cell_of(bx, by);
+                        assert_eq!(path.first(), Some(&start), "{from:?} -> {to:?}");
+                        assert_eq!(path.last(), Some(&end), "{from:?} -> {to:?}");
+                        let nx = (end[0] - start[0]).unsigned_abs() as usize;
+                        let ny = (end[1] - start[1]).unsigned_abs() as usize;
+                        assert_eq!(path.len(), 1 + nx + ny, "{from:?} -> {to:?}");
+                        for cell in &path {
+                            assert!((0..=2).contains(&cell[0]) && (0..=2).contains(&cell[1]));
+                        }
+                        for pair in path.windows(2) {
+                            let manhattan = (pair[0][0] - pair[1][0]).unsigned_abs()
+                                + (pair[0][1] - pair[1][1]).unsigned_abs();
+                            assert_eq!(manhattan, 1, "{from:?} -> {to:?}: {path:?}");
+                        }
+                        let mut backward = lat.rasterize(&[to, from]).unwrap();
+                        backward.reverse();
+                        assert_eq!(path, backward, "{from:?} <-> {to:?}");
+                        let midpoint = [(ax + bx) / 2.0, (ay + by) / 2.0];
+                        assert_eq!(
+                            path,
+                            lat.rasterize(&[from, midpoint, to]).unwrap(),
+                            "{from:?} -> {to:?} split at {midpoint:?}"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]
