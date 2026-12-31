@@ -5,15 +5,19 @@ mod cells;
 mod metric;
 mod pdist;
 mod progress;
+mod rowwise;
 
 pub use cdist::cdist;
 pub use metric::{DistanceAlgorithm, Metric, SowdLatticeScope};
 pub use pdist::pdist;
+pub use rowwise::{RowwiseOptions, rowwise};
 
 #[cfg(feature = "python-binding")]
 pub(crate) use cdist::{cdist_output_len, cdist_validated};
 #[cfg(feature = "python-binding")]
 pub(crate) use pdist::{PdistLengths, pdist_output_len, pdist_validated};
+#[cfg(feature = "python-binding")]
+pub(crate) use rowwise::rowwise_validated;
 
 use super::validation;
 use crate::{CoordSequence, TrajDistError, TrajectoryLocation};
