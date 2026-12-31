@@ -9,7 +9,9 @@ use crate::distance::DpResult;
 use crate::distance::distance_type::DistanceType;
 use crate::distance::euclidean::{euclidean_distance, project_point_to_segment};
 use crate::distance::scratch::{Scratch, f64_rows_pair, f64_slice, rows_pair};
-use crate::distance::spherical::{great_circle_distance, project_point_to_segment_spherical};
+use crate::distance::spherical::{
+    great_circle_distance, normalize_longitude_degrees, project_point_to_segment_spherical,
+};
 use crate::distance::validation;
 use crate::traits::{AsCoord, CoordSequence};
 use crate::{DistanceAlgorithm, DpOutput, TrajDistError, TrajectoryLocation};
@@ -50,39 +52,28 @@ fn stationary_distance(
     second: &impl CoordSequence,
     model: DistanceType,
 ) -> Option<f64> {
-    fn longitude(x: f64) -> f64 {
-        if (-180.0..180.0).contains(&x) {
-            return x;
-        }
-        // Reduce each longitude separately: their difference can round to an
-        // apparent multiple of 360. The adjustments below are exact because
-        // the operands are within a factor of two.
-        let x = x % 360.0;
-        if x >= 180.0 {
-            x - 360.0
-        } else if x < -180.0 {
-            x + 360.0
-        } else {
-            x
-        }
-    }
-
     fn origin(traj: &impl CoordSequence, model: DistanceType) -> Option<[f64; 2]> {
         let first = traj.get(0);
         let spherical = model == DistanceType::Spherical;
         let (x, y) = (first.x(), first.y());
         let pole = spherical && y.abs() == 90.0;
+        // Reduce each longitude separately: their difference can round to an
+        // apparent multiple of 360. The shared helper keeps the same exact
+        // periodic adjustments used by the spherical distance kernel.
         let lon = if pole {
             0.0
         } else if spherical {
-            longitude(x)
+            normalize_longitude_degrees(x)
         } else {
             x
         };
         (1..traj.len())
             .all(|i| {
                 let p = traj.get(i);
-                p.y() == y && (pole || p.x() == x || (spherical && longitude(p.x()) == lon))
+                p.y() == y
+                    && (pole
+                        || p.x() == x
+                        || (spherical && normalize_longitude_degrees(p.x()) == lon))
             })
             .then_some([lon, y])
     }
@@ -163,6 +154,49 @@ fn project_fn<C: AsCoord, D: AsCoord, E: AsCoord>(
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum EditOp {
+    Diagonal,
+    Row,
+    Column,
+}
+
+fn select_edit(diagonal: f64, row: f64, column: f64, prefer_column: bool) -> EditOp {
+    if diagonal <= column && diagonal <= row {
+        EditOp::Diagonal
+    } else if column < row || (column == row && prefer_column) {
+        EditOp::Column
+    } else {
+        EditOp::Row
+    }
+}
+
+/// Resolve an exact row/column score tie with a total order on the two
+/// trajectories. Comparing the second trajectory against the first reverses
+/// when the inputs are swapped, so the same physical candidate wins in swapped
+/// runs and the score is symmetric. Length is the primary key, preserving the
+/// legacy preference for inserting from the longer trajectory; equal-length
+/// ties compare the coordinate sequences lexicographically. `-0.0` and `+0.0`
+/// compare equal because both are finite coordinates.
+fn prefer_column_on_score_tie(first: &impl CoordSequence, second: &impl CoordSequence) -> bool {
+    if second.len() != first.len() {
+        return second.len() > first.len();
+    }
+    for i in 0..first.len() {
+        let a = first.get(i);
+        let b = second.get(i);
+        for (lhs, rhs) in [(a.x(), b.x()), (a.y(), b.y())] {
+            if rhs < lhs {
+                return false;
+            }
+            if rhs > lhs {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// EDwP with full matrix computation
 ///
 /// This version computes and stores the full DP matrix, which is useful for
@@ -182,6 +216,8 @@ fn edwp_full_matrix(
     if let Some(result) = invalid_normalization(total_length) {
         return result;
     }
+
+    let prefer_column_tie = prefer_column_on_score_tie(traj1, traj2);
 
     // Initialize DP matrix and auxiliary matrices
     let mut value = vec![vec![0.0; t2_len]; t1_len];
@@ -284,23 +320,30 @@ fn edwp_full_matrix(
             let diag_score = value[i - 1][j - 1] + sub_score;
 
             // Choose minimum operation
-            if diag_score <= col_spatial_score && diag_score <= row_spatial_score {
-                value[i][j] = diag_score;
-                delta[i][j] = diag_score - value[i - 1][j - 1];
-                col_edits[i][j] = (traj2.get(j - 1).x(), traj2.get(j - 1).y());
-                row_edits[i][j] = (traj1.get(i - 1).x(), traj1.get(i - 1).y());
-            } else if col_spatial_score < row_spatial_score
-                || (col_spatial_score == row_spatial_score && t2_len > t1_len)
-            {
-                value[i][j] = col_spatial_score;
-                delta[i][j] = col_spatial_score - col_delta;
-                col_edits[i][j] = (traj2.get(j - 1).x(), traj2.get(j - 1).y());
-                row_edits[i][j] = t1_insert.unwrap_or((traj1.get(i).x(), traj1.get(i).y()));
-            } else {
-                value[i][j] = row_spatial_score;
-                delta[i][j] = row_spatial_score - row_delta;
-                col_edits[i][j] = t2_insert.unwrap_or((traj2.get(j).x(), traj2.get(j).y()));
-                row_edits[i][j] = (traj1.get(i - 1).x(), traj1.get(i - 1).y());
+            match select_edit(
+                diag_score,
+                row_spatial_score,
+                col_spatial_score,
+                prefer_column_tie,
+            ) {
+                EditOp::Diagonal => {
+                    value[i][j] = diag_score;
+                    delta[i][j] = diag_score - value[i - 1][j - 1];
+                    col_edits[i][j] = (traj2.get(j - 1).x(), traj2.get(j - 1).y());
+                    row_edits[i][j] = (traj1.get(i - 1).x(), traj1.get(i - 1).y());
+                }
+                EditOp::Column => {
+                    value[i][j] = col_spatial_score;
+                    delta[i][j] = col_spatial_score - col_delta;
+                    col_edits[i][j] = (traj2.get(j - 1).x(), traj2.get(j - 1).y());
+                    row_edits[i][j] = t1_insert.unwrap_or((traj1.get(i).x(), traj1.get(i).y()));
+                }
+                EditOp::Row => {
+                    value[i][j] = row_spatial_score;
+                    delta[i][j] = row_spatial_score - row_delta;
+                    col_edits[i][j] = t2_insert.unwrap_or((traj2.get(j).x(), traj2.get(j).y()));
+                    row_edits[i][j] = (traj1.get(i - 1).x(), traj1.get(i - 1).y());
+                }
             }
         }
     }
@@ -319,8 +362,11 @@ fn edwp_full_matrix(
 
 /// EDwP with rolling array optimization
 ///
-/// This version uses O(min(n,m)) memory by only keeping the previous row
-/// of the DP matrix. This is the recommended version for production use.
+/// This version uses O(m) rolling DP workspace (two rows plus the rolling
+/// edit arrays, where m is the second trajectory length) by only keeping the
+/// previous row. The segment-length arrays for both trajectories add O(n+m),
+/// so total auxiliary space is O(n+m). This is the recommended version for
+/// production use.
 #[allow(clippy::too_many_arguments)]
 fn edwp_rolling_core<'a, T: CoordSequence, U: CoordSequence>(
     traj1: &T,
@@ -343,6 +389,7 @@ where
 {
     let t1_len = traj1.len();
     let t2_len = traj2.len();
+    let prefer_column_tie = prefer_column_on_score_tie(traj1, traj2);
 
     prev_value.fill(f64::MAX);
     prev_delta.fill(0.0);
@@ -447,23 +494,30 @@ where
             let diag_score = prev_value[j - 1] + sub_score;
 
             // Choose minimum operation
-            if diag_score <= col_spatial_score && diag_score <= row_spatial_score {
-                curr_value[j] = diag_score;
-                curr_delta[j] = diag_score - prev_value[j - 1];
-                curr_col_edits[j] = (traj2.get(j - 1).x(), traj2.get(j - 1).y());
-                curr_row_edits[j] = (traj1.get(i - 1).x(), traj1.get(i - 1).y());
-            } else if col_spatial_score < row_spatial_score
-                || (col_spatial_score == row_spatial_score && t2_len > t1_len)
-            {
-                curr_value[j] = col_spatial_score;
-                curr_delta[j] = col_spatial_score - col_delta;
-                curr_col_edits[j] = (traj2.get(j - 1).x(), traj2.get(j - 1).y());
-                curr_row_edits[j] = t1_insert.unwrap_or((traj1.get(i).x(), traj1.get(i).y()));
-            } else {
-                curr_value[j] = row_spatial_score;
-                curr_delta[j] = row_spatial_score - row_delta;
-                curr_col_edits[j] = t2_insert.unwrap_or((traj2.get(j).x(), traj2.get(j).y()));
-                curr_row_edits[j] = (traj1.get(i - 1).x(), traj1.get(i - 1).y());
+            match select_edit(
+                diag_score,
+                row_spatial_score,
+                col_spatial_score,
+                prefer_column_tie,
+            ) {
+                EditOp::Diagonal => {
+                    curr_value[j] = diag_score;
+                    curr_delta[j] = diag_score - prev_value[j - 1];
+                    curr_col_edits[j] = (traj2.get(j - 1).x(), traj2.get(j - 1).y());
+                    curr_row_edits[j] = (traj1.get(i - 1).x(), traj1.get(i - 1).y());
+                }
+                EditOp::Column => {
+                    curr_value[j] = col_spatial_score;
+                    curr_delta[j] = col_spatial_score - col_delta;
+                    curr_col_edits[j] = (traj2.get(j - 1).x(), traj2.get(j - 1).y());
+                    curr_row_edits[j] = t1_insert.unwrap_or((traj1.get(i).x(), traj1.get(i).y()));
+                }
+                EditOp::Row => {
+                    curr_value[j] = row_spatial_score;
+                    curr_delta[j] = row_spatial_score - row_delta;
+                    curr_col_edits[j] = t2_insert.unwrap_or((traj2.get(j).x(), traj2.get(j).y()));
+                    curr_row_edits[j] = (traj1.get(i - 1).x(), traj1.get(i - 1).y());
+                }
             }
         }
 
@@ -550,6 +604,50 @@ mod tests {
             DpOutput::DistanceOnly
         };
         crate::edwp(traj1, traj2, model, output).unwrap()
+    }
+
+    #[test]
+    fn tie_policy_uses_diagonal_priority_and_stable_trajectory_order() {
+        assert_eq!(select_edit(1.0, 1.0, 1.0, true), EditOp::Diagonal);
+        assert_eq!(select_edit(1.0, 1.0, 1.0, false), EditOp::Diagonal);
+        assert_eq!(select_edit(2.0, 1.0, 1.0, true), EditOp::Column);
+        assert_eq!(select_edit(2.0, 1.0, 1.0, false), EditOp::Row);
+        assert_eq!(select_edit(2.0, 1.5, 1.0, true), EditOp::Column);
+        assert_eq!(select_edit(2.0, 1.0, 1.5, false), EditOp::Row);
+
+        let short = [[0.0, 0.0], [1.0, 0.0]];
+        let long = [[0.0, 0.0], [2.0, 0.0], [1.0, 0.0]];
+        assert!(prefer_column_on_score_tie(&short, &long));
+        assert!(!prefer_column_on_score_tie(&long, &short));
+        let high = [[0.0, 0.0], [2.0, 0.0]];
+        assert!(prefer_column_on_score_tie(&short, &high));
+        assert!(!prefer_column_on_score_tie(&high, &short));
+        let negative_zero = [[-0.0, 0.0], [1.0, -0.0]];
+        let positive_zero = [[0.0, 0.0], [1.0, 0.0]];
+        assert!(!prefer_column_on_score_tie(&negative_zero, &positive_zero));
+        assert!(!prefer_column_on_score_tie(&positive_zero, &negative_zero));
+    }
+
+    #[test]
+    fn test_edwp_tiny_segment_projection_is_not_degenerate() {
+        // Squaring the tiny segment underflows to zero, but the segment is not
+        // zero-length: projecting the apex point onto it must leave distance s.
+        let s = 1e-200;
+        let base = [[0.0, 0.0], [2.0 * s, 0.0]];
+        let apex = [[0.0, 0.0], [s, s], [2.0 * s, 0.0]];
+        for full in [false, true] {
+            let result = edwp(&base, &apex, full);
+            assert!(
+                (result.distance - s).abs() < s * 1e-12,
+                "full={full}: expected {s}, got {}",
+                result.distance
+            );
+        }
+        // A genuinely zero-length segment keeps its probe semantics.
+        assert_eq!(
+            project_point_to_segment(&[3.0, 4.0], &[1.0, 1.0], &[1.0, 1.0]),
+            (3.0, 4.0)
+        );
     }
 
     #[test]
