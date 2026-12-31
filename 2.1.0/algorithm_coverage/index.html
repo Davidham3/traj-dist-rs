@@ -1,0 +1,1187 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+        <link rel="canonical" href="https://davidham3.github.io/traj-dist-rs/2.1.0/algorithm_coverage/">
+      
+      
+        <link rel="prev" href="../faq/">
+      
+      
+        <link rel="next" href="../known_limitations/">
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.5.3, mkdocs-material-9.5.18">
+    
+    
+      
+        <title>Algorithm Coverage - traj-dist-rs</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.66ac8b77.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.06af60db.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/_mkdocstrings.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+    
+  <meta name="google-site-verification" content="N7UCH_IISEJrpFFZ_3sC2SEUZAjKGvwWEJtZ3y9tbFI" />
+
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#algorithm-coverage" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="traj-dist-rs" class="md-header__button md-logo" aria-label="traj-dist-rs" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54Z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3V6m0 5h18v2H3v-2m0 5h18v2H3v-2Z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            traj-dist-rs
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Algorithm Coverage
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12 20 8.69Z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12c0-2.42-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12 20 8.69Z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var media,input,key,value,palette=__md_get("__palette");if(palette&&palette.color){"(prefers-color-scheme)"===palette.color.media&&(media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']"),palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent"));for([key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      <label class="md-header__button md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.516 6.516 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5Z"/></svg>
+      </label>
+      <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.516 6.516 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5Z"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11h12Z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41Z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="traj-dist-rs" class="md-nav__button md-logo" aria-label="traj-dist-rs" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54Z"/></svg>
+
+    </a>
+    traj-dist-rs
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Home
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  <span class="md-ellipsis">
+    Guides
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            Guides
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Installation
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage_for_python/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Python User Guide
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage_for_rust/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Rust User Guide
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    FAQ & Recipes
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  <span class="md-ellipsis">
+    Reference
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            Reference
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  <span class="md-ellipsis">
+    Algorithm Coverage
+  </span>
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  <span class="md-ellipsis">
+    Algorithm Coverage
+  </span>
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#capability-matrix" class="md-nav__link">
+    <span class="md-ellipsis">
+      Capability matrix
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#distance-models-and-coordinate-assumptions" class="md-nav__link">
+    <span class="md-ellipsis">
+      Distance models and coordinate assumptions
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#return-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      Return types
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sowd-what-it-measures-and-where-it-diverges" class="md-nav__link">
+    <span class="md-ellipsis">
+      SOWD: what it measures and where it diverges
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#correctness-evidence-and-its-scope" class="md-nav__link">
+    <span class="md-ellipsis">
+      Correctness evidence and its scope
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#performance-benchmarks" class="md-nav__link">
+    <span class="md-ellipsis">
+      Performance benchmarks
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../known_limitations/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Known Limitations
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Architecture
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api_reference/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Python API Reference
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  <span class="md-ellipsis">
+    Migration
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            Migration
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../migrating_from_1_x/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Upgrading from traj-dist-rs 1.x
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../migrating_from_traj_dist/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Migrating from traj-dist
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  <span class="md-ellipsis">
+    Benchmarks
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            Benchmarks
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../performance/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Performance (2.0)
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../scratch_benchmark/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Scratch Benchmark (2.0)
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../benchmark_guide/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Benchmark Reproduction Guide
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#capability-matrix" class="md-nav__link">
+    <span class="md-ellipsis">
+      Capability matrix
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#distance-models-and-coordinate-assumptions" class="md-nav__link">
+    <span class="md-ellipsis">
+      Distance models and coordinate assumptions
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#return-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      Return types
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sowd-what-it-measures-and-where-it-diverges" class="md-nav__link">
+    <span class="md-ellipsis">
+      SOWD: what it measures and where it diverges
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#correctness-evidence-and-its-scope" class="md-nav__link">
+    <span class="md-ellipsis">
+      Correctness evidence and its scope
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#performance-benchmarks" class="md-nav__link">
+    <span class="md-ellipsis">
+      Performance benchmarks
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+<h1 id="algorithm-coverage">Algorithm Coverage</h1>
+<h2 id="capability-matrix">Capability matrix</h2>
+<p>The names below are direct calls and Python <code>Metric</code> factories. All are available through Rust <code>Metric</code> and the three batch APIs (<code>pdist</code>, <code>cdist</code>, <code>rowwise</code>). Each row describes the returned <strong>scalar</strong>. See <a href="../known_limitations/">Known Limitations</a> for validation and numerical limits.</p>
+<table>
+<thead>
+<tr>
+<th>Measure</th>
+<th>Geometry</th>
+<th>Parameters and output</th>
+<th>Definition or library convention</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sspd</code></td>
+<td>Euclidean, spherical</td>
+<td>Distance units</td>
+<td>Besse et al.'s Symmetrized Segment-Path Distance: mean of the two directed mean vertex-to-path distances. Every vertex is compared with the opposite polyline.</td>
+</tr>
+<tr>
+<td><code>dtw</code></td>
+<td>Euclidean, spherical</td>
+<td>Sum in distance units</td>
+<td>Dynamic Time Warping: minimum accumulated vertex-link cost over monotone alignments; no length normalization or window.</td>
+</tr>
+<tr>
+<td><code>hausdorff</code></td>
+<td>Euclidean, spherical</td>
+<td>Distance units</td>
+<td>Maximum of both directed maximum vertex-to-polyline distances; not the continuous Hausdorff distance over all points of both polylines.</td>
+</tr>
+<tr>
+<td><code>lcss</code></td>
+<td>Euclidean, spherical</td>
+<td><code>eps</code> in distance units; <code>1 - LCS / min(n,m)</code>, in <code>[0,1]</code></td>
+<td>Longest Common Subsequence with radial point distance <strong><code>&lt;= eps</code></strong>, including zero. No temporal window.</td>
+</tr>
+<tr>
+<td><code>edr</code></td>
+<td>Euclidean, spherical</td>
+<td><code>eps</code> in coordinate units (planar) or metres (spherical); raw edit count</td>
+<td>Chen et al., SIGMOD 2005, Definitions 1–2: planar <strong>both</strong> axis differences <code>&lt;= eps</code>. Spherical extension uses Haversine <code>&lt;= eps</code>. Prefix borders are edit counts; no normalization.</td>
+</tr>
+<tr>
+<td><code>edr_compat_traj_dist</code></td>
+<td>Euclidean, spherical</td>
+<td><code>eps</code> in distance units; normalized <code>[0,1]</code></td>
+<td>Upstream-style strict scalar distance <code>&lt; eps</code>, zero prefix borders, and division by <code>max(n,m)</code>. Not an alias for 1.x standard EDR.</td>
+</tr>
+<tr>
+<td><code>erp</code></td>
+<td>Euclidean, spherical</td>
+<td>Explicit gap coordinate <code>g</code>; unnormalized distance cost</td>
+<td>Standard Edit Distance with Real Penalty (Chen &amp; Ng, VLDB 2004): gap penalties are point-to-<code>g</code> distances, prefix borders are cumulative.</td>
+</tr>
+<tr>
+<td><code>erp_compat_traj_dist</code></td>
+<td>Euclidean, spherical</td>
+<td>Explicit gap coordinate <code>g</code>; unnormalized distance cost</td>
+<td>Upstream convention: initialization uses whole-trajectory gap totals on the corresponding borders instead of cumulative prefixes.</td>
+</tr>
+<tr>
+<td><code>discrete_frechet</code></td>
+<td>Euclidean, spherical</td>
+<td>Distance units</td>
+<td>Eiter–Mannila-style discrete Fréchet: minimize the largest vertex-link cost on a monotone coupling.</td>
+</tr>
+<tr>
+<td><code>frechet</code></td>
+<td>Euclidean only</td>
+<td>Distance units; optional decision threshold in coordinate units</td>
+<td>Continuous Fréchet of polygonal curves with monotone traversal (Alt–Godau free-space formulation). The implementation searches in floating-point; the public threshold operation has a separate <a href="../known_limitations/#the-continuous-frechet-kernel">precision contract</a>.</td>
+</tr>
+<tr>
+<td><code>edwp</code></td>
+<td>Euclidean, spherical</td>
+<td>Unnormalized distance cost</td>
+<td>Edit Distance with Projections: projection insertion and length-weighted replacement; spherical is this library's great-circle extension. Exact row/column score ties use a deterministic trajectory order (length, then coordinate sequence) so swapping inputs keeps the same score. Both stationary sides return the point separation.</td>
+</tr>
+<tr>
+<td><code>sowd</code></td>
+<td>Spherical only</td>
+<td>Geohash <code>precision</code> in <code>1..=12</code> (Python default 7); cell-index units</td>
+<td>Grid SOWD: mean nearest-cell Euclidean distance in index space, averaged over both directions. A revisited cell contributes again.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="distance-models-and-coordinate-assumptions">Distance models and coordinate assumptions</h2>
+<p>Euclidean inputs are planar <code>[x, y]</code> in a common coordinate system; a point distance has the same unit as the coordinates. Spherical inputs are <code>[longitude, latitude]</code> in degrees. Haversine point distances and great-circle projections use radius <code>6_378_137 m</code>, not an ellipsoidal geodesic. Discrete scores and SOWD have the separate units shown above. <code>g</code> is a coordinate, not a penalty or a distance. See <a href="../known_limitations/">the input contract</a> for valid ranges and minimum lengths.</p>
+<h2 id="return-types">Return types</h2>
+<p>SSPD, Hausdorff, continuous Fréchet and SOWD return scalar distances. The threshold call <code>is_frechet_distance_at_most</code> returns a Boolean on success. All other direct distance calls return <code>DpResult</code> with <code>distance</code> and an optional flat, row-major <strong>DP table</strong>, not the input costs. With lengths <code>n,m</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Measure</th>
+<th>Shape when requested</th>
+<th>What the table stores</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>DTW, discrete Fréchet</td>
+<td><code>(n+1, m+1)</code></td>
+<td>Accumulated cost / maximum link of an optimal coupling, respectively</td>
+</tr>
+<tr>
+<td>LCSS</td>
+<td><code>(n+1, m+1)</code></td>
+<td>Match counts, not the normalized distance</td>
+</tr>
+<tr>
+<td>EDR, EDR compat</td>
+<td><code>(n+1, m+1)</code></td>
+<td>Edit costs before normalization; only standard's last cell is the reported raw count</td>
+</tr>
+<tr>
+<td>ERP, ERP compat</td>
+<td><code>(n+1, m+1)</code></td>
+<td>Edit costs including explicit gap penalties</td>
+</tr>
+<tr>
+<td>EDwP</td>
+<td><code>(n, m)</code></td>
+<td>Projection-edit costs; <code>matrix</code> is absent when both trajectories are stationary</td>
+</tr>
+</tbody>
+</table>
+<p>Rust requests the table via <code>DpOutput::WithMatrix</code>; Python uses <code>use_full_matrix=True</code>. DTW, discrete Fréchet, LCSS, both EDR variants and both ERP variants can instead consume supplied costs (<code>*_from_cost_matrix</code> in Rust, <code>*_with_matrix</code> in Python). These calls have <strong>no geometry selector</strong>; they validate and use supplied scalar costs. For standard EDR use <code>max(abs(dx), abs(dy))</code> to reproduce planar matching or Haversine metres to reproduce spherical matching, not Euclidean norm for planar parity. Both ERP variants also take the two vectors of point-to-gap distances. See the <a href="../migrating_from_1_x/#replace-calculators-with-coordinate-or-borrowed-cost-calls">upgrade examples</a>.</p>
+<h2 id="sowd-what-it-measures-and-where-it-diverges">SOWD: what it measures and where it diverges</h2>
+<p>SOWD rasterizes trajectories onto a geohash-aligned lattice built from their extents. Configure <code>SowdLatticeScope</code> with Rust <code>Metric::sowd</code> or use Python <code>Metric.sowd(precision=7, *, lattice_scope="auto")</code> with <code>"auto"</code>, <code>"shared"</code> or <code>"per_pair"</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Entry point</th>
+<th><code>Auto</code> (default)</th>
+<th><code>Shared</code></th>
+<th><code>PerPair</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Standalone <code>sowd</code> / single-pair Rust <code>Metric::distance</code></td>
+<td>Pair's joint lattice</td>
+<td>Same pair lattice</td>
+<td>Same pair lattice</td>
+</tr>
+<tr>
+<td><code>pdist</code></td>
+<td>One lattice for the collection</td>
+<td>Same shared lattice</td>
+<td>One lattice per <code>i &lt; j</code> pair</td>
+</tr>
+<tr>
+<td><code>cdist</code></td>
+<td>One lattice across both collections</td>
+<td>Same shared lattice</td>
+<td>One lattice per output cell</td>
+</tr>
+<tr>
+<td><code>rowwise</code></td>
+<td>One lattice across both collections</td>
+<td>Same shared lattice, independent of chunks</td>
+<td>One lattice per aligned pair</td>
+</tr>
+</tbody>
+</table>
+<p>Standalone <code>sowd</code> takes no scope option. Extents affect the grid walk, so <code>PerPair</code> matches standalone SOWD but may differ from <code>Shared</code>. With the same inputs and shared lattice, <code>rowwise</code> matches the diagonal of <code>cdist</code>. Cell-index units depend on the lattice and precision; do not compare across precisions or interpret them as metres. Single-point paths are allowed. There is no public directional OWD, manual grid reuse, or preconverted-cell interface. See <a href="../known_limitations/#comparing-sowd-lattice-scores">SOWD limits</a>.</p>
+<p>Rasterization uses half-open cell membership: a vertex exactly on an internal grid line belongs to the lower cell on each axis, and each segment starts from its own endpoint's cell. The traversal walks from the start cell to the end cell in 4-connected steps, advancing only toward the endpoint on each axis, so its length is <code>1 + |dx| + |dy|</code> cells. For a canonical increasing-longitude direction, a corner crossing advances X then Y on positive slopes and Y then X on negative slopes; a robust orientation predicate with exact fallback distinguishes exact collinear corners from near-corner crossings, and reversing the segment reverses the path exactly. Consecutive duplicate points contribute no segment, and a segment lying on an internal grid line stays on that row or column. This is a deliberate correction to the upstream port for boundary-aligned and collinear-vertex inputs; ordinary interior paths retain the upstream grid walk.</p>
+<h2 id="correctness-evidence-and-its-scope">Correctness evidence and its scope</h2>
+<p>The files below are in the repository's <a href="https://github.com/Davidham3/traj-dist-rs/tree/main/tests"><code>tests/</code></a> and <a href="https://github.com/Davidham3/traj-dist-rs/tree/main/py_tests"><code>py_tests/</code></a>, except for the SOWD lattice unit tests in <code>src/distance/sowd.rs</code>. These checks are independent of the original Python/Cython implementation; they are not a proof across all inputs.</p>
+<table>
+<thead>
+<tr>
+<th>Measure</th>
+<th>Discriminating check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SSPD</td>
+<td><code>spherical_short_arcs.rs</code>: only the inserted apex contributes on a shared-endpoint 2×3 equatorial detour; divide its independently computed clamped distance by six.</td>
+</tr>
+<tr>
+<td>DTW</td>
+<td><code>test_rc7_contract.py</code> (<code>test_dtw_accumulates_instead_of_normalising</code>): two forced antipodal links cost exactly two half-circumferences, not one. <code>test_dtw_matrix_content</code> checks DP boundaries and table layout.</td>
+</tr>
+<tr>
+<td>Hausdorff</td>
+<td><code>spherical_short_arcs.rs</code>: the same equatorial detour gives the entire apex-to-path distance; the long-arc case rejects a foot on the complementary arc.</td>
+</tr>
+<tr>
+<td>LCSS</td>
+<td><code>algorithms.rs</code> (<code>lcss_planar_uses_inclusive_radial_threshold</code>): zero/equality match; an out-of-radius diagonal does not. <code>matrix_return.rs</code> checks counts and metre costs.</td>
+</tr>
+<tr>
+<td>EDR</td>
+<td><code>algorithms.rs</code> (<code>edr_planar_matches_both_axes_at_inclusive_eps</code>): compare a diagonal square-corner match with a point outside one axis. <code>matrix_return.rs</code> checks raw prefix edits, max-axis costs and spherical equality.</td>
+</tr>
+<tr>
+<td>ERP</td>
+<td><code>matrix_return.rs</code> (<code>erp_prefix_deletion_costs_the_explicit_gap_distance</code>): a deletion costs the specified point-to-gap distance, with hand-derived prefix totals; checks coordinate and precomputed calls.</td>
+</tr>
+<tr>
+<td>Discrete Fréchet</td>
+<td><code>algorithms.rs</code> (<code>test_discrete_frechet_integer_grid_regression</code>): fixed integer-grid case distinguishes the allowed coupling; <code>matrix_return.rs</code> checks DP values.</td>
+</tr>
+<tr>
+<td>Continuous Fréchet</td>
+<td><code>frechet_properties.rs</code>: independent arc-length mesh reachability away from the threshold envelope, plus the continuous ≤ discrete invariant. <code>frechet_decision.rs</code>: hand-derived distance 10 for the apex counterexample, analytical endpoint, parallel-curve and tent bounds, extreme scales and explicit uncertainty.</td>
+</tr>
+<tr>
+<td>EDwP</td>
+<td><code>algorithms.rs</code> and <code>spherical_short_arcs.rs</code>: an equatorial insertion with shared endpoints reduces to the independently determined apex-to-foot distance, including a metre-scale arc; planar DP cells are checked in <code>matrix_return.rs</code>; an exact equal-length row/column tie checks full, rolling, scratch, <code>cdist</code> and <code>rowwise</code> symmetry.</td>
+</tr>
+<tr>
+<td>SOWD</td>
+<td><code>sowd.rs</code>: explicit raster paths, half-open boundary ownership, robust exact-collinear corner orientation, reversal consistency and mean-of-min cell distances, including hand-built lattices, not just upstream outputs.</td>
+</tr>
+</tbody>
+</table>
+<p>Paper references for the audited definitions: Besse et al., <a href="https://arxiv.org/abs/1508.04904">Review and Perspective for Distance-Based Trajectory Clustering</a>, Definition 15 (SSPD), and Chen et al., <a href="https://cse.hkust.edu.hk/~leichen/pub/05/sigmod05.pdf">Robust and Fast Similarity Search for Moving Object Trajectories</a>, Definitions 1–2 (planar EDR). The standard EDR corpus uses a separate reference DP; its spherical comparisons use the vector-angle formula, not production Haversine. The zero-threshold LCSS corpus uses an independent matching-index approach.</p>
+<p>Batch regression checks use the same coordinate inputs on both sides of each comparison:</p>
+<ul>
+<li><code>tests/rowwise_core.rs</code> checks all non-SOWD metrics against aligned single-pair results bit for bit and pins validation order, row/side and late pair failures. <code>tests/rowwise_chunking.rs</code> checks chunk and execution invariance, feature fallback and progress. <code>py_tests/test_rowwise.py</code> checks the NumPy result contract, conversion/validation precedence, exception chaining and getter-only error fields; <code>py_tests/test_free_threaded.py</code> exercises concurrent read-only calls.</li>
+<li><code>tests/rowwise_sowd.rs</code> and <code>py_tests/test_rowwise_sowd.py</code> pin a two-row precision-1 fixture: <code>Auto</code>/<code>Shared</code> returns <code>[1.0, 0.0]</code> and matches the <code>cdist</code> diagonal; <code>PerPair</code> returns <code>[0.0, 0.0]</code> and matches standalone <code>sowd</code>. The Rust tests also exercise singleton paths, exact geographic bounds, input permutations, chunk invariance and row-specific coordinate errors. <code>tests/sowd_scope.rs</code> checks single-pair and <code>pdist</code>/<code>cdist</code> scope behavior, including legacy defaults and per-pair scalar parity.</li>
+</ul>
+<p>The named compat variants use the upstream recurrences intentionally. The vendored Cython samples and SOWD golden corpus are <strong>compatibility</strong> evidence, not independent paper oracles. The <a href="../migrating_from_traj_dist/">upstream migration guide</a> explains known divergences.</p>
+<h2 id="performance-benchmarks">Performance benchmarks</h2>
+<p>The <a href="../performance/">Performance Benchmark Report</a> compares the 2.0 Rust implementation with upstream <code>traj-dist</code> on like-for-like cells and separates changed-semantics rows from speedup aggregates. The <a href="../scratch_benchmark/">Scratch benchmark</a> measures reused per-row buffers in Rust, and the <a href="../benchmark_guide/">Benchmark Reproduction Guide</a> covers both 2.0 harnesses and the separate 2.1 aligned-row benchmarks. See <a href="../known_limitations/">Known Limitations</a> for the spherical projection and continuous Fréchet precision contracts.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    <script id="__config" type="application/json">{"base": "..", "features": ["content.code.copy", "navigation.sections"], "search": "../assets/javascripts/workers/search.b8dbb3d2.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.3220b9d7.min.js"></script>
+      
+    
+  </body>
+</html>
