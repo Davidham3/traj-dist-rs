@@ -674,7 +674,7 @@
             
   
   <span class="md-ellipsis">
-    Benchmarks (2.0)
+    Benchmarks
   </span>
   
 
@@ -684,7 +684,7 @@
         <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
           <label class="md-nav__title" for="__nav_5">
             <span class="md-nav__icon md-icon"></span>
-            Benchmarks (2.0)
+            Benchmarks
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
             
@@ -699,7 +699,7 @@
         
   
   <span class="md-ellipsis">
-    Performance
+    Performance (2.0)
   </span>
   
 
@@ -720,7 +720,7 @@
         
   
   <span class="md-ellipsis">
-    Scratch Benchmark
+    Scratch Benchmark (2.0)
   </span>
   
 
@@ -809,7 +809,7 @@
 
 
 <h1 id="traj-dist-rs">traj-dist-rs</h1>
-<p>Compute distances between 2D trajectories in Python or Rust. Use a scalar measure for one pair, request a dynamic-programming table to inspect an alignment, or use <code>pdist</code>/<code>cdist</code> for collections. The <a href="algorithm_coverage/">algorithm reference</a> describes how the measures differ.</p>
+<p>Compute distances between 2D trajectories in Python or Rust. Use a scalar measure for one pair or request a dynamic-programming table to inspect an alignment. For collections, use <code>pdist</code>/<code>cdist</code> for all pairs or <a href="architecture/#aligned-batches-with-rowwise"><code>rowwise</code></a> to compare only aligned pairs <code>(a[i], b[i])</code>. <code>rowwise</code> requires the 2.1 API; until 2.1 is published, <a href="installation/#from-source">install from a 2.1 checkout</a>. The <a href="algorithm_coverage/">algorithm reference</a> describes how the measures differ.</p>
 <h2 id="quickstart">Quickstart</h2>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">traj_dist_rs</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">td</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
@@ -821,7 +821,7 @@
 <ul>
 <li><a href="installation/">Installation</a> · <a href="usage_for_python/">Python guide</a> · <a href="usage_for_rust/">Rust guide</a></li>
 <li><a href="migrating_from_1_x/">Upgrade from traj-dist-rs 1.x</a> or <a href="migrating_from_traj_dist/">switch from Python/Cython traj-dist</a></li>
-<li>2.0 benchmarks: <a href="performance/">external comparison</a>, <a href="scratch_benchmark/">Scratch row-loop benchmark</a>, and <a href="benchmark_guide/">reproduction guide</a>. See the reports for scope, comparability caveats and provenance.</li>
+<li>2.0 benchmarks: <a href="performance/">external comparison</a> and <a href="scratch_benchmark/">Scratch row-loop benchmark</a>. The <a href="benchmark_guide/">reproduction guide</a> also covers the separate 2.1 aligned-row harnesses.</li>
 </ul>
 
 

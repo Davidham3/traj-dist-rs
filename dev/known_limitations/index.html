@@ -530,9 +530,27 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#aligned-batches-input-and-error-contract" class="md-nav__link">
+    <span class="md-ellipsis">
+      Aligned batches: input and error contract
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#free-threaded-python" class="md-nav__link">
     <span class="md-ellipsis">
       Free-threaded Python
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#comparing-sowd-lattice-scores" class="md-nav__link">
+    <span class="md-ellipsis">
+      Comparing SOWD lattice scores
     </span>
   </a>
   
@@ -729,7 +747,7 @@
             
   
   <span class="md-ellipsis">
-    Benchmarks (2.0)
+    Benchmarks
   </span>
   
 
@@ -739,7 +757,7 @@
         <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
           <label class="md-nav__title" for="__nav_5">
             <span class="md-nav__icon md-icon"></span>
-            Benchmarks (2.0)
+            Benchmarks
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
             
@@ -754,7 +772,7 @@
         
   
   <span class="md-ellipsis">
-    Performance
+    Performance (2.0)
   </span>
   
 
@@ -775,7 +793,7 @@
         
   
   <span class="md-ellipsis">
-    Scratch Benchmark
+    Scratch Benchmark (2.0)
   </span>
   
 
@@ -873,9 +891,27 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#aligned-batches-input-and-error-contract" class="md-nav__link">
+    <span class="md-ellipsis">
+      Aligned batches: input and error contract
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#free-threaded-python" class="md-nav__link">
     <span class="md-ellipsis">
       Free-threaded Python
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#comparing-sowd-lattice-scores" class="md-nav__link">
+    <span class="md-ellipsis">
+      Comparing SOWD lattice scores
     </span>
   </a>
   
@@ -940,7 +976,7 @@
 </tr>
 <tr>
 <td>Batch</td>
-<td><code>pdist</code> needs at least two trajectories; <code>cdist</code> needs at least one on each side. Output size is checked before pair computation. Validate collections in input order, all first-side entries then all second-side entries for <code>cdist</code>.</td>
+<td><code>pdist</code> needs at least two trajectories; <code>cdist</code> needs at least one on each side. <code>rowwise</code> needs two collections with the same nonzero length. Output size is checked before pair computation. <code>cdist</code> validates all first-side entries then all second-side entries; <code>rowwise</code> validates in row order, first side before second.</td>
 </tr>
 <tr>
 <td>Precomputed costs</td>
@@ -959,9 +995,41 @@
 <h2 id="coordinates-are-two-dimensional">Coordinates are two-dimensional</h2>
 <p>The core accepts planar XY or spherical longitude/latitude <strong>in degrees</strong>, depending on the model. It does not infer or compare CRS metadata, reproject, or interpret altitude/timestamps. Transform or extract XY before calling. The <a href="../algorithm_coverage/">algorithm reference</a> describes models and units.</p>
 <p>Rust's <code>SoACoords::new</code> requires equal XY slice lengths. <code>SoACoords::from_ranges</code> additionally needs at least two nondecreasing in-bounds offsets; equal offsets form an empty view, which a distance operation then rejects. The view constructors can panic when their preconditions are violated. Custom <code>CoordSequence</code> implementations must provide valid indices according to their own <code>len</code>; checked distance functions do not catch caller-code panics.</p>
-<p>Python trajectory arrays must be aligned <code>float64</code> with shape <code>(n, 2)</code> and C-contiguous storage; matrices likewise use aligned C-contiguous <code>float64</code>. Lists are copied as needed. Convert strided, Fortran-order or different-dtype arrays explicitly, e.g. <code>np.ascontiguousarray(values, dtype=np.float64)</code> (and ensure alignment for arrays backed by unusual buffers).</p>
+<p>Python trajectory arrays must be aligned <code>float64</code> with shape <code>(n, 2)</code> and C-contiguous storage; matrices likewise use aligned C-contiguous <code>float64</code>. A single trajectory must be a Python list of XY point sequences or a supported NumPy array; an outer tuple is not accepted. Lists are copied as needed. Type annotations use nested <code>Sequence</code> types as a documented approximation so common point representations such as lists of tuples type-check. Convert strided, Fortran-order or different-dtype arrays explicitly, e.g. <code>np.ascontiguousarray(values, dtype=np.float64)</code> (and ensure alignment for arrays backed by unusual buffers).</p>
+<h2 id="aligned-batches-input-and-error-contract">Aligned batches: input and error contract</h2>
+<p><code>rowwise</code> computes only <code>(a[i], b[i])</code>. Length mismatch and two empty collections are errors. There is no broadcasting, null output, or <code>on_row_error</code> option. A failing call returns no partial output.</p>
+<table>
+<thead>
+<tr>
+<th>Error context</th>
+<th>Examples</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Collection or call (no row)</td>
+<td>Length mismatch, empty collections, invalid options, output size/allocation, global shared SOWD lattice construction and whole-collection path-vector reserves. Python argument type and outer iterator exceptions are not wrapped as row errors.</td>
+</tr>
+<tr>
+<td>Row + <code>First</code> or <code>Second</code></td>
+<td>Python row conversion/borrow, invalid trajectory, or shared SOWD rasterization/allocation attributable to one trajectory.</td>
+</tr>
+<tr>
+<td>Row + <code>Pair</code></td>
+<td>Unaddressable workspace shape for the actual pair, non-finite distance, or an unannotated per-pair SOWD lattice/rasterization/compute failure.</td>
+</tr>
+</tbody>
+</table>
+<p>Row indices are zero-based. Rust wraps indexed errors in <code>TrajDistError::RowwiseFailure</code>; Python raises <code>RowwiseError</code> with <code>row</code>, <code>side</code> and <code>category</code> (see <a href="../architecture/#python-bindings">Architecture</a>). Preflight order is deterministic; parallel computation may return any observed failure.</p>
+<p>Python preflights the <code>float64</code> output against 4 GiB. This checks only the result buffer, not collected Python references, the trajectory arena, copied lists, per-job scratch or SOWD paths. It is neither a total RAM limit nor a guarantee that an allocation will succeed. Python-side collection, point-buffer, arena and view-table reservations report <code>MemoryError</code> on capacity failure. Core batch-output and SOWD cell-path reservations return checked library errors, which surface as <code>TrajDistError</code> or an indexed <code>RowwiseError</code> where applicable. Algorithm-specific scratch buffers and DP kernel workspaces are not universally protected against allocation failure. The outer iterables are materialized as object references before row conversion, so yielded trajectories and their point objects must stay stable until the call returns; a generator that reuses a mutable buffer must yield independent snapshots. <code>MemoryError</code> and non-<code>Exception</code> control-flow exceptions raised during row conversion propagate unchanged.</p>
+<p>Some metrics allocate quadratic per-pair workspaces: SSPD and Hausdorff hold two point-distance tables (<code>O(n*m)</code> <code>f64</code> each), and continuous Fréchet keeps its own solver buffers. Rolling DP rows use <code>O(m)</code> space for second-trajectory length <code>m</code>, while ERP gap vectors and spherical coordinate caches make total auxiliary space <code>O(n+m)</code>. <code>working_shape</code> checks addressability, not available memory, so a few large pairs dispatched in parallel can have a much larger peak than the small <code>rowwise</code> output array. Size batches accordingly and do not treat the 4 GiB output/DP preflight as a total-memory cap.</p>
+<p><code>RowwiseError</code>'s read-only attributes are attached to exceptions raised by the library; directly constructing <code>RowwiseError("...")</code> does not initialize them.</p>
 <h2 id="free-threaded-python">Free-threaded Python</h2>
-<p>The extension declares that it does not need the GIL (<code>gil_used = false</code>). Only the Python batch <code>pdist</code>/<code>cdist</code> bindings detach and release the GIL around computation; single-pair bindings hold the GIL on conventional GIL builds. On a free-threaded interpreter, the extension runs without the GIL by design (and import does not enable it if it was off). This does not make it safe to modify an array while Rust is borrowing it. Keep NumPy inputs and all aliases immutable for the duration of each call (including other threads, shared memory, and native writers). Use a private copy or coordinate writers yourself. Avoid indiscriminately combining a Python worker pool with Rayon batch parallelism; choose one scheduling layer for a workload. The Python extension retains <code>DpResult</code> pickle compatibility and hardens decoding; never unpickle untrusted data.</p>
+<p>The extension declares <code>gil_used = false</code>; importing on a free-threaded interpreter does not enable the GIL if it was off. On conventional builds the three batch bindings detach around computation; single-pair bindings hold the GIL. <code>rowwise</code> uses one arena across both collections: lists become owned coordinates, while supported arrays are borrowed with read guards. Concurrent read-only sharing is supported, including on free-threaded Python. The guards do not make caller mutation safe: keep array contents and metadata unchanged for the entire call, including through aliases, shared memory and native writers. Use a private copy or coordinate writers yourself. Avoid combining a Python worker pool indiscriminately with Rayon batch parallelism. The extension retains <code>DpResult</code> pickle compatibility and hardens decoding; never unpickle untrusted data.</p>
+<h2 id="comparing-sowd-lattice-scores">Comparing SOWD lattice scores</h2>
+<p>SOWD scores are in cell-index units, not metres. <code>Auto</code> uses the pair's lattice for single-pair calls, one shared lattice for <code>pdist</code>/<code>cdist</code>, and one shared lattice over <strong>all</strong> <code>a</code> and <code>b</code> trajectories for <code>rowwise</code>. <code>Shared</code> always uses one lattice per call; <code>PerPair</code> uses each pair's own lattice, so scores can differ from shared results and may not be directly comparable across grids or precisions. Splitting a shared batch across calls can change scores; changing <code>chunk_size</code> or the number of threads within one call cannot.</p>
+<p>Lattice axes are virtual, but rasterized cell paths occupy memory. High precision and long segments can produce large paths; the cell-distance kernel's work scales with the product of the two path lengths. Shared preparation retains all paths at once; per-pair execution re-rasterizes and retains reusable path capacity in active scratch space. Fallible reserves are not a RAM cap. Progress covers distance computation <strong>after</strong> serial preparation and finishes only on success.</p>
+<p>The scope API may be revisited in 3.0. GeoPolars does not currently support SOWD; elementwise/chunked execution would need per-pair semantics or a separate global-lattice preparation step.</p>
 <h2 id="the-continuous-frechet-kernel">The continuous Fréchet kernel</h2>
 <p>The scalar search bisects the internal squared-domain free-space sweep. The public <code>is_frechet_distance_at_most</code> additionally checks mandatory endpoint links and can disagree with the returned scalar, even for a normal threshold:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">traj_dist_rs</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">td</span>
@@ -975,9 +1043,12 @@
 <h2 id="numerical-notes">Numerical notes</h2>
 <ul>
 <li><strong>Spherical projection.</strong> On nonambiguous minor arcs, spherical SSPD, Hausdorff and EDwP use a signed along-track angle to distinguish interior feet from points past an endpoint or on the complementary arc. SSPD and Hausdorff use a cross-track angle that also preserves small offsets near a plane-normal probe. This fixes reproduced errors on metre/submetre arcs and some long arcs; it does not define a unique geodesic through antipodes. Exactly coincident or numerically ambiguous arcs retain legacy handling. See the <a href="../algorithm_coverage/#correctness-evidence-and-its-scope">analytical checks</a>.</li>
-<li><strong>Spherical point distances.</strong> Haversine clamps its argument to <code>[0,1]</code> to prevent roundoff-induced NaN near antipodes, but can saturate near the half circumference. A sphere is not an ellipsoid; don't use those values as precise ellipsoidal geodesics.</li>
+<li><strong>Spherical point distances.</strong> Haversine clamps its argument to <code>[0,1]</code> to prevent roundoff-induced NaN near antipodes, but can saturate near the half circumference. Exact physical aliases (<code>-180</code>/<code>180</code> longitude and equal poles) return zero, differences are formed in degrees before scaling so cached paths preserve adjacent <code>f64</code> longitudes, and a finite subtraction overflow receives periodic reduction. The <code>hypot</code> fallback avoids loss of representable half-angle components when their squares underflow; extremely small degree-to-radian conversions or half-angle operations can still underflow in binary64, and huge finite longitudes outside the reduction trigger remain subject to precision limits. Zero-length arcs are treated as points in point-to-path SSPD/Hausdorff queries. A sphere is not an ellipsoid; don't use those values as precise ellipsoidal geodesics.</li>
+<li><strong>Euclidean magnitudes.</strong> <code>hypot</code> fallback preserves tiny nonzero point and point-to-segment separations when squared lengths underflow; projection parameters and interior interpolation use scaled arithmetic when squared lengths underflow/overflow or endpoint differences overflow. Scaled arithmetic avoids several intermediate overflow and underflow cases, but arbitrary extreme-magnitude projections can still incur ordinary floating-point rounding error. EDwP distinguishes a truly zero-length segment from one whose squared length merely underflowed. SSPD uses a stable incremental mean only when an intermediate sum overflows. The continuous Fréchet scalar/predicate extreme-scale caveats above remain separate.</li>
 <li><strong>Euclidean segment snap.</strong> SSPD and Hausdorff snap a projection in the first <code>1e-5</code> fraction of a segment to the start. A point exactly 5 m from the start of a 1000 km segment can therefore score 5 m despite lying on the line. The additional point-to-segment error is at most <code>1e-5 × segment_length</code> for that segment. EDwP uses a separate projection and has no such band.</li>
-<li><strong>Lattice scores.</strong> SOWD's pair and batch results can differ even on identical pair inputs to those two modes. The <a href="../algorithm_coverage/#sowd-what-it-measures-and-where-it-diverges">SOWD reference</a> explains the roles of extents and precision.</li>
+<li><strong>EDwP ties.</strong> When row and column insertion scores tie exactly (for example on equal-length integer-aligned inputs), a deterministic total order on the two trajectories (length first, then coordinate sequence) chooses the same physical candidate after swapping inputs. Only exact equality is treated as a tie; there is no epsilon tolerance. This preserves symmetry for full, rolling, scratch, <code>cdist</code> and <code>rowwise</code> paths; non-tied candidates keep the upstream preference, though separate numerical boundary fixes may still change extreme inputs.</li>
+<li><strong>SOWD boundaries.</strong> Rasterization assigns a vertex on an internal grid line to the lower cell on each axis and traverses from the start cell to the end cell in 4-connected steps without ever moving away from the endpoint. Zero-length duplicate vertices are skipped, shared-line vertices do not add a cell, grid-aligned segments stay on their row or column, and corner crossings use a robust orientation predicate with a reversible deterministic tie order. This intentionally differs from the upstream rasterizer on such boundary inputs; the shared-lattice golden corpus is unchanged.</li>
+<li><strong>Lattice scores.</strong> See <a href="#comparing-sowd-lattice-scores">Comparing SOWD lattice scores</a>.</li>
 </ul>
 
 

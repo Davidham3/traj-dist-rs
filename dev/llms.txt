@@ -1,10 +1,18 @@
-# traj-dist-rs 2.0
+# traj-dist-rs 2.1 API
 
 > Checked 2D trajectory distance and similarity measures in Rust and Python.
 
 Python: install `traj-dist-rs`, import `traj_dist_rs`. Multi-model calls and Metric factories require keyword-only `distance_type="euclidean"` or `distance_type="spherical"`. Coordinates are planar XY or longitude/latitude degrees. Continuous Fréchet, SOWD and precomputed-cost calls take no geometry selector. DP operations return `DpResult` with a finite scalar and an optional flat DP table. Invalid data raises `TrajDistError` (a `ValueError` subclass).
 
 Rust: import from the crate root. Use `BatchOptions`, `DpOutput` and checked `Result` values. Borrow AoS or SoA coordinates; reuse `Scratch` per worker, or supply a row-major cost slice. No public lazy-cost or grid calculator. `serialize` is opt-in for Rust; Python pickle support remains.
+
+## Aligned rows and SOWD
+
+- Rust exports `traj_dist_rs::{rowwise, RowwiseOptions, RowwiseSide, SowdLatticeScope}`. Defaults are serial, no progress, automatic chunks. Python `rowwise(trajectories_a, trajectories_b, metric, *, parallel=True, show_progress=False, chunk_size=None)` returns a 1D `float64` NumPy array; Rust returns `Result<Vec<f64>, TrajDistError>`. `rowwise` computes only `(a[i], b[i])`; equal nonzero collection lengths are required. No broadcasting, null mode, `on_row_error`, or partial output.
+- Serial preflight validates in row order (first side, then second), then checks the addressable working shape of each actual pair, not both side maxima. `Metric::sowd(precision, scope)` and Python `Metric.sowd(precision=7, *, lattice_scope="auto")` select `Auto`, `Shared`, or `PerPair` (`"auto"`, `"shared"`, `"per_pair"`). `Auto` preserves single-pair and `pdist`/`cdist` defaults; in any batch it uses `Shared`. Shared lattice/path prep covers all input trajectories before parallel dispatch. `PerPair` matches scalar SOWD; shared scores can change across separate calls, not with chunks.
+- Serial uses one `Scratch`; parallel uses job-local `Scratch` via `try_for_each_init` and disjoint output slices. `chunk_size` is maximum rows per slice, not a thread count. Explicit positive values clamp to `n`; serial still validates the option. Automatic sizing is `ceil(n / (4 * max(1, threads)))` clamped to `[1, 128]` using the active Rayon pool (saturating multiplication).
+- Attached Python checks options, collects each finite iterable once, checks cardinality and output size, then converts and validates rows with one shared arena (lists copied, supported aligned native-endian C-contiguous `float64` arrays borrowed). Detached native work checks pair shapes, prepares SOWD and computes distances. Do not mutate array data or metadata through aliases during the call. The 4 GiB Python preflight covers output, not total RAM; binding input/view buffers are fallible, but algorithm scratch workspaces are not universally protected. Type annotations approximate trajectory inputs as nested Sequence types; at runtime a single trajectory must be a list of point sequences or a supported ndarray.
+- `TrajDistError::RowwiseFailure` wraps a row, `RowwiseSide::{First, Second, Pair}` and boxed source. Python `RowwiseError` (a `TrajDistError` subclass) has read-only zero-based `row`, `side` (`"first"`, `"second"`, `"pair"`) and `category`. Conversion uses `conversion` with the original exception as standard writable `__cause__`; `MemoryError` and non-`Exception` control-flow exceptions raised during coordinate conversion propagate unchanged instead of being wrapped. Rust sources map to `invalid_trajectory`, `invalid_params`, `invalid_matrix` (including `InvalidMatrixCell`), `data_conversion`, `non_finite_result`, or `other` (`UncertainFrechetDecision` and fallback). Call-level failures have no row; argument and iterator exceptions propagate unwrapped. Outer iterables are materialized as references before row conversion, so yielded trajectories and point objects must remain stable until the call returns.
 
 ## Documentation
 
@@ -21,6 +29,6 @@ Rust: import from the crate root. Use `BatchOptions`, `DpOutput` and checked `Re
 - [Migrating from Python/Cython traj-dist](migrating_from_traj_dist/)
 - [External benchmarks (2.0)](performance/)
 - [Scratch benchmarks (2.0)](scratch_benchmark/)
-- [Benchmark reproduction (2.0)](benchmark_guide/)
+- [Benchmark reproduction](benchmark_guide/): 2.0 reports and 2.1 aligned-row harnesses
 
 Source: https://github.com/Davidham3/traj-dist-rs

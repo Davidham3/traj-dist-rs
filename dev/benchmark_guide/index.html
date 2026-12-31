@@ -76,7 +76,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#benchmark-reproduction-guide-traj-dist-rs-20" class="md-skip">
+        <a href="#benchmark-reproduction-guide" class="md-skip">
           Skip to content
         </a>
       
@@ -627,7 +627,7 @@
             
   
   <span class="md-ellipsis">
-    Benchmarks (2.0)
+    Benchmarks
   </span>
   
 
@@ -637,7 +637,7 @@
         <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
           <label class="md-nav__title" for="__nav_5">
             <span class="md-nav__icon md-icon"></span>
-            Benchmarks (2.0)
+            Benchmarks
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
             
@@ -652,7 +652,7 @@
         
   
   <span class="md-ellipsis">
-    Performance
+    Performance (2.0)
   </span>
   
 
@@ -673,7 +673,7 @@
         
   
   <span class="md-ellipsis">
-    Scratch Benchmark
+    Scratch Benchmark (2.0)
   </span>
   
 
@@ -838,9 +838,51 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#5-references" class="md-nav__link">
+  <a href="#5-aligned-row-benchmarks-21" class="md-nav__link">
     <span class="md-ellipsis">
-      5. References
+      5. Aligned-row benchmarks (2.1)
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5. Aligned-row benchmarks (2.1)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-native-rust-benchmark" class="md-nav__link">
+    <span class="md-ellipsis">
+      5.1 Native Rust benchmark
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#52-ignored-sowd-phase-diagnostic" class="md-nav__link">
+    <span class="md-ellipsis">
+      5.2 Ignored SOWD phase diagnostic
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53-external-python-comparison" class="md-nav__link">
+    <span class="md-ellipsis">
+      5.3 External Python comparison
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-references" class="md-nav__link">
+    <span class="md-ellipsis">
+      6. References
     </span>
   </a>
   
@@ -991,9 +1033,51 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#5-references" class="md-nav__link">
+  <a href="#5-aligned-row-benchmarks-21" class="md-nav__link">
     <span class="md-ellipsis">
-      5. References
+      5. Aligned-row benchmarks (2.1)
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5. Aligned-row benchmarks (2.1)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-native-rust-benchmark" class="md-nav__link">
+    <span class="md-ellipsis">
+      5.1 Native Rust benchmark
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#52-ignored-sowd-phase-diagnostic" class="md-nav__link">
+    <span class="md-ellipsis">
+      5.2 Ignored SOWD phase diagnostic
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53-external-python-comparison" class="md-nav__link">
+    <span class="md-ellipsis">
+      5.3 External Python comparison
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-references" class="md-nav__link">
+    <span class="md-ellipsis">
+      6. References
     </span>
   </a>
   
@@ -1014,8 +1098,8 @@
                   
 
 
-<h1 id="benchmark-reproduction-guide-traj-dist-rs-20">Benchmark Reproduction Guide (traj-dist-rs 2.0)</h1>
-<p>This guide reproduces the two independent 2.0 benchmark reports:</p>
+<h1 id="benchmark-reproduction-guide">Benchmark Reproduction Guide</h1>
+<p>Sections 1–4 reproduce the two independent 2.0 benchmark reports. For the 2.1 API, see <a href="#5-aligned-row-benchmarks-21">aligned-row benchmarks</a>, which produce separate reports.</p>
 <ul>
 <li><a href="../performance/">External comparison</a> (<code>performance.md</code> and the three SVG figures under <code>mk_docs/docs/assets/</code>), produced by <code>scripts/benchmark/run_benchmark.sh</code>.</li>
 <li><a href="../scratch_benchmark/">Scratch row-loop benchmark</a>, produced by <code>cargo bench --bench row_loop</code> and rendered by <code>scripts/benchmark/render_scratch_benchmark.py</code>.</li>
@@ -1154,7 +1238,48 @@
 <li>It streams plain text to stdout; <code>scripts/benchmark/render_scratch_benchmark.py</code> parses that text and writes the tracked report <code>mk_docs/docs/scratch_benchmark.md</code> with provenance and host/condition details. Raw stdout remains gitignored in <code>benchmark_output/row_loop_benchmark.txt</code>; archive it outside the repository and do not commit it.</li>
 <li>It runs with the default Cargo feature set; no Python extension, network access or external baseline environment is involved.</li>
 </ul>
-<h2 id="5-references">5. References</h2>
+<h2 id="5-aligned-row-benchmarks-21">5. Aligned-row benchmarks (2.1)</h2>
+<p>Run from a checkout with the 2.1 API, using the isolated environment in section 2 for the Python commands. The aligned workload computes only <code>(a[i], b[i])</code>. Keep the native and external captures, reports and provenance separate. Comparisons are limited to traj-dist-rs itself and upstream <code>traj-dist</code> equivalent per-pair loops. All-pairs <code>pdist</code>/<code>cdist</code> do extra work and are not speedup baselines. No GeoPolars, SedonaDB, MovingPandas or new adapters are in the benchmark matrix.</p>
+<p>A quick smoke and script checks are for verification. Full measured reports are informational, not a CI or release gate. Publish only after a maintainer requests a run in an uncontended window, with the built source identity, power/AC state, affinity, thread settings and other conditions recorded. Run benchmarks and allocator diagnostics sequentially, not alongside builds/tests or other measurements. Use a unique archive directory outside the checkout: the 2.0 runner clears <code>benchmark_output/</code>, including any rowwise runs still there.</p>
+<h3 id="51-native-rust-benchmark">5.1 Native Rust benchmark</h3>
+<p>The public-API harness checks parity before timing. It compares a native <code>Metric::distance_with_scratch</code> loop with serial and parallel <code>rowwise</code> on uniform, ragged and skewed inputs for Euclidean and spherical DTW and discrete Fréchet. Parallel chunks are auto, 1, an intermediate value, and the row count. Separate end-to-end SOWD cases measure <code>Auto</code>, <code>Shared</code>, and <code>PerPair</code>; timings include any lattice preparation, and scores across scopes need not agree. Quick mode uses smaller workloads and fewer samples. Without <code>--features parallel</code>, only serial timings are available.</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="nv">archive</span><span class="o">=</span><span class="k">$(</span>mktemp<span class="w"> </span>-d<span class="w"> </span><span class="s2">&quot;</span><span class="si">${</span><span class="nv">TMPDIR</span><span class="k">:-</span><span class="p">/tmp</span><span class="si">}</span><span class="s2">/rowwise-native.XXXXXXXX&quot;</span><span class="k">)</span>
+</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="nv">ROWWISE_BENCH_QUICK</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>cargo<span class="w"> </span>bench<span class="w"> </span>--locked<span class="w"> </span>--bench<span class="w"> </span>rowwise<span class="w"> </span>--features<span class="w"> </span>parallel<span class="w"> </span>&gt;<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$archive</span><span class="s2">/quick.tsv&quot;</span>
+</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>
+</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="c1"># Full matrix: set the actual power profile and record any affinity/thread overrides.</span>
+</span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="nv">ROWWISE_BENCH_POWER_PROFILE</span><span class="o">=</span><span class="s1">&#39;&lt;observed or operator-attested profile&gt;&#39;</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-10-6"><a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="w">  </span>cargo<span class="w"> </span>bench<span class="w"> </span>--locked<span class="w"> </span>--bench<span class="w"> </span>rowwise<span class="w"> </span>--features<span class="w"> </span>parallel<span class="w"> </span>&gt;<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$archive</span><span class="s2">/full.tsv&quot;</span>
+</span></code></pre></div>
+<p>Preserve raw stdout without mixing in Cargo stderr. <code>meta format=rowwise_benchmark_v1</code> identifies the TSV schema; the renderer checks the workload and result matrix, <code>precheck passed</code>, and terminal <code>elapsed_ns</code>. Provenance comes from the capture, not the renderer's host. Record overrides to <code>RAYON_NUM_THREADS</code>, <code>ROWWISE_BENCH_SMALL_ROWS</code>, <code>ROWWISE_BENCH_LARGE_ROWS</code>, <code>ROWWISE_BENCH_SOWD_ROWS</code>, <code>ROWWISE_BENCH_CHUNK</code>, <code>ROWWISE_BENCH_WARMUPS</code> and <code>ROWWISE_BENCH_SAMPLES</code> if used.</p>
+<h3 id="52-ignored-sowd-phase-diagnostic">5.2 Ignored SOWD phase diagnostic</h3>
+<p>Run the two modes separately with one test thread and the default Cargo features. <code>ROWWISE_DIAG_ROWS=3</code> is sufficient for a smoke (default: 192 rows). Time mode measures shared preparation and distance computation over the <strong>same</strong> prepared paths. Memory mode reports retained path capacity at the phase boundary and peak incremental live heap observed by the Rust allocator per phase, not RSS or total RAM. <code>PerPair</code> has no shared preparation phase; it is timed separately end to end, not broken down by subtracting medians.</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="nv">ROWWISE_DIAG_MODE</span><span class="o">=</span><span class="nb">time</span><span class="w"> </span>cargo<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--locked<span class="w"> </span>--release<span class="w"> </span>--lib<span class="w"> </span>rowwise_sowd_phase_diagnostic<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">  </span>--<span class="w"> </span>--ignored<span class="w"> </span>--nocapture<span class="w"> </span>--test-threads<span class="o">=</span><span class="m">1</span><span class="w"> </span>&gt;<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$archive</span><span class="s2">/time.log&quot;</span><span class="w"> </span><span class="m">2</span>&gt;<span class="p">&amp;</span><span class="m">1</span>
+</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="nv">ROWWISE_DIAG_MODE</span><span class="o">=</span>memory<span class="w"> </span>cargo<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--locked<span class="w"> </span>--release<span class="w"> </span>--lib<span class="w"> </span>rowwise_sowd_phase_diagnostic<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-11-4"><a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="w">  </span>--<span class="w"> </span>--ignored<span class="w"> </span>--nocapture<span class="w"> </span>--test-threads<span class="o">=</span><span class="m">1</span><span class="w"> </span>&gt;<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$archive</span><span class="s2">/memory.log&quot;</span><span class="w"> </span><span class="m">2</span>&gt;<span class="p">&amp;</span><span class="m">1</span>
+</span><span id="__span-11-5"><a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a>
+</span><span id="__span-11-6"><a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a>.venv/bin/python<span class="w"> </span>scripts/benchmark/render_rowwise_benchmark.py<span class="w"> </span>--input<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$archive</span><span class="s2">/quick.tsv&quot;</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-11-7"><a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a><span class="w">  </span>--command<span class="w"> </span><span class="s1">&#39;ROWWISE_BENCH_QUICK=1 cargo bench --locked --bench rowwise --features parallel&#39;</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-11-8"><a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a><span class="w">  </span>--diagnostic-time<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$archive</span><span class="s2">/time.log&quot;</span><span class="w"> </span>--diagnostic-memory<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$archive</span><span class="s2">/memory.log&quot;</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-11-9"><a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a><span class="w">  </span>--output<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$archive</span><span class="s2">/rowwise_benchmark.md&quot;</span>
+</span></code></pre></div>
+<p>For native publication, render <code>full.tsv</code> using <code>--kind publication --command '&lt;actual capture command&gt;' --source '&lt;built source identity&gt;' --conditions '&lt;actual window and conditions&gt;'</code>. With no <code>--output</code>, publication generates <code>mk_docs/docs/rowwise_benchmark.md</code>; verification without that override writes beside the capture. The phase logs are optional and remain labeled verification even in a publication report. Pass <code>--diagnostic-time-command</code> and <code>--diagnostic-memory-command</code> to record their actual commands if overridden.</p>
+<h3 id="53-external-python-comparison">5.3 External Python comparison</h3>
+<p>The fixed matrix compares traj-dist-rs serial/parallel <code>rowwise</code> (auto and three explicit chunk sizes), its Python scalar loop, and upstream Cython and pure-Python equivalent loops. The cases are DTW (Euclidean and spherical) and discrete Fréchet (Euclidean only; upstream has no spherical version). Continuous Fréchet, changed-semantics cases and SOWD are excluded from these external speedup ratios. Ratios are end-to-end per case on matched aligned rows, not pooled or kernel-only; input preparation is outside timing. Use the native report for the Rust scratch-loop and SOWD scope comparisons.</p>
+<p>Both Python environments need NumPy and PyArrow. The upstream environment must load the installed <code>traj_dist</code> kernels; the candidate environment must load a rowwise extension built with parallel support (<code>maturin develop --release</code>, without a <code>--features</code> override). The runner defaults to a verification report beside the raw inputs, samples, logs and provenance under <code>benchmark_output/rowwise_external/run.XXXXXXXX/</code>.</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="c1"># Verification smoke; report stays with the raw capture.</span>
+</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="nv">RAYON_NUM_THREADS</span><span class="o">=</span><span class="m">2</span><span class="w"> </span><span class="nv">ROWWISE_ROWS</span><span class="o">=</span><span class="m">6</span><span class="w"> </span><span class="nv">ROWWISE_WARMUPS</span><span class="o">=</span><span class="m">1</span><span class="w"> </span><span class="nv">ROWWISE_RUNS</span><span class="o">=</span><span class="m">2</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="w">  </span><span class="nv">BENCHMARK_CONDITIONS</span><span class="o">=</span><span class="s1">&#39;verification only; host power not controlled&#39;</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-12-4"><a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="w">  </span>bash<span class="w"> </span>scripts/benchmark/run_rowwise_benchmark.sh
+</span><span id="__span-12-5"><a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a>
+</span><span id="__span-12-6"><a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a><span class="c1"># Publication only: set actual conditions and built source identity.</span>
+</span><span id="__span-12-7"><a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a><span class="nv">BENCHMARK_CONDITIONS</span><span class="o">=</span><span class="s1">&#39;&lt;uncontended window, power/AC, affinity and threads&gt;&#39;</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-12-8"><a id="__codelineno-12-8" name="__codelineno-12-8" href="#__codelineno-12-8"></a><span class="w">  </span><span class="nv">TRAJ_DIST_RS_SOURCE_COMMIT</span><span class="o">=</span><span class="s1">&#39;&lt;built source identity, including dirty tree if applicable&gt;&#39;</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-12-9"><a id="__codelineno-12-9" name="__codelineno-12-9" href="#__codelineno-12-9"></a><span class="w">  </span><span class="nv">ROWWISE_REPORT_KIND</span><span class="o">=</span>publication<span class="w"> </span>bash<span class="w"> </span>scripts/benchmark/run_rowwise_benchmark.sh
+</span></code></pre></div>
+<p>Publication requires the approved Porto pickle (SHA-256 <code>928801a6c2facdfb709a47bd9b79e4d9abee3c773e356555bcf932d846a84343</code>), the default 1,000 pairs and seed 42, and at least the default two warm-ups and five samples. Alternate pickle inputs are verification-only; <strong>load trusted pickles only</strong>. Overrides: <code>ROWWISE_SEED</code>, <code>ROWWISE_PORTO_PKL</code>, <code>ROWWISE_UPSTREAM_ROOT</code>, <code>ROWWISE_UPSTREAM_PYTHON</code>, <code>ROWWISE_CANDIDATE_PYTHON</code>, <code>ROWWISE_OUTPUT_ROOT</code>, and <code>RAYON_NUM_THREADS</code>, in addition to the row/warm-up/sample settings above. Archive the whole run directory; records include the source and parquet digests, run ID and loaded module identities.</p>
+<p>To re-render a completed directory, run <code>.venv/bin/python scripts/benchmark/analyze_rowwise_benchmark_results.py --run-dir DIR --kind verification</code> (or use <code>--kind publication</code> for a qualified capture, with optional <code>--output FILE</code>). The analyzer validates <code>rowwise_external_v2</code> provenance, the full case matrix and candidate parity. Publication without an output override generates <code>mk_docs/docs/rowwise_performance.md</code>; verification never needs the site path.</p>
+<h2 id="6-references">6. References</h2>
 <ul>
 <li>Upstream <code>traj-dist</code>: <a href="https://github.com/bguillouet/traj-dist">https://github.com/bguillouet/traj-dist</a> (the workspace baseline fork includes precision fixes).</li>
 <li><code>traj-dist-rs</code>: <a href="https://github.com/Davidham3/traj-dist-rs">https://github.com/Davidham3/traj-dist-rs</a></li>

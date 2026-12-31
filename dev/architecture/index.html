@@ -545,6 +545,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#aligned-batches-with-rowwise" class="md-nav__link">
+    <span class="md-ellipsis">
+      Aligned batches with rowwise
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#python-bindings" class="md-nav__link">
     <span class="md-ellipsis">
       Python bindings
@@ -714,7 +723,7 @@
             
   
   <span class="md-ellipsis">
-    Benchmarks (2.0)
+    Benchmarks
   </span>
   
 
@@ -724,7 +733,7 @@
         <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
           <label class="md-nav__title" for="__nav_5">
             <span class="md-nav__icon md-icon"></span>
-            Benchmarks (2.0)
+            Benchmarks
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
             
@@ -739,7 +748,7 @@
         
   
   <span class="md-ellipsis">
-    Performance
+    Performance (2.0)
   </span>
   
 
@@ -760,7 +769,7 @@
         
   
   <span class="md-ellipsis">
-    Scratch Benchmark
+    Scratch Benchmark (2.0)
   </span>
   
 
@@ -852,6 +861,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#aligned-batches-with-rowwise" class="md-nav__link">
+    <span class="md-ellipsis">
+      Aligned batches with rowwise
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#python-bindings" class="md-nav__link">
     <span class="md-ellipsis">
       Python bindings
@@ -893,12 +911,22 @@
 <li><code>src/binding/</code> parses Python inputs, maps errors and wraps the checked core. <code>python/traj_dist_rs</code> re-exports the extension and ships generated type stubs.</li>
 </ul>
 <h2 id="coordinate-abstraction">Coordinate abstraction</h2>
-<p>Implement <code>AsCoord</code> for XY access and <code>CoordSequence</code> for trajectory indexing, or pass built-in arrays, slices and vectors. <code>SoACoords::new</code> borrows two same-length <code>&amp;[f64]</code> slices; <code>SoACoords::from_ranges</code> partitions shared columns with validated offsets without copying individual points. Single-pair APIs accept different coordinate representations on the two sides; collection APIs still use a single element type. <a href="../known_limitations/">Known Limitations</a> describes the view and trait preconditions. The library does not own CRS, extraction of geometry, null handling, Z/M interpretation or row-error policy.</p>
+<p>Implement <code>AsCoord</code> for XY access and <code>CoordSequence</code> for trajectory indexing, or pass built-in arrays, slices and vectors. <code>SoACoords::new</code> borrows two same-length <code>&amp;[f64]</code> slices; <code>SoACoords::from_ranges</code> partitions shared columns with validated offsets without copying individual points. Single-pair APIs and <code>rowwise</code> accept different coordinate representations on the two sides; <code>cdist</code> uses a single element type. <a href="../known_limitations/">Known Limitations</a> describes the view and trait preconditions. The library does not own CRS, extraction of geometry, null handling, Z/M interpretation or row-error policy.</p>
 <h2 id="distance-core">Distance core</h2>
 <p>Use immutable <code>Metric</code> for scalar work and reuse mutable <code>Scratch</code> per worker. <code>Scratch</code> shares no results across calls; it retains intermediate capacity until <code>shrink()</code>. Use named coordinate calls for optional DP tables and <code>*_from_cost_matrix</code> for supported measures on borrowed row-major costs. The calculator, geometry cache and grid machinery are private. Callers can supply materialized custom costs, not lazy callbacks.</p>
 <p>The core validates configuration before computation. Batch validates each trajectory once before the pair loop and returns no partial output on error. <code>pdist</code> writes condensed <code>i &lt; j</code> order; <code>cdist</code> writes flat row-major order. With <code>parallel</code>, disjoint portions of the output are processed by Rayon; the optional <code>progress</code> feature renders to stderr. <code>BatchOptions</code> defaults to serial and silent. <code>PARALLEL_ENABLED</code> reports whether the build supports parallel batch calls.</p>
+<h2 id="aligned-batches-with-rowwise">Aligned batches with <code>rowwise</code></h2>
+<p>Import the Rust API from <code>traj_dist_rs::{rowwise, RowwiseOptions, RowwiseSide, SowdLatticeScope}</code>. <code>rowwise(first, second, &amp;metric, options)</code> accepts two slices whose element types can be distinct (<code>CoordSequence + Sync</code> on each side) and returns <code>Result&lt;Vec&lt;f64&gt;, TrajDistError&gt;</code>. <code>RowwiseOptions::default()</code> sets <code>parallel=false</code>, <code>show_progress=false</code> and <code>chunk_size=None</code>; <code>BatchOptions</code> is unchanged.</p>
+<ol>
+<li><strong>Serial preflight.</strong> Rust checks for a length mismatch first, then for two empty collections, then for <code>chunk_size = Some(0)</code>. Python instead checks <code>chunk_size</code> before consuming either iterable. Both validate trajectories in row order, first side before second, before calling <code>validation::working_shape(..., DpOutput::DistanceOnly)</code> for <strong>each actual pair</strong>, never the independent maxima of the two collections. This checks addressability and arithmetic, not available memory; SOWD has its own lattice/path checks.</li>
+<li><strong>SOWD preparation.</strong> <code>Auto</code> and <code>Shared</code> compute one lattice over both collections and rasterize both sides before parallel dispatch. Workers then compare the prepared paths. <code>PerPair</code> instead uses the validated metric and local <code>Scratch</code> to build each pair's lattice. <code>Metric::sowd(precision, scope)</code> constructs a spherical metric; <code>sowd_lattice_scope()</code> returns <code>None</code> for other measures. The scope lives on <code>Metric</code>, not in <code>DistanceAlgorithm::Sowd { precision }</code>; rebuilding with <code>Metric::new(metric.algorithm(), metric.distance_type())</code> selects <code>Auto</code> again for SOWD.</li>
+<li><strong>Compute.</strong> Allocate one output vector; serial execution reuses one <code>Scratch</code>. Parallel execution uses <code>par_chunks_mut</code> for disjoint output slices and <code>try_for_each_init</code> for job-local <code>Scratch</code>. A Rayon job may process several slices using its own scratch. <code>chunk_size</code> caps rows per slice at <code>min(k, n)</code> for explicit <code>k &gt; 0</code>; it is not a worker or task count. With <code>None</code>, use <code>ceil(n / (4 * max(1, threads)))</code> clamped to <code>[1, 128]</code>, with saturating multiplication and the active Rayon pool's thread count. Serial execution (including fallback when <code>parallel</code> is disabled) still validates the option but does not use it. Progress counts completed rows after serial preparation.</li>
+<li><strong>Errors.</strong> <code>TrajDistError::RowwiseFailure { row, side, source }</code> wraps row-specific errors with <code>RowwiseSide::{First, Second, Pair}</code> and a boxed source. Collection errors have no fabricated row. Parallel compute may return any observed failure; no partial output is exposed. See the <a href="../known_limitations/#aligned-batches-input-and-error-contract">input and error contract</a>.</li>
+</ol>
 <h2 id="python-bindings">Python bindings</h2>
-<p>Python borrows supported C-contiguous <code>float64</code> arrays; lists are converted to owned Rust data. The bindings check shapes, allocation sizes and Python array borrows. Only the batch <code>pdist</code>/<code>cdist</code> bindings detach the GIL around computation; single-pair bindings hold it on conventional GIL builds, while a free-threaded build imports with the GIL off by design. Do not mutate borrowed buffers during calls. Python <code>cdist</code> exposes a two-dimensional NumPy output; DP tables are still flat. See the <a href="../usage_for_python/">Python guide</a>.</p>
+<p><code>rowwise(trajectories_a, trajectories_b, metric, *, parallel=True, show_progress=False, chunk_size=None)</code> returns a 1D <code>float64</code> NumPy array in input order. <code>Metric.sowd(precision=7, *, lattice_scope="auto")</code> takes <code>"auto"</code>, <code>"shared"</code> or <code>"per_pair"</code>. An explicit <code>chunk_size</code> must be a positive Python <code>int</code> fitting <code>usize</code>; zero, negative and out-of-range integers raise <code>TrajDistError</code>, and <code>bool</code> and other types raise <code>TypeError</code>.</p>
+<p>While attached to Python, the binding validates options, collects each finite outer iterable once, and checks cardinality and output size before converting rows. Do not pass the same one-shot iterator as both arguments. The outer iterables are materialized as object references before row conversion, so yielded trajectories and their point objects must stay stable until the call returns; a generator that reuses a mutable buffer must yield independent snapshots. It converts and validates in row order using one arena across both sides: it copies trajectory lists and borrows native-endian, aligned, C-contiguous <code>float64</code> arrays of shape <code>(L, 2)</code>. The arena keeps Python owners and read guards attached; <code>py.detach</code> receives only native views for pair-shape checks, SOWD preparation and computation, without revalidating coordinates. All three batch bindings release the GIL around computation on conventional builds; single-pair bindings hold it. Keep borrowed array data and metadata unchanged throughout the call. <code>cdist</code> exposes a two-dimensional NumPy output; DP tables remain flat. See the <a href="../usage_for_python/">Python guide</a>.</p>
+<p><code>RowwiseError</code> subclasses <code>TrajDistError</code> and exposes read-only <code>row</code> (zero-based), <code>side</code> (<code>"first"</code>, <code>"second"</code>, <code>"pair"</code>) and <code>category</code>. Row conversion/borrow errors use <code>"conversion"</code> and chain the original exception as <code>__cause__</code> by identity; <code>__cause__</code> is standard writable Python exception chaining. Rust <code>InvalidTrajectory</code>, <code>InvalidParams</code>, <code>InvalidMatrix</code>/<code>InvalidMatrixCell</code>, <code>DataConversionError</code> and <code>NonFiniteResult</code> map to <code>"invalid_trajectory"</code>, <code>"invalid_params"</code>, <code>"invalid_matrix"</code>, <code>"data_conversion"</code> and <code>"non_finite_result"</code>, respectively. <code>UncertainFrechetDecision</code> and other unmapped sources use <code>"other"</code>. Top-level argument and outer iterator exceptions propagate without row wrapping. <code>MemoryError</code> and control-flow <code>BaseException</code> subclasses (<code>KeyboardInterrupt</code>, <code>SystemExit</code>, <code>GeneratorExit</code>) raised during coordinate conversion also propagate unchanged rather than being wrapped in <code>RowwiseError</code>.</p>
 <h2 id="feature-flags">Feature flags</h2>
 <table>
 <thead>

@@ -399,6 +399,21 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Batch computation">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#aligned-rows" class="md-nav__link">
+    <span class="md-ellipsis">
+      Aligned rows
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -714,7 +729,7 @@
             
   
   <span class="md-ellipsis">
-    Benchmarks (2.0)
+    Benchmarks
   </span>
   
 
@@ -724,7 +739,7 @@
         <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
           <label class="md-nav__title" for="__nav_5">
             <span class="md-nav__icon md-icon"></span>
-            Benchmarks (2.0)
+            Benchmarks
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
             
@@ -739,7 +754,7 @@
         
   
   <span class="md-ellipsis">
-    Performance
+    Performance (2.0)
   </span>
   
 
@@ -760,7 +775,7 @@
         
   
   <span class="md-ellipsis">
-    Scratch Benchmark
+    Scratch Benchmark (2.0)
   </span>
   
 
@@ -857,6 +872,21 @@
       Batch computation
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Batch computation">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#aligned-rows" class="md-nav__link">
+    <span class="md-ellipsis">
+      Aligned rows
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1912,7 +1942,7 @@ Licensed under the Apache License, Version 2.0.
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h1 id="python-user-guide">Python User Guide<a class="anchor-link" href="#python-user-guide">¶</a></h1><p>Install the 2.0 Python package (<code>pip install traj-dist-rs</code>) in the environment running this notebook. The examples use NumPy to demonstrate borrowed arrays. Use lists of XY pairs or aligned, C-contiguous <code>float64</code> arrays of shape <code>(n, 2)</code>; lists are converted into owned Rust data. Never modify an array while a call is borrowing it.</p>
+<h1 id="python-user-guide">Python User Guide<a class="anchor-link" href="#python-user-guide">¶</a></h1><p>Use a Python package with the 2.1 API in the environment running this notebook. If it is not yet available from PyPI, install from a 2.1 checkout (see From source in the Installation guide). The examples use NumPy to demonstrate borrowed arrays. Use lists of XY pairs or aligned, C-contiguous <code>float64</code> arrays of shape <code>(n, 2)</code>; lists are converted into owned Rust data. Never modify an array while a call is borrowing it.</p>
 </div>
 </div>
 </div>
@@ -2152,18 +2182,18 @@ assert td.cdist([first], [first, second], metric, parallel=True).tolist() == [[0
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=python-11">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=python-rowwise-intro">
 <div class="jp-Cell-inputWrapper">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h2 id="handling-invalid-inputs">Handling invalid inputs<a class="anchor-link" href="#handling-invalid-inputs">¶</a></h2><p>A successful distance is finite. Library validation raises <code>TrajDistError</code>, a subclass of <code>ValueError</code>; incorrect call signatures still fail with <code>TypeError</code>. Do not conflate invalid inputs with a valid zero score.</p>
+<h3 id="aligned-rows">Aligned rows<a class="anchor-link" href="#aligned-rows">¶</a></h3><p>Use <code>rowwise</code> for just <code>(a[i], b[i])</code>, not all pairs. The collections must have the same nonzero length; there is no broadcasting or null output. <code>chunk_size</code> caps the number of rows per parallel output slice. Outer iterables are materialized as object references before row conversion, so yielded trajectories and their point objects must stay stable until the call returns; a generator that reuses a mutable buffer must yield independent snapshots. Row conversion failures raise <code>RowwiseError</code> with the original exception as <code>__cause__</code>, while <code>MemoryError</code> and control-flow exceptions raised during conversion propagate unchanged. See Known Limitations for details.</p>
 </div>
 </div>
 </div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell">
-<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=python-12">
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=python-rowwise-example">
 <div class="jp-Cell-inputWrapper">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -2181,6 +2211,48 @@ assert td.cdist([first], [first, second], metric, parallel=True).tolist() == [[0
 </div>
 </clipboard-copy>
 </div>
+<div class="highlight-ipynb hl-python"><pre><span></span><span class="n">distances</span> <span class="o">=</span> <span class="n">td</span><span class="o">.</span><span class="n">rowwise</span><span class="p">([</span><span class="n">first</span><span class="p">,</span> <span class="n">second</span><span class="p">],</span> <span class="p">[</span><span class="n">second</span><span class="p">,</span> <span class="n">second</span><span class="p">],</span> <span class="n">metric</span><span class="p">,</span> <span class="n">chunk_size</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<span class="k">assert</span> <span class="n">distances</span><span class="o">.</span><span class="n">shape</span> <span class="o">==</span> <span class="p">(</span><span class="mi">2</span><span class="p">,)</span> <span class="ow">and</span> <span class="n">distances</span><span class="o">.</span><span class="n">dtype</span> <span class="o">==</span> <span class="n">np</span><span class="o">.</span><span class="n">float64</span>
+<span class="k">assert</span> <span class="n">distances</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span> <span class="o">==</span> <span class="p">[</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]</span>
+</pre></div>
+<div class="clipboard-copy-txt" id="cell-6">distances = td.rowwise([first, second], [second, second], metric, chunk_size=1)
+assert distances.shape == (2,) and distances.dtype == np.float64
+assert distances.tolist() == [2.0, 0.0]</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=python-11">
+<div class="jp-Cell-inputWrapper">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h2 id="handling-invalid-inputs">Handling invalid inputs<a class="anchor-link" href="#handling-invalid-inputs">¶</a></h2><p>A successful distance is finite. Library validation raises <code>TrajDistError</code>, a subclass of <code>ValueError</code>; incorrect call signatures still fail with <code>TypeError</code>. Do not conflate invalid inputs with a valid zero score.</p>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=python-12">
+<div class="jp-Cell-inputWrapper">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [7]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="CodeMirror cm-s-jupyter">
+<div class="zeroclipboard-container">
+<clipboard-copy for="cell-7">
+<div>
+<span class="notice" hidden="">Copied!</span>
+<svg aria-hidden="true" class="clipboard-copy-icon" data-view-component="true" height="20" version="1.1" viewbox="0 0 16 16" width="20">
+<path d="M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 010 1.5h-1.5a.25.25 0 00-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 00.25-.25v-1.5a.75.75 0 011.5 0v1.5A1.75 1.75 0 019.25 16h-7.5A1.75 1.75 0 010 14.25v-7.5z" fill="currentColor" fill-rule="evenodd"></path>
+<path d="M5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0114.25 11h-7.5A1.75 1.75 0 015 9.25v-7.5zm1.75-.25a.25.25 0 00-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 00.25-.25v-7.5a.25.25 0 00-.25-.25h-7.5z" fill="currentColor" fill-rule="evenodd"></path>
+</svg>
+</div>
+</clipboard-copy>
+</div>
 <div class="highlight-ipynb hl-python"><pre><span></span><span class="k">try</span><span class="p">:</span>
     <span class="n">td</span><span class="o">.</span><span class="n">dtw</span><span class="p">([],</span> <span class="n">second</span><span class="p">,</span> <span class="n">distance_type</span><span class="o">=</span><span class="s2">"euclidean"</span><span class="p">)</span>
 <span class="k">except</span> <span class="n">td</span><span class="o">.</span><span class="n">TrajDistError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
@@ -2188,7 +2260,7 @@ assert td.cdist([first], [first, second], metric, parallel=True).tolist() == [[0
 <span class="k">else</span><span class="p">:</span>
     <span class="k">raise</span> <span class="ne">AssertionError</span><span class="p">(</span><span class="s2">"empty trajectory accepted"</span><span class="p">)</span>
 </pre></div>
-<div class="clipboard-copy-txt" id="cell-6">try:
+<div class="clipboard-copy-txt" id="cell-7">try:
     td.dtw([], second, distance_type="euclidean")
 except td.TrajDistError as exc:
     print(exc)

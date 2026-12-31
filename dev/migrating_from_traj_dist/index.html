@@ -687,7 +687,7 @@
             
   
   <span class="md-ellipsis">
-    Benchmarks (2.0)
+    Benchmarks
   </span>
   
 
@@ -697,7 +697,7 @@
         <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
           <label class="md-nav__title" for="__nav_5">
             <span class="md-nav__icon md-icon"></span>
-            Benchmarks (2.0)
+            Benchmarks
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
             
@@ -712,7 +712,7 @@
         
   
   <span class="md-ellipsis">
-    Performance
+    Performance (2.0)
   </span>
   
 
@@ -733,7 +733,7 @@
         
   
   <span class="md-ellipsis">
-    Scratch Benchmark
+    Scratch Benchmark (2.0)
   </span>
   
 
@@ -884,7 +884,7 @@
 <ul>
 <li>To compare with upstream EDR or ERP, select <code>edr_compat_traj_dist</code> or <code>erp_compat_traj_dist</code>, also available as <code>Metric</code> factories. Standard EDR, standard ERP and LCSS can change your results for the reasons in the <a href="../algorithm_coverage/">algorithm reference</a>. Do not carry a normalized upstream EDR threshold over to the raw default.</li>
 <li>Spherical SSPD averages the two directed scores; unpatched upstream adds them. This library also clamps Haversine roundoff and uses signed minor-arc projection on nonambiguous segments. Do not use a blanket factor of two as a parity guarantee on all spherical inputs.</li>
-<li>Continuous Fréchet uses a continuous free-space solver; upstream can underestimate on valid curves, so it is not an oracle for this routine. EDwP has no upstream equivalent here. SOWD uses cell-index units; see the <a href="../algorithm_coverage/#sowd-what-it-measures-and-where-it-diverges">SOWD lattice distinction</a> before mixing batch and scalar results.</li>
+<li>Continuous Fréchet uses a continuous free-space solver; upstream can underestimate on valid curves, so it is not an oracle for this routine. EDwP has no upstream equivalent here; exact equal-length row/column score ties use a symmetric deterministic order rather than always preferring one direction. SOWD uses cell-index units and half-open grid-line ownership (collinear boundary vertices and grid-aligned segments stay on the same cells); see the <a href="../algorithm_coverage/#sowd-what-it-measures-and-where-it-diverges">SOWD lattice distinction</a> before mixing batch and scalar results.</li>
 <li>Invalid input raises <code>traj_dist_rs.TrajDistError</code> (a <code>ValueError</code> subclass). An invalid call signature remains a <code>TypeError</code>. Do not translate every exception into the same numeric distance. See <a href="../known_limitations/">Known Limitations</a> for single-point and non-finite input policy.</li>
 </ul>
 <p>Use representative valid, invalid and threshold-adjacent pairs to compare outputs before migrating an entire dataset. If needed, use <code>np.ascontiguousarray(input_array, dtype=np.float64)</code> on nonconforming NumPy input, and check that the result has shape <code>(n, 2)</code>. Compare the scalar before replacing a downstream threshold or clustering pipeline. The <a href="../performance/">2.0 benchmark reports</a> include scope, comparability caveats and provenance.</p>

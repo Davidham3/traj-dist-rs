@@ -429,6 +429,21 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Geometry and batches">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#aligned-rows" class="md-nav__link">
+    <span class="md-ellipsis">
+      Aligned rows
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -714,7 +729,7 @@
             
   
   <span class="md-ellipsis">
-    Benchmarks (2.0)
+    Benchmarks
   </span>
   
 
@@ -724,7 +739,7 @@
         <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
           <label class="md-nav__title" for="__nav_5">
             <span class="md-nav__icon md-icon"></span>
-            Benchmarks (2.0)
+            Benchmarks
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
             
@@ -739,7 +754,7 @@
         
   
   <span class="md-ellipsis">
-    Performance
+    Performance (2.0)
   </span>
   
 
@@ -760,7 +775,7 @@
         
   
   <span class="md-ellipsis">
-    Scratch Benchmark
+    Scratch Benchmark (2.0)
   </span>
   
 
@@ -866,6 +881,21 @@
       Geometry and batches
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Geometry and batches">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#aligned-rows" class="md-nav__link">
+    <span class="md-ellipsis">
+      Aligned rows
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1912,7 +1942,7 @@ Licensed under the Apache License, Version 2.0.
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h1 id="rust-user-guide">Rust User Guide<a class="anchor-link" href="#rust-user-guide">¶</a></h1><p>The Rust kernel (evcxr) uses the local checkout so it runs the same API as the docs. Open this notebook with its source directory as the working directory. In your own Cargo project use <code>cargo add traj-dist-rs</code> instead.</p>
+<h1 id="rust-user-guide">Rust User Guide<a class="anchor-link" href="#rust-user-guide">¶</a></h1><p>The Rust kernel (evcxr) uses the local checkout so it runs the same API as the docs. Open this notebook with its source directory as the working directory. The <code>rowwise</code> example requires the 2.1 API. Until 2.1 is published, use a local path dependency in your own project's <code>Cargo.toml</code>: <code>traj-dist-rs = { path = "/path/to/traj-dist-rs", features = ["parallel"] }</code>. After publication, use <code>cargo add traj-dist-rs@2.1 --features parallel</code>.</p>
 </div>
 </div>
 </div>
@@ -2271,7 +2301,7 @@ let mut scratch: Scratch = Scratch::new();
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
 </div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<h2 id="geometry-and-batches">Geometry and batches<a class="anchor-link" href="#geometry-and-batches">¶</a></h2><p>Haversine distance uses longitude/latitude degrees and returns metres. Continuous Fréchet is Euclidean-only; SOWD uses a geohash lattice and returns cell-index units. Pairwise SOWD has different lattice extents from a batch. <code>BatchOptions</code> defaults to serial/silent, <code>pdist</code> is condensed in <code>i &lt; j</code> order and <code>cdist</code> is flat row-major. Enable <code>parallel</code> and <code>progress</code> explicitly for those capabilities, and <code>serialize</code> if you use the Rust bincode codec for <code>DpResult</code>.</p>
+<h2 id="geometry-and-batches">Geometry and batches<a class="anchor-link" href="#geometry-and-batches">¶</a></h2><p>Haversine distance uses longitude/latitude degrees and returns metres. Continuous Fréchet is Euclidean-only; SOWD uses a geohash lattice and returns cell-index units. By default, batch SOWD uses a shared lattice and can differ from single-pair SOWD. <code>BatchOptions</code> defaults to serial/silent, <code>pdist</code> is condensed in <code>i &lt; j</code> order and <code>cdist</code> is flat row-major. Enable <code>parallel</code> and <code>progress</code> explicitly for those capabilities, and <code>serialize</code> if you use the Rust bincode codec for <code>DpResult</code>.</p>
 </div>
 </div>
 </div>
@@ -2329,6 +2359,72 @@ let mut scratch: Scratch = Scratch::new();
 <div class="jp-OutputArea jp-Cell-outputArea">
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
 <div class="jp-OutputPrompt jp-OutputArea-prompt">Out[9]:</div>
+<div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain">
+<pre>()</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=rust-rowwise-intro">
+<div class="jp-Cell-inputWrapper">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h3 id="aligned-rows">Aligned rows<a class="anchor-link" href="#aligned-rows">¶</a></h3><p><code>rowwise</code> compares only <code>(first[i], second[i])</code> and returns one distance per row in order. Both collections must have the same nonzero length. Set <code>RowwiseOptions</code> separately from <code>BatchOptions</code>.</p>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell">
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=rust-rowwise-example">
+<div class="jp-Cell-inputWrapper">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [10]:</div><div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="CodeMirror cm-s-jupyter">
+<div class="zeroclipboard-container">
+<clipboard-copy for="cell-9">
+<div>
+<span class="notice" hidden="">Copied!</span>
+<svg aria-hidden="true" class="clipboard-copy-icon" data-view-component="true" height="20" version="1.1" viewbox="0 0 16 16" width="20">
+<path d="M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 010 1.5h-1.5a.25.25 0 00-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 00.25-.25v-1.5a.75.75 0 011.5 0v1.5A1.75 1.75 0 019.25 16h-7.5A1.75 1.75 0 010 14.25v-7.5z" fill="currentColor" fill-rule="evenodd"></path>
+<path d="M5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0114.25 11h-7.5A1.75 1.75 0 015 9.25v-7.5zm1.75-.25a.25.25 0 00-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 00.25-.25v-7.5a.25.25 0 00-.25-.25h-7.5z" fill="currentColor" fill-rule="evenodd"></path>
+</svg>
+</div>
+</clipboard-copy>
+</div>
+<div class="highlight-ipynb hl-rust"><pre><span></span><span class="p">{</span>
+<span class="w">    </span><span class="kd">let</span><span class="w"> </span><span class="n">options</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">traj_dist_rs</span><span class="p">::</span><span class="n">RowwiseOptions</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">parallel</span><span class="p">:</span><span class="w"> </span><span class="nc">true</span><span class="p">,</span>
+<span class="w">        </span><span class="n">chunk_size</span><span class="p">:</span><span class="w"> </span><span class="nb">Some</span><span class="p">(</span><span class="mi">1</span><span class="p">),</span>
+<span class="w">        </span><span class="o">..</span><span class="nb">Default</span><span class="p">::</span><span class="n">default</span><span class="p">()</span>
+<span class="w">    </span><span class="p">};</span>
+<span class="w">    </span><span class="kd">let</span><span class="w"> </span><span class="n">distances</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">traj_dist_rs</span><span class="p">::</span><span class="n">rowwise</span><span class="p">(</span><span class="o">&amp;</span><span class="p">[</span><span class="n">a</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="p">],</span><span class="w"> </span><span class="o">&amp;</span><span class="p">[</span><span class="n">b</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="p">],</span><span class="w"> </span><span class="o">&amp;</span><span class="n">metric</span><span class="p">,</span><span class="w"> </span><span class="n">options</span><span class="p">).</span><span class="n">unwrap</span><span class="p">();</span>
+<span class="w">    </span><span class="fm">assert_eq!</span><span class="p">(</span><span class="n">distances</span><span class="p">,</span><span class="w"> </span><span class="fm">vec!</span><span class="p">[</span><span class="mf">2.0</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0</span><span class="p">]);</span>
+<span class="p">}</span>
+</pre></div>
+<div class="clipboard-copy-txt" id="cell-9">{
+    let options = traj_dist_rs::RowwiseOptions {
+        parallel: true,
+        chunk_size: Some(1),
+        ..Default::default()
+    };
+    let distances = traj_dist_rs::rowwise(&amp;[a, b], &amp;[b, b], &amp;metric, options).unwrap();
+    assert_eq!(distances, vec![2.0, 0.0]);
+}</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell-outputWrapper">
+<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
+</div>
+<div class="jp-OutputArea jp-Cell-outputArea">
+<div class="jp-OutputArea-child jp-OutputArea-executeResult">
+<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[10]:</div>
 <div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain">
 <pre>()</pre>
 </div>

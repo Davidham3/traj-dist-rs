@@ -723,7 +723,7 @@
             
   
   <span class="md-ellipsis">
-    Benchmarks (2.0)
+    Benchmarks
   </span>
   
 
@@ -733,7 +733,7 @@
         <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
           <label class="md-nav__title" for="__nav_5">
             <span class="md-nav__icon md-icon"></span>
-            Benchmarks (2.0)
+            Benchmarks
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
             
@@ -748,7 +748,7 @@
         
   
   <span class="md-ellipsis">
-    Performance
+    Performance (2.0)
   </span>
   
 
@@ -769,7 +769,7 @@
         
   
   <span class="md-ellipsis">
-    Scratch Benchmark
+    Scratch Benchmark (2.0)
   </span>
   
 
@@ -904,7 +904,7 @@
 
 <h1 id="algorithm-coverage">Algorithm Coverage</h1>
 <h2 id="capability-matrix">Capability matrix</h2>
-<p>The names below are direct calls and Python <code>Metric</code> factories; all are available through Rust <code>Metric</code> and both batch APIs. Each row describes the returned <strong>scalar</strong>. See <a href="../known_limitations/">Known Limitations</a> for validation and numerical limits.</p>
+<p>The names below are direct calls and Python <code>Metric</code> factories. All are available through Rust <code>Metric</code> and the three batch APIs (<code>pdist</code>, <code>cdist</code>, <code>rowwise</code>). Each row describes the returned <strong>scalar</strong>. See <a href="../known_limitations/">Known Limitations</a> for validation and numerical limits.</p>
 <table>
 <thead>
 <tr>
@@ -979,7 +979,7 @@
 <td><code>edwp</code></td>
 <td>Euclidean, spherical</td>
 <td>Unnormalized distance cost</td>
-<td>Edit Distance with Projections: projection insertion and length-weighted replacement; spherical is this library's great-circle extension. Both stationary sides return the point separation.</td>
+<td>Edit Distance with Projections: projection insertion and length-weighted replacement; spherical is this library's great-circle extension. Exact row/column score ties use a deterministic trajectory order (length, then coordinate sequence) so swapping inputs keeps the same score. Both stationary sides return the point separation.</td>
 </tr>
 <tr>
 <td><code>sowd</code></td>
@@ -1031,7 +1031,45 @@
 </table>
 <p>Rust requests the table via <code>DpOutput::WithMatrix</code>; Python uses <code>use_full_matrix=True</code>. DTW, discrete Fréchet, LCSS, both EDR variants and both ERP variants can instead consume supplied costs (<code>*_from_cost_matrix</code> in Rust, <code>*_with_matrix</code> in Python). These calls have <strong>no geometry selector</strong>; they validate and use supplied scalar costs. For standard EDR use <code>max(abs(dx), abs(dy))</code> to reproduce planar matching or Haversine metres to reproduce spherical matching, not Euclidean norm for planar parity. Both ERP variants also take the two vectors of point-to-gap distances. See the <a href="../migrating_from_1_x/#replace-calculators-with-coordinate-or-borrowed-cost-calls">upgrade examples</a>.</p>
 <h2 id="sowd-what-it-measures-and-where-it-diverges">SOWD: what it measures and where it diverges</h2>
-<p>The pair API rasterizes two trajectories onto a geohash-aligned lattice built from their joint extents. The batch API rasterizes <strong>all</strong> trajectories onto one shared lattice. Extents can affect the grid walk, so a pairwise score need not equal its batch cell. Cell-index units depend on the lattice and precision; do not compare values across precisions or interpret them as metres. Single-point paths are allowed. There is no public directional OWD, manual grid reuse, or preconverted-cell interface in 2.0.</p>
+<p>SOWD rasterizes trajectories onto a geohash-aligned lattice built from their extents. Configure <code>SowdLatticeScope</code> with Rust <code>Metric::sowd</code> or use Python <code>Metric.sowd(precision=7, *, lattice_scope="auto")</code> with <code>"auto"</code>, <code>"shared"</code> or <code>"per_pair"</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Entry point</th>
+<th><code>Auto</code> (default)</th>
+<th><code>Shared</code></th>
+<th><code>PerPair</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Standalone <code>sowd</code> / single-pair Rust <code>Metric::distance</code></td>
+<td>Pair's joint lattice</td>
+<td>Same pair lattice</td>
+<td>Same pair lattice</td>
+</tr>
+<tr>
+<td><code>pdist</code></td>
+<td>One lattice for the collection</td>
+<td>Same shared lattice</td>
+<td>One lattice per <code>i &lt; j</code> pair</td>
+</tr>
+<tr>
+<td><code>cdist</code></td>
+<td>One lattice across both collections</td>
+<td>Same shared lattice</td>
+<td>One lattice per output cell</td>
+</tr>
+<tr>
+<td><code>rowwise</code></td>
+<td>One lattice across both collections</td>
+<td>Same shared lattice, independent of chunks</td>
+<td>One lattice per aligned pair</td>
+</tr>
+</tbody>
+</table>
+<p>Standalone <code>sowd</code> takes no scope option. Extents affect the grid walk, so <code>PerPair</code> matches standalone SOWD but may differ from <code>Shared</code>. With the same inputs and shared lattice, <code>rowwise</code> matches the diagonal of <code>cdist</code>. Cell-index units depend on the lattice and precision; do not compare across precisions or interpret them as metres. Single-point paths are allowed. There is no public directional OWD, manual grid reuse, or preconverted-cell interface. See <a href="../known_limitations/#comparing-sowd-lattice-scores">SOWD limits</a>.</p>
+<p>Rasterization uses half-open cell membership: a vertex exactly on an internal grid line belongs to the lower cell on each axis, and each segment starts from its own endpoint's cell. The traversal walks from the start cell to the end cell in 4-connected steps, advancing only toward the endpoint on each axis, so its length is <code>1 + |dx| + |dy|</code> cells. For a canonical increasing-longitude direction, a corner crossing advances X then Y on positive slopes and Y then X on negative slopes; a robust orientation predicate with exact fallback distinguishes exact collinear corners from near-corner crossings, and reversing the segment reverses the path exactly. Consecutive duplicate points contribute no segment, and a segment lying on an internal grid line stays on that row or column. This is a deliberate correction to the upstream port for boundary-aligned and collinear-vertex inputs; ordinary interior paths retain the upstream grid walk.</p>
 <h2 id="correctness-evidence-and-its-scope">Correctness evidence and its scope</h2>
 <p>The files below are in the repository's <a href="https://github.com/Davidham3/traj-dist-rs/tree/main/tests"><code>tests/</code></a> and <a href="https://github.com/Davidham3/traj-dist-rs/tree/main/py_tests"><code>py_tests/</code></a>, except for the SOWD lattice unit tests in <code>src/distance/sowd.rs</code>. These checks are independent of the original Python/Cython implementation; they are not a proof across all inputs.</p>
 <table>
@@ -1076,18 +1114,23 @@
 </tr>
 <tr>
 <td>EDwP</td>
-<td><code>algorithms.rs</code> and <code>spherical_short_arcs.rs</code>: an equatorial insertion with shared endpoints reduces to the independently determined apex-to-foot distance, including a metre-scale arc; planar DP cells are checked in <code>matrix_return.rs</code>.</td>
+<td><code>algorithms.rs</code> and <code>spherical_short_arcs.rs</code>: an equatorial insertion with shared endpoints reduces to the independently determined apex-to-foot distance, including a metre-scale arc; planar DP cells are checked in <code>matrix_return.rs</code>; an exact equal-length row/column tie checks full, rolling, scratch, <code>cdist</code> and <code>rowwise</code> symmetry.</td>
 </tr>
 <tr>
 <td>SOWD</td>
-<td><code>sowd.rs</code>: explicit raster paths and mean-of-min cell distances, including hand-built lattices, not just upstream outputs.</td>
+<td><code>sowd.rs</code>: explicit raster paths, half-open boundary ownership, robust exact-collinear corner orientation, reversal consistency and mean-of-min cell distances, including hand-built lattices, not just upstream outputs.</td>
 </tr>
 </tbody>
 </table>
 <p>Paper references for the audited definitions: Besse et al., <a href="https://arxiv.org/abs/1508.04904">Review and Perspective for Distance-Based Trajectory Clustering</a>, Definition 15 (SSPD), and Chen et al., <a href="https://cse.hkust.edu.hk/~leichen/pub/05/sigmod05.pdf">Robust and Fast Similarity Search for Moving Object Trajectories</a>, Definitions 1–2 (planar EDR). The standard EDR corpus uses a separate reference DP; its spherical comparisons use the vector-angle formula, not production Haversine. The zero-threshold LCSS corpus uses an independent matching-index approach.</p>
+<p>Batch regression checks use the same coordinate inputs on both sides of each comparison:</p>
+<ul>
+<li><code>tests/rowwise_core.rs</code> checks all non-SOWD metrics against aligned single-pair results bit for bit and pins validation order, row/side and late pair failures. <code>tests/rowwise_chunking.rs</code> checks chunk and execution invariance, feature fallback and progress. <code>py_tests/test_rowwise.py</code> checks the NumPy result contract, conversion/validation precedence, exception chaining and getter-only error fields; <code>py_tests/test_free_threaded.py</code> exercises concurrent read-only calls.</li>
+<li><code>tests/rowwise_sowd.rs</code> and <code>py_tests/test_rowwise_sowd.py</code> pin a two-row precision-1 fixture: <code>Auto</code>/<code>Shared</code> returns <code>[1.0, 0.0]</code> and matches the <code>cdist</code> diagonal; <code>PerPair</code> returns <code>[0.0, 0.0]</code> and matches standalone <code>sowd</code>. The Rust tests also exercise singleton paths, exact geographic bounds, input permutations, chunk invariance and row-specific coordinate errors. <code>tests/sowd_scope.rs</code> checks single-pair and <code>pdist</code>/<code>cdist</code> scope behavior, including legacy defaults and per-pair scalar parity.</li>
+</ul>
 <p>The named compat variants use the upstream recurrences intentionally. The vendored Cython samples and SOWD golden corpus are <strong>compatibility</strong> evidence, not independent paper oracles. The <a href="../migrating_from_traj_dist/">upstream migration guide</a> explains known divergences.</p>
 <h2 id="performance-benchmarks">Performance benchmarks</h2>
-<p>The <a href="../performance/">Performance Benchmark Report</a> compares the 2.0 Rust implementation with upstream <code>traj-dist</code> on like-for-like cells and separates changed-semantics rows from speedup aggregates. The <a href="../scratch_benchmark/">Scratch benchmark</a> measures reused per-row buffers in Rust, and the <a href="../benchmark_guide/">Benchmark Reproduction Guide</a> documents how to reproduce both harnesses on an isolated setup. See <a href="../known_limitations/">Known Limitations</a> for the spherical projection and continuous Fréchet precision contracts.</p>
+<p>The <a href="../performance/">Performance Benchmark Report</a> compares the 2.0 Rust implementation with upstream <code>traj-dist</code> on like-for-like cells and separates changed-semantics rows from speedup aggregates. The <a href="../scratch_benchmark/">Scratch benchmark</a> measures reused per-row buffers in Rust, and the <a href="../benchmark_guide/">Benchmark Reproduction Guide</a> covers both 2.0 harnesses and the separate 2.1 aligned-row benchmarks. See <a href="../known_limitations/">Known Limitations</a> for the spherical projection and continuous Fréchet precision contracts.</p>
 
 
 
