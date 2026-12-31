@@ -1054,3 +1054,124 @@ fn test_erp_compat_default_gap_point_reference() {
         at_origin
     );
 }
+
+#[test]
+fn test_edwp_equal_length_score_tie_is_symmetric_on_every_path() {
+    use traj_dist_rs::{
+        BatchOptions, DistanceAlgorithm, DpOutput, Metric, RowwiseOptions, Scratch, cdist, edwp,
+        rowwise,
+    };
+
+    let a: Vec<[f64; 2]> = vec![[0.0, 0.0], [1.0, 0.0], [0.0, 0.0], [1.0, 0.0]];
+    let b: Vec<[f64; 2]> = vec![[0.0, 0.0], [2.0, 0.0], [1.0, 0.0], [0.0, 0.0]];
+
+    for model in [DistanceType::Euclidean, DistanceType::Spherical] {
+        let ab_full = edwp(&a, &b, model, DpOutput::WithMatrix).unwrap().distance;
+        let ba_full = edwp(&b, &a, model, DpOutput::WithMatrix).unwrap().distance;
+        let ab_rolling = edwp(&a, &b, model, DpOutput::DistanceOnly)
+            .unwrap()
+            .distance;
+        let ba_rolling = edwp(&b, &a, model, DpOutput::DistanceOnly)
+            .unwrap()
+            .distance;
+        assert_eq!(ab_full.to_bits(), ba_full.to_bits(), "{model:?} full");
+        assert_eq!(
+            ab_rolling.to_bits(),
+            ba_rolling.to_bits(),
+            "{model:?} rolling"
+        );
+        let ab_matrix = edwp(&a, &b, model, DpOutput::WithMatrix)
+            .unwrap()
+            .matrix
+            .unwrap();
+        let ba_matrix = edwp(&b, &a, model, DpOutput::WithMatrix)
+            .unwrap()
+            .matrix
+            .unwrap();
+        for row in 0..a.len() {
+            for column in 0..b.len() {
+                let lhs = ab_matrix[row * b.len() + column];
+                let rhs = ba_matrix[column * a.len() + row];
+                if model == DistanceType::Euclidean {
+                    assert_eq!(lhs.to_bits(), rhs.to_bits(), "matrix[{row},{column}]");
+                } else {
+                    assert!(
+                        (lhs - rhs).abs() <= 1e-12 * lhs.abs().max(rhs.abs()).max(1.0),
+                        "matrix[{row},{column}]: {lhs} vs {rhs}"
+                    );
+                }
+            }
+        }
+        assert!((ab_full - ab_rolling).abs() <= 1e-12 * ab_full.abs().max(1.0));
+        if model == DistanceType::Euclidean {
+            let expected = 3.0 / 7.0;
+            assert!(
+                (ab_full - expected).abs() <= 1e-12,
+                "fixed reference: expected {expected}, got {ab_full}"
+            );
+            assert!(
+                (ab_rolling - expected).abs() <= 1e-12,
+                "fixed reference rolling: expected {expected}, got {ab_rolling}"
+            );
+        }
+
+        let metric = Metric::new(DistanceAlgorithm::Edwp, model).unwrap();
+        let mut scratch = Scratch::new();
+        let ab_scratch = metric.distance_with_scratch(&mut scratch, &a, &b).unwrap();
+        let ba_scratch = metric.distance_with_scratch(&mut scratch, &b, &a).unwrap();
+        assert_eq!(
+            ab_scratch.to_bits(),
+            ba_scratch.to_bits(),
+            "{model:?} scratch"
+        );
+        assert_eq!(
+            ab_scratch.to_bits(),
+            ab_rolling.to_bits(),
+            "{model:?} scratch/rolling"
+        );
+
+        let ab_cdist = cdist(
+            &[a.as_slice()],
+            &[b.as_slice()],
+            &metric,
+            BatchOptions::default(),
+        )
+        .unwrap();
+        let ba_cdist = cdist(
+            &[b.as_slice()],
+            &[a.as_slice()],
+            &metric,
+            BatchOptions::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            ab_cdist[0].to_bits(),
+            ba_cdist[0].to_bits(),
+            "{model:?} cdist"
+        );
+        let ab_row = rowwise(
+            &[a.as_slice()],
+            &[b.as_slice()],
+            &metric,
+            RowwiseOptions::default(),
+        )
+        .unwrap();
+        let ba_row = rowwise(
+            &[b.as_slice()],
+            &[a.as_slice()],
+            &metric,
+            RowwiseOptions::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            ab_row[0].to_bits(),
+            ba_row[0].to_bits(),
+            "{model:?} rowwise"
+        );
+        assert_eq!(
+            ab_row[0].to_bits(),
+            ab_rolling.to_bits(),
+            "{model:?} rowwise/rolling"
+        );
+    }
+}

@@ -1,9 +1,10 @@
 use DistanceType::{Euclidean, Spherical};
 use DpOutput::{DistanceOnly, WithMatrix};
 use traj_dist_rs::{
-    BatchOptions, DistanceAlgorithm, DistanceType, DpOutput, Metric, Scratch, SoACoords,
-    TrajDistError, TrajectoryIssue, TrajectoryLocation, cdist, dtw, dtw_from_cost_matrix, edr,
-    edwp, erp, erp_from_cost_matrix, is_frechet_distance_at_most, pdist, sowd, sspd,
+    BatchOptions, DistanceAlgorithm, DistanceType, DpOutput, Metric, RowwiseOptions, Scratch,
+    SoACoords, TrajDistError, TrajectoryIssue, TrajectoryLocation, cdist, dtw,
+    dtw_from_cost_matrix, edr, edwp, erp, erp_from_cost_matrix, hausdorff,
+    is_frechet_distance_at_most, pdist, rowwise, sowd, sspd,
 };
 
 const FIRST: [[f64; 2]; 1] = [[0.0, 0.0]];
@@ -482,5 +483,159 @@ fn batch_preserves_condensed_and_row_major_order() {
             cdist(&rows[..2], &rows[2..], &metric, opts).unwrap(),
             [4.0, 9.0, 3.0, 8.0]
         );
+    }
+}
+
+#[test]
+fn euclidean_projection_handles_subnormal_and_overflowing_segments() {
+    // A nonzero tiny segment whose squared length underflows: its midpoint is
+    // on the segment, not outside it at the start endpoint.
+    let sparse = [[0.0, 0.0], [2e-162, 0.0]];
+    let dense = [[0.0, 0.0], [1e-162, 0.0], [2e-162, 0.0]];
+    assert_eq!(hausdorff(&sparse, &dense, Euclidean).unwrap(), 0.0);
+    assert_eq!(sspd(&sparse, &dense, Euclidean).unwrap(), 0.0);
+
+    // Endpoint subtraction itself overflows (`1e308 - (-1e308)`), yet the
+    // midpoint lies exactly on the segment.
+    let huge = [[-1e308, 0.0], [1e308, 0.0]];
+    let midpoint = [[-1e308, 0.0], [0.0, 0.0], [1e308, 0.0]];
+    assert_eq!(hausdorff(&huge, &midpoint, Euclidean).unwrap(), 0.0);
+    assert_eq!(sspd(&huge, &midpoint, Euclidean).unwrap(), 0.0);
+
+    // EDwP's projection branch must not treat a subnormal-squared segment as
+    // zero length (which would keep its probe and report 0).
+    let s = 1e-200;
+    let base = [[0.0, 0.0], [2.0 * s, 0.0]];
+    let apex = [[0.0, 0.0], [s, s], [2.0 * s, 0.0]];
+    for output in [DistanceOnly, WithMatrix] {
+        let d = edwp(&base, &apex, Euclidean, output).unwrap().distance;
+        assert!(d > 0.0 && (d - s).abs() < s * 1e-12, "{output:?}: {d:e}");
+    }
+}
+
+#[test]
+fn spherical_zero_length_arcs_behave_as_their_endpoint_point() {
+    // Each case has a trajectory whose segment endpoints are the same physical
+    // point (exact duplicate, ±180 alias, or pole with different longitudes),
+    // so the path distance must equal the point distance from the other side.
+    type Case = (&'static str, Vec<[f64; 2]>, Vec<[f64; 2]>);
+    let cases: Vec<Case> = vec![
+        (
+            "repeated_stationary",
+            vec![[10.0, 20.0], [10.0, 20.0]],
+            vec![[11.0, 21.0], [11.0, 21.0]],
+        ),
+        (
+            "millimetre_offset",
+            vec![[0.0, 0.0], [0.0, 0.0]],
+            vec![[1e-8, 0.0], [1e-8, 0.0]],
+        ),
+        (
+            "antimeridian_alias",
+            vec![[180.0, 0.0], [-180.0, 0.0]],
+            vec![[0.0, 0.0], [0.0, 0.0]],
+        ),
+        (
+            "north_pole_different_longitudes",
+            vec![[30.0, 90.0], [-120.0, 90.0]],
+            vec![[0.0, 0.0], [0.0, 0.0]],
+        ),
+        (
+            "south_pole_different_longitudes",
+            vec![[0.0, -90.0], [90.0, -90.0]],
+            vec![[45.0, 0.0], [45.0, 0.0]],
+        ),
+    ];
+
+    let hausdorff_metric = Metric::new(DistanceAlgorithm::Hausdorff, Spherical).unwrap();
+    let sspd_metric = Metric::new(DistanceAlgorithm::Sspd, Spherical).unwrap();
+    let mut scratch = Scratch::new();
+
+    for (label, path, probe) in cases {
+        let point_distance = hausdorff(&[path[0]], &[probe[0]], Spherical).unwrap();
+        assert!(point_distance.is_finite(), "{label}: {point_distance}");
+
+        let h_scalar = hausdorff(&path, &probe, Spherical).unwrap();
+        let h_scratch = hausdorff_metric
+            .distance_with_scratch(&mut scratch, &path, &probe)
+            .unwrap();
+        let h_row = rowwise(
+            &[path.as_slice()],
+            &[probe.as_slice()],
+            &hausdorff_metric,
+            RowwiseOptions::default(),
+        )
+        .unwrap();
+        assert!(
+            (h_scalar - point_distance).abs() <= 1e-6,
+            "{label}: h={h_scalar} point={point_distance}"
+        );
+        assert_eq!(h_scratch.to_bits(), h_scalar.to_bits(), "{label} h scratch");
+        assert_eq!(h_row[0].to_bits(), h_scalar.to_bits(), "{label} h rowwise");
+
+        let s_scalar = sspd(&path, &probe, Spherical).unwrap();
+        let s_scratch = sspd_metric
+            .distance_with_scratch(&mut scratch, &path, &probe)
+            .unwrap();
+        let s_row = rowwise(
+            &[path.as_slice()],
+            &[probe.as_slice()],
+            &sspd_metric,
+            RowwiseOptions::default(),
+        )
+        .unwrap();
+        assert!(
+            (s_scalar - point_distance).abs() <= 1e-9 * point_distance.max(1.0),
+            "{label}: sspd={s_scalar} point={point_distance}"
+        );
+        assert_eq!(s_scratch.to_bits(), s_scalar.to_bits(), "{label} s scratch");
+        assert_eq!(s_row[0].to_bits(), s_scalar.to_bits(), "{label} s rowwise");
+    }
+
+    // Ordinary trajectories with a repeated vertex must still match their
+    // geometry (a zero-length segment contributes no displacement).
+    let repeated_vertex = [[0.0, 0.0], [0.0, 0.0], [2.0, 0.0]];
+    let dense = [[0.0, 0.0], [1.0, 0.0], [2.0, 0.0]];
+    assert!(hausdorff(&repeated_vertex, &dense, Spherical).unwrap() <= 1e-6);
+    assert!(sspd(&repeated_vertex, &dense, Spherical).unwrap() <= 1e-6);
+    assert!(hausdorff(&dense, &repeated_vertex, Spherical).unwrap() <= 1e-6);
+    assert!(sspd(&dense, &repeated_vertex, Spherical).unwrap() <= 1e-6);
+}
+
+#[test]
+fn spherical_huge_finite_longitudes_are_finite_and_paths_agree() {
+    let half_circumference = std::f64::consts::PI * 6_378_137.0;
+    let dtw_metric = Metric::new(DistanceAlgorithm::Dtw, Spherical).unwrap();
+    for (lon1, lon2) in [(-1e308, 1e308), (1e308, -1e308), (-f64::MAX, f64::MAX)] {
+        let first = [[lon1, 0.0], [lon1, 0.0]];
+        let second = [[lon2, 0.0], [lon2, 0.0]];
+
+        // Hausdorff/SSPD/DTW use the cached spherical path; EDwP's stationary
+        // shortcut uses the uncached point kernel. Both must be finite and
+        // agree on the point distance.
+        let cached = hausdorff(&first, &second, Spherical).unwrap();
+        let uncached = edwp(&first, &second, Spherical, DistanceOnly)
+            .unwrap()
+            .distance;
+        assert!(
+            cached.is_finite() && !cached.is_nan(),
+            "cached({lon1:e}, {lon2:e}) = {cached}"
+        );
+        assert!(
+            uncached.is_finite() && !uncached.is_nan(),
+            "uncached({lon1:e}, {lon2:e}) = {uncached}"
+        );
+        assert!((0.0..=half_circumference + 1.0).contains(&cached));
+        assert!((0.0..=half_circumference + 1.0).contains(&uncached));
+        assert_eq!(
+            cached.to_bits(),
+            uncached.to_bits(),
+            "cached/uncached mismatch for ({lon1:e}, {lon2:e})"
+        );
+
+        let s = sspd(&first, &second, Spherical).unwrap();
+        assert!(s.is_finite() && !s.is_nan(), "sspd = {s}");
+        let d = dtw_metric.distance(&first, &second).unwrap();
+        assert!(d.is_finite() && !d.is_nan(), "dtw = {d}");
     }
 }
