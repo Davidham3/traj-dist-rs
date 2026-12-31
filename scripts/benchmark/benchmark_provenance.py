@@ -14,7 +14,9 @@ import json
 import os
 import platform
 import socket
+import stat
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -157,3 +159,55 @@ def load_provenance(output_dir: Path, filename: str) -> Dict[str, Any]:
             "records its loaded package and build provenance."
         )
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def ensure_output_not_input(output: Path, inputs) -> None:
+    """Refuse to write a report over one of the raw evidence files it describes."""
+    out = Path(output).resolve()
+    for raw in inputs:
+        if raw is None:
+            continue
+        inp = Path(raw).resolve()
+        same = out == inp
+        if not same and out.exists() and inp.exists():
+            try:
+                same = out.samefile(inp)
+            except OSError:
+                same = False
+        if same:
+            raise ValueError(
+                f"Report output {output} would overwrite input evidence {raw}"
+            )
+
+
+def write_report_atomic(output: Path, text: str) -> None:
+    """Write a report beside its destination, then replace it atomically.
+
+    An existing destination keeps its permission bits. A newly created report
+    keeps the private permissions of ``mkstemp``; reports are local artifacts
+    and shared publication should use an explicit permission policy.
+    """
+    output = Path(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        existing_mode = stat.S_IMODE(output.stat().st_mode)
+    except OSError:
+        existing_mode = None
+    descriptor, temporary_name = tempfile.mkstemp(
+        dir=output.parent,
+        prefix=f".{output.name}.",
+        suffix=".tmp",
+    )
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        if existing_mode is not None:
+            os.chmod(temporary, existing_mode)
+        os.replace(temporary, output)
+    except BaseException:
+        try:
+            temporary.unlink()
+        except OSError:
+            pass
+        raise

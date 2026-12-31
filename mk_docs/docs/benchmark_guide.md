@@ -1,6 +1,6 @@
-# Benchmark Reproduction Guide (traj-dist-rs 2.0)
+# Benchmark Reproduction Guide
 
-This guide reproduces the two independent 2.0 benchmark reports:
+Sections 1–4 reproduce the two independent 2.0 benchmark reports. For the 2.1 API, see [aligned-row benchmarks](#5-aligned-row-benchmarks-21), which produce separate reports.
 
 - [External comparison](performance.md) (`performance.md` and the three SVG figures under `mk_docs/docs/assets/`), produced by `scripts/benchmark/run_benchmark.sh`.
 - [Scratch row-loop benchmark](scratch_benchmark.md), produced by `cargo bench --bench row_loop` and rendered by `scripts/benchmark/render_scratch_benchmark.py`.
@@ -181,7 +181,68 @@ What it measures:
 - It streams plain text to stdout; `scripts/benchmark/render_scratch_benchmark.py` parses that text and writes the tracked report `mk_docs/docs/scratch_benchmark.md` with provenance and host/condition details. Raw stdout remains gitignored in `benchmark_output/row_loop_benchmark.txt`; archive it outside the repository and do not commit it.
 - It runs with the default Cargo feature set; no Python extension, network access or external baseline environment is involved.
 
-## 5. References
+## 5. Aligned-row benchmarks (2.1)
+
+Run from a checkout with the 2.1 API, using the isolated environment in section 2 for the Python commands. The aligned workload computes only `(a[i], b[i])`. Keep the native and external captures, reports and provenance separate. Comparisons are limited to traj-dist-rs itself and upstream `traj-dist` equivalent per-pair loops. All-pairs `pdist`/`cdist` do extra work and are not speedup baselines. No GeoPolars, SedonaDB, MovingPandas or new adapters are in the benchmark matrix.
+
+A quick smoke and script checks are for verification. Full measured reports are informational, not a CI or release gate. Publish only after a maintainer requests a run in an uncontended window, with the built source identity, power/AC state, affinity, thread settings and other conditions recorded. Run benchmarks and allocator diagnostics sequentially, not alongside builds/tests or other measurements. Use a unique archive directory outside the checkout: the 2.0 runner clears `benchmark_output/`, including any rowwise runs still there.
+
+### 5.1 Native Rust benchmark
+
+The public-API harness checks parity before timing. It compares a native `Metric::distance_with_scratch` loop with serial and parallel `rowwise` on uniform, ragged and skewed inputs for Euclidean and spherical DTW and discrete Fréchet. Parallel chunks are auto, 1, an intermediate value, and the row count. Separate end-to-end SOWD cases measure `Auto`, `Shared`, and `PerPair`; timings include any lattice preparation, and scores across scopes need not agree. Quick mode uses smaller workloads and fewer samples. Without `--features parallel`, only serial timings are available.
+
+```bash
+archive=$(mktemp -d "${TMPDIR:-/tmp}/rowwise-native.XXXXXXXX")
+ROWWISE_BENCH_QUICK=1 cargo bench --locked --bench rowwise --features parallel > "$archive/quick.tsv"
+
+# Full matrix: set the actual power profile and record any affinity/thread overrides.
+ROWWISE_BENCH_POWER_PROFILE='<observed or operator-attested profile>' \
+  cargo bench --locked --bench rowwise --features parallel > "$archive/full.tsv"
+```
+
+Preserve raw stdout without mixing in Cargo stderr. `meta format=rowwise_benchmark_v1` identifies the TSV schema; the renderer checks the workload and result matrix, `precheck passed`, and terminal `elapsed_ns`. Provenance comes from the capture, not the renderer's host. Record overrides to `RAYON_NUM_THREADS`, `ROWWISE_BENCH_SMALL_ROWS`, `ROWWISE_BENCH_LARGE_ROWS`, `ROWWISE_BENCH_SOWD_ROWS`, `ROWWISE_BENCH_CHUNK`, `ROWWISE_BENCH_WARMUPS` and `ROWWISE_BENCH_SAMPLES` if used.
+
+### 5.2 Ignored SOWD phase diagnostic
+
+Run the two modes separately with one test thread and the default Cargo features. `ROWWISE_DIAG_ROWS=3` is sufficient for a smoke (default: 192 rows). Time mode measures shared preparation and distance computation over the **same** prepared paths. Memory mode reports retained path capacity at the phase boundary and peak incremental live heap observed by the Rust allocator per phase, not RSS or total RAM. `PerPair` has no shared preparation phase; it is timed separately end to end, not broken down by subtracting medians.
+
+```bash
+ROWWISE_DIAG_MODE=time cargo test --locked --release --lib rowwise_sowd_phase_diagnostic \
+  -- --ignored --nocapture --test-threads=1 > "$archive/time.log" 2>&1
+ROWWISE_DIAG_MODE=memory cargo test --locked --release --lib rowwise_sowd_phase_diagnostic \
+  -- --ignored --nocapture --test-threads=1 > "$archive/memory.log" 2>&1
+
+.venv/bin/python scripts/benchmark/render_rowwise_benchmark.py --input "$archive/quick.tsv" \
+  --command 'ROWWISE_BENCH_QUICK=1 cargo bench --locked --bench rowwise --features parallel' \
+  --diagnostic-time "$archive/time.log" --diagnostic-memory "$archive/memory.log" \
+  --output "$archive/rowwise_benchmark.md"
+```
+
+For native publication, render `full.tsv` using `--kind publication --command '<actual capture command>' --source '<built source identity>' --conditions '<actual window and conditions>'`. With no `--output`, publication generates `mk_docs/docs/rowwise_benchmark.md`; verification without that override writes beside the capture. The phase logs are optional and remain labeled verification even in a publication report. Pass `--diagnostic-time-command` and `--diagnostic-memory-command` to record their actual commands if overridden.
+
+### 5.3 External Python comparison
+
+The fixed matrix compares traj-dist-rs serial/parallel `rowwise` (auto and three explicit chunk sizes), its Python scalar loop, and upstream Cython and pure-Python equivalent loops. The cases are DTW (Euclidean and spherical) and discrete Fréchet (Euclidean only; upstream has no spherical version). Continuous Fréchet, changed-semantics cases and SOWD are excluded from these external speedup ratios. Ratios are end-to-end per case on matched aligned rows, not pooled or kernel-only; input preparation is outside timing. Use the native report for the Rust scratch-loop and SOWD scope comparisons.
+
+Both Python environments need NumPy and PyArrow. The upstream environment must load the installed `traj_dist` kernels; the candidate environment must load a rowwise extension built with parallel support (`maturin develop --release`, without a `--features` override). The runner defaults to a verification report beside the raw inputs, samples, logs and provenance under `benchmark_output/rowwise_external/run.XXXXXXXX/`.
+
+```bash
+# Verification smoke; report stays with the raw capture.
+RAYON_NUM_THREADS=2 ROWWISE_ROWS=6 ROWWISE_WARMUPS=1 ROWWISE_RUNS=2 \
+  BENCHMARK_CONDITIONS='verification only; host power not controlled' \
+  bash scripts/benchmark/run_rowwise_benchmark.sh
+
+# Publication only: set actual conditions and built source identity.
+BENCHMARK_CONDITIONS='<uncontended window, power/AC, affinity and threads>' \
+  TRAJ_DIST_RS_SOURCE_COMMIT='<built source identity, including dirty tree if applicable>' \
+  ROWWISE_REPORT_KIND=publication bash scripts/benchmark/run_rowwise_benchmark.sh
+```
+
+Publication requires the approved Porto pickle (SHA-256 `928801a6c2facdfb709a47bd9b79e4d9abee3c773e356555bcf932d846a84343`), the default 1,000 pairs and seed 42, and at least the default two warm-ups and five samples. Alternate pickle inputs are verification-only; **load trusted pickles only**. Overrides: `ROWWISE_SEED`, `ROWWISE_PORTO_PKL`, `ROWWISE_UPSTREAM_ROOT`, `ROWWISE_UPSTREAM_PYTHON`, `ROWWISE_CANDIDATE_PYTHON`, `ROWWISE_OUTPUT_ROOT`, and `RAYON_NUM_THREADS`, in addition to the row/warm-up/sample settings above. Archive the whole run directory; records include the source and parquet digests, run ID and loaded module identities.
+
+To re-render a completed directory, run `.venv/bin/python scripts/benchmark/analyze_rowwise_benchmark_results.py --run-dir DIR --kind verification` (or use `--kind publication` for a qualified capture, with optional `--output FILE`). The analyzer validates `rowwise_external_v2` provenance, the full case matrix and candidate parity. Publication without an output override generates `mk_docs/docs/rowwise_performance.md`; verification never needs the site path.
+
+## 6. References
 
 - Upstream `traj-dist`: <https://github.com/bguillouet/traj-dist> (the workspace baseline fork includes precision fixes).
 - `traj-dist-rs`: <https://github.com/Davidham3/traj-dist-rs>
