@@ -7,18 +7,673 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag to create release for (e.g., v0.1.0 or v0.1.0-alpha.1)'
+        description: 'Tag to create release for (e.g., v2.1.0 or v2.1.0-rc.1)'
         required: true
         type: string
 
+concurrency:
+  group: create-release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
+  validate-release:
+    name: Validate release identity
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.identity.outputs.sha }}
+      tag: ${{ steps.identity.outputs.tag }}
+      cargo_version: ${{ steps.identity.outputs.cargo_version }}
+      python_version: ${{ steps.identity.outputs.python_version }}
+      is_prerelease: ${{ steps.identity.outputs.is_prerelease }}
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', github.event.inputs.tag) || github.ref }}
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Validate tag, event commit, checked-out commit and package versions
+        id: identity
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          PUSH_REF: ${{ github.ref }}
+          EVENT_AFTER: ${{ github.event.after }}
+          GITHUB_SHA_VALUE: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+          import tomllib
+          from pathlib import Path
+
+          TAG_RE = re.compile(
+              r"^v(?P<major>0|[1-9][0-9]*)\."
+              r"(?P<minor>0|[1-9][0-9]*)\."
+              r"(?P<patch>0|[1-9][0-9]*)"
+              r"(?:-(?P<kind>alpha|beta|rc)\.(?P<num>0|[1-9][0-9]*))?$"
+          )
+          CARGO_VERSION_RE = re.compile(
+              r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
+              r"(?:-(?:alpha|beta|rc)\.(?:0|[1-9][0-9]*))?$"
+          )
+          PEP440_VERSION_RE = re.compile(
+              r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
+              r"(?:(?:a|b|rc)(?:0|[1-9][0-9]*))?$"
+          )
+
+          def fail(message):
+              raise SystemExit(message)
+
+          def git(*args):
+              result = subprocess.run(
+                  ["git", *args], check=False, capture_output=True, text=True
+              )
+              if result.returncode != 0:
+                  fail(f"git {' '.join(args)} failed: {result.stderr.strip()}")
+              return result.stdout.strip()
+
+          event_name = os.environ.get("EVENT_NAME", "")
+          if event_name == "workflow_dispatch":
+              tag = os.environ.get("INPUT_TAG", "")
+              if not tag:
+                  fail("workflow_dispatch requires a tag input")
+          elif event_name == "push":
+              push_ref = os.environ.get("PUSH_REF", "")
+              if not push_ref.startswith("refs/tags/"):
+                  fail(f"push event must be for a tag, got ref {push_ref!r}")
+              tag = push_ref[len("refs/tags/"):]
+          else:
+              fail(f"Unsupported event for release validation: {event_name!r}")
+
+          match = TAG_RE.fullmatch(tag)
+          if not match:
+              fail(
+                  f"Invalid release tag {tag!r}: expected vX.Y.Z or "
+                  "vX.Y.Z-(alpha|beta|rc).N"
+              )
+
+          major, minor, patch = match.group("major", "minor", "patch")
+          kind, number = match.group("kind", "num")
+          base = f"{major}.{minor}.{patch}"
+          if kind is None:
+              cargo_version = base
+              python_version = base
+              is_prerelease = "false"
+          else:
+              cargo_version = f"{base}-{kind}.{number}"
+              short_kind = {"alpha": "a", "beta": "b", "rc": "rc"}[kind]
+              python_version = f"{base}{short_kind}{number}"
+              is_prerelease = "true"
+
+          if not CARGO_VERSION_RE.fullmatch(cargo_version):
+              fail(f"Resolved Cargo semver version is invalid: {cargo_version!r}")
+          if not PEP440_VERSION_RE.fullmatch(python_version):
+              fail(f"Resolved PEP 440 version is invalid: {python_version!r}")
+
+          cargo_toml = tomllib.loads(Path("Cargo.toml").read_text(encoding="utf-8"))
+          pyproject = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+          cargo_declared = cargo_toml.get("package", {}).get("version")
+          python_declared = pyproject.get("project", {}).get("version")
+          if not isinstance(cargo_declared, str) or not CARGO_VERSION_RE.fullmatch(cargo_declared):
+              fail(f"Cargo.toml package.version is not a supported semver version: {cargo_declared!r}")
+          if not isinstance(python_declared, str) or not PEP440_VERSION_RE.fullmatch(python_declared):
+              fail(
+                  "pyproject.toml project.version is not a supported canonical PEP 440 "
+                  f"version: {python_declared!r}"
+              )
+          if cargo_declared != cargo_version or python_declared != python_version:
+              fail(
+                  "Version mismatch: "
+                  f"tag={tag} Cargo.toml={cargo_declared} pyproject.toml={python_declared} "
+                  f"expected cargo_version={cargo_version} python_version={python_version}"
+              )
+
+          subprocess.run(
+              ["git", "fetch", "--force", "--tags", "origin"],
+              check=True,
+          )
+          tag_ref = f"refs/tags/{tag}"
+          resolved_ref = git("rev-parse", "--verify", tag_ref)
+          tag_commit = git("rev-parse", "--verify", f"{tag_ref}^{{commit}}")
+          head_sha = git("rev-parse", "HEAD")
+
+          if tag_commit != head_sha:
+              fail(
+                  f"Checked-out commit {head_sha} does not match tag {tag} "
+                  f"({tag_commit}, tag object {resolved_ref})"
+              )
+
+          if event_name == "push":
+              push_ref = os.environ.get("PUSH_REF", "")
+              expected_ref = f"refs/tags/{tag}"
+              if push_ref != expected_ref:
+                  fail(f"Push ref {push_ref!r} does not match tag ref {expected_ref!r}")
+
+              # GitHub tag-push identity: github.event.after is the pushed ref
+              # (an annotated tag object or a commit), and github.sha is the
+              # event SHA. Dereference both through Git and require them to be
+              # the same commit that checkout materialized as HEAD.
+              for label, env_name in (
+                  ("github.event.after", "EVENT_AFTER"),
+                  ("github.sha", "GITHUB_SHA_VALUE"),
+              ):
+                  value = os.environ.get(env_name, "")
+                  if not re.fullmatch(r"[0-9a-fA-F]{40}", value):
+                      fail(f"{label} is not a 40-character SHA: {value!r}")
+                  try:
+                      event_commit = git("rev-parse", "--verify", f"{value}^{{commit}}")
+                  except SystemExit:
+                      fail(f"{label} ({value}) cannot be dereferenced to a commit")
+                  if event_commit != head_sha:
+                      fail(
+                          f"{label} resolves to commit {event_commit}, expected "
+                          f"checked-out commit {head_sha} for tag {tag}"
+                      )
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"tag={tag}\n")
+              output.write(f"sha={head_sha}\n")
+              output.write(f"cargo_version={cargo_version}\n")
+              output.write(f"python_version={python_version}\n")
+              output.write(f"is_prerelease={is_prerelease}\n")
+
+          print(
+              f"Validated release tag={tag} sha={head_sha} "
+              f"cargo_version={cargo_version} python_version={python_version} "
+              f"is_prerelease={is_prerelease}"
+          )
+          PY
+
   build-wheels-reusable:
     name: Build wheels (reusable)
+    needs: validate-release
     uses: ./.github/workflows/build-wheels-reusable.yml
+    with:
+      ref: ${{ needs.validate-release.outputs.sha }}
+
+  verify-distributions:
+    name: Verify distributions before publishing
+    needs: [validate-release, build-wheels-reusable]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout release commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.validate-release.outputs.sha }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Download wheels
+        uses: actions/download-artifact@v4
+        with:
+          pattern: wheels-*
+          merge-multiple: true
+          path: wheelhouse/
+
+      - name: Download sdist
+        uses: actions/download-artifact@v4
+        with:
+          name: sdist
+          path: wheelhouse/
+
+      - name: Verify wheel/sdist metadata, candidate set and existing PyPI state
+        env:
+          EXPECTED_VERSION: ${{ needs.validate-release.outputs.python_version }}
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import sys
+          import re
+          import tarfile
+          import time
+          import urllib.error
+          import urllib.request
+          import zipfile
+          from email.parser import BytesParser
+          from pathlib import Path
+
+          PROJECT = "traj-dist-rs"
+          WHEEL_PROJECT = "traj_dist_rs"
+          expected = os.environ["EXPECTED_VERSION"]
+
+          def fail(message):
+              raise SystemExit(message)
+
+          def normalize_name(value):
+              return re.sub(r"[-_.]+", "-", value).lower()
+
+          def parse_metadata(data, label):
+              message = BytesParser().parsebytes(data)
+              name = message.get("Name")
+              version = message.get("Version")
+              if name is None or version is None:
+                  fail(f"{label} is missing Name or Version metadata")
+              return name.strip(), version.strip()
+
+          files = sorted(p for p in Path("wheelhouse").rglob("*") if p.is_file())
+          if not files:
+              fail("No wheel or sdist artifacts downloaded")
+
+          wheels = []
+          sdists = []
+          for path in files:
+              if path.suffix == ".whl":
+                  wheels.append(path)
+              elif path.name.endswith(".tar.gz"):
+                  sdists.append(path)
+              else:
+                  fail(f"Unexpected distribution artifact: {path}")
+
+          if not wheels:
+              fail("No wheels found in candidate artifact set")
+          if len(sdists) != 1:
+              fail(f"Expected exactly one sdist, found {len(sdists)}: {[p.name for p in sdists]}")
+          sdist = sdists[0]
+          expected_sdist = f"{WHEEL_PROJECT}-{expected}.tar.gz"
+          if sdist.name != expected_sdist:
+              fail(f"sdist filename {sdist.name!r} != expected {expected_sdist!r}")
+
+          with tarfile.open(sdist, "r:gz") as archive:
+              members = [
+                  m for m in archive.getmembers()
+                  if m.isfile() and m.name.count("/") == 1 and m.name.endswith("/PKG-INFO")
+              ]
+              if len(members) != 1:
+                  fail(f"{sdist.name} must contain exactly one top-level PKG-INFO")
+              extracted = archive.extractfile(members[0])
+              if extracted is None:
+                  fail(f"Could not read PKG-INFO from {sdist.name}")
+              name, version = parse_metadata(extracted.read(), sdist.name)
+          if normalize_name(name) != PROJECT or version != expected:
+              fail(
+                  f"{sdist.name} metadata mismatch: name={name!r} version={version!r} "
+                  f"expected name={PROJECT!r} version={expected!r}"
+              )
+
+          sys.path.insert(0, "scripts")
+          from release_validation import (
+              classify_platform,
+              parse_wheel_filename,
+              validate_wheel_coverage,
+          )
+
+          def check_release_policy(fn, *args):
+              try:
+                  return fn(*args)
+              except ValueError as exc:
+                  fail(str(exc))
+
+          observed = []
+          for wheel in wheels:
+              try:
+                  python_tag, abi_tag, platform_tag = parse_wheel_filename(
+                      wheel.name, expected
+                  )
+                  platform_label = classify_platform(platform_tag, wheel.name)
+              except ValueError as exc:
+                  fail(str(exc))
+              observed.append((platform_label, python_tag, abi_tag))
+              with zipfile.ZipFile(wheel) as archive:
+                  metadata_names = [
+                      n for n in archive.namelist()
+                      if n.count("/") == 1 and n.endswith(".dist-info/METADATA")
+                  ]
+                  if len(metadata_names) != 1:
+                      fail(f"{wheel.name} must contain exactly one METADATA file")
+                  name, version = parse_metadata(
+                      archive.read(metadata_names[0]), wheel.name
+                  )
+              if normalize_name(name) != PROJECT or version != expected:
+                  fail(
+                      f"{wheel.name} metadata mismatch: name={name!r} version={version!r} "
+                      f"expected name={PROJECT!r} version={expected!r}"
+                  )
+          check_release_policy(validate_wheel_coverage, observed)
+
+          def fetch_json(url, headers, attempts=5):
+              last_error = None
+              for attempt in range(attempts):
+                  try:
+                      request = urllib.request.Request(url, headers=headers)
+                      with urllib.request.urlopen(request, timeout=30) as response:
+                          return json.loads(response.read())
+                  except urllib.error.HTTPError as exc:
+                      if exc.code == 404:
+                          return None
+                      last_error = f"HTTP {exc.code}"
+                      if exc.code == 429 or 500 <= exc.code < 600:
+                          retry_after = exc.headers.get("Retry-After")
+                          try:
+                              delay = float(retry_after) if retry_after else min(2 ** attempt, 30)
+                          except ValueError:
+                              delay = min(2 ** attempt, 30)
+                          delay = min(max(delay, 1.0), 60.0)
+                          if attempt + 1 < attempts:
+                              print(
+                                  f"PyPI API returned {last_error}; retrying in {delay:.1f}s",
+                                  flush=True,
+                              )
+                              time.sleep(delay)
+                              continue
+                          break
+                      fail(f"PyPI API {url} returned HTTP {exc.code}; refusing to publish")
+                  except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+                      last_error = f"{type(exc).__name__}: {exc}"
+                      if attempt + 1 < attempts:
+                          delay = min(2 ** attempt, 30)
+                          print(
+                              f"PyPI API request failed ({last_error}); retrying in {delay}s",
+                              flush=True,
+                          )
+                          time.sleep(delay)
+                          continue
+                      break
+              fail(f"PyPI API request {url} failed after {attempts} attempts: {last_error}")
+
+          local = {
+              path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+              for path in files
+          }
+          url = f"https://pypi.org/pypi/{PROJECT}/{expected}/json"
+          data = fetch_json(
+              url,
+              {"User-Agent": "traj-dist-rs-release-workflow", "Accept": "application/json"},
+          )
+          if data is not None:
+              info = data.get("info", {})
+              if normalize_name(str(info.get("name", ""))) != PROJECT or info.get("version") != expected:
+                  fail(
+                      f"PyPI API returned unexpected project metadata for {expected}: "
+                      f"name={info.get('name')!r} version={info.get('version')!r}"
+                  )
+              existing = {}
+              for entry in data.get("urls", []):
+                  filename = entry.get("filename")
+                  digest = (entry.get("digests") or {}).get("sha256")
+                  if not filename or not digest:
+                      fail(f"PyPI API entry is missing filename or sha256 digest: {entry!r}")
+                  existing[filename] = digest
+              for name, digest in local.items():
+                  if name in existing and existing[name] != digest:
+                      fail(
+                          f"Existing PyPI artifact {name} has sha256 {existing[name]}, "
+                          f"local artifact has {digest}; refusing to publish different content"
+                      )
+              extra = sorted(set(existing) - set(local))
+              if extra:
+                  fail(
+                      f"Existing PyPI version {expected} contains artifacts not present locally: {extra}; "
+                      "refusing to mix distribution sets"
+                  )
+              print(
+                  f"Existing PyPI artifacts for {expected} are present and match local digests "
+                  f"({len(existing)} file(s))"
+              )
+          else:
+              print(f"PyPI has no existing artifacts for {expected}; candidate set verified")
+          PY
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Verify crates package identity
+        env:
+          EXPECTED_VERSION: ${{ needs.validate-release.outputs.cargo_version }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          import tomllib
+          from pathlib import Path
+
+          expected = os.environ["EXPECTED_VERSION"]
+          manifest = tomllib.loads(Path("Cargo.toml").read_text(encoding="utf-8"))
+          package = manifest.get("package", {})
+          if package.get("name") != "traj-dist-rs" or package.get("version") != expected:
+              raise SystemExit(
+                  f"Cargo.toml package identity mismatch: "
+                  f"name={package.get('name')!r} version={package.get('version')!r}, "
+                  f"expected name='traj-dist-rs' version={expected!r}"
+              )
+
+          metadata = json.loads(
+              subprocess.check_output(
+                  ["cargo", "metadata", "--format-version", "1", "--no-deps", "--locked"],
+                  text=True,
+              )
+          )
+          matches = [p for p in metadata.get("packages", []) if p.get("name") == "traj-dist-rs"]
+          if len(matches) != 1 or matches[0].get("version") != expected:
+              raise SystemExit(
+                  f"cargo metadata package identity mismatch: {matches!r}, expected version {expected!r}"
+              )
+          if len(metadata.get("packages", [])) != 1:
+              raise SystemExit("Cargo workspace unexpectedly contains additional packages")
+          print(f"Crates package identity verified: traj-dist-rs {expected}")
+          PY
+
+      - name: Run cargo publish dry-run
+        run: |
+          cargo publish --dry-run --locked
+
+      - name: Verify existing crates.io artifact identity
+        env:
+          EXPECTED_VERSION: ${{ needs.validate-release.outputs.cargo_version }}
+          EXPECTED_SHA: ${{ needs.validate-release.outputs.sha }}
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import io
+          import json
+          import os
+          import re
+          import subprocess
+          import tarfile
+          import time
+          import tomllib
+          import urllib.error
+          import urllib.request
+          from pathlib import Path
+
+          expected = os.environ["EXPECTED_VERSION"]
+
+          def fail(message):
+              raise SystemExit(message)
+
+          def fetch_crate_version(version, attempts=6):
+              url = f"https://crates.io/api/v1/crates/traj-dist-rs/{version}"
+              headers = {
+                  "User-Agent": "traj-dist-rs-release-workflow (https://github.com/Davidham3/traj-dist-rs)",
+                  "Accept": "application/json",
+              }
+              last_error = None
+              for attempt in range(attempts):
+                  try:
+                      request = urllib.request.Request(url, headers=headers)
+                      with urllib.request.urlopen(request, timeout=30) as response:
+                          payload = json.loads(response.read())
+                      version_info = payload.get("version")
+                      if not isinstance(version_info, dict) or version_info.get("num") != version:
+                          fail(f"Unexpected crates.io API payload for {version}: {payload!r}")
+                      checksum = version_info.get("checksum")
+                      if not isinstance(checksum, str) or not re.fullmatch(r"[0-9a-f]{64}", checksum):
+                          fail(f"crates.io API returned invalid checksum for {version}: {checksum!r}")
+                      return version_info
+                  except urllib.error.HTTPError as exc:
+                      if exc.code == 404:
+                          return None
+                      last_error = f"HTTP {exc.code}"
+                      if exc.code == 429 or 500 <= exc.code < 600:
+                          retry_after = exc.headers.get("Retry-After")
+                          try:
+                              delay = float(retry_after) if retry_after else min(2 ** attempt, 30)
+                          except ValueError:
+                              delay = min(2 ** attempt, 30)
+                          delay = min(max(delay, 1.0), 60.0)
+                          if attempt + 1 < attempts:
+                              print(
+                                  f"crates.io API returned {last_error}; retrying in {delay:.1f}s",
+                                  flush=True,
+                              )
+                              time.sleep(delay)
+                              continue
+                          break
+                      fail(f"crates.io API returned HTTP {exc.code} for {url}; refusing to publish")
+                  except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+                      last_error = f"{type(exc).__name__}: {exc}"
+                      if attempt + 1 < attempts:
+                          delay = min(2 ** attempt, 30)
+                          print(
+                              f"crates.io API request failed ({last_error}); retrying in {delay}s",
+                              flush=True,
+                          )
+                          time.sleep(delay)
+                          continue
+                      break
+              fail(f"crates.io API request {url} failed after {attempts} attempts: {last_error}")
+
+
+          def download_crate(url, attempts=6):
+              headers = {
+                  "User-Agent": "traj-dist-rs-release-workflow (https://github.com/Davidham3/traj-dist-rs)",
+                  "Accept": "application/octet-stream",
+              }
+              last_error = None
+              for attempt in range(attempts):
+                  try:
+                      request = urllib.request.Request(url, headers=headers)
+                      with urllib.request.urlopen(request, timeout=60) as response:
+                          return response.read()
+                  except urllib.error.HTTPError as exc:
+                      last_error = f"HTTP {exc.code}"
+                      if exc.code == 429 or 500 <= exc.code < 600:
+                          retry_after = exc.headers.get("Retry-After")
+                          try:
+                              delay = float(retry_after) if retry_after else min(2 ** attempt, 30)
+                          except ValueError:
+                              delay = min(2 ** attempt, 30)
+                          delay = min(max(delay, 1.0), 60.0)
+                          if attempt + 1 < attempts:
+                              print(
+                                  f"crates.io download returned {last_error}; retrying in {delay:.1f}s",
+                                  flush=True,
+                              )
+                              time.sleep(delay)
+                              continue
+                          break
+                      fail(f"crates.io download returned HTTP {exc.code} for {url}; refusing to skip")
+                  except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                      last_error = f"{type(exc).__name__}: {exc}"
+                      if attempt + 1 < attempts:
+                          delay = min(2 ** attempt, 30)
+                          print(
+                              f"crates.io download failed ({last_error}); retrying in {delay}s",
+                              flush=True,
+                          )
+                          time.sleep(delay)
+                          continue
+                      break
+              fail(f"crates.io download {url} failed after {attempts} attempts: {last_error}")
+
+          def verify_published_crate(version, version_info, expected_sha):
+              checksum = version_info["checksum"]
+              url = f"https://crates.io/api/v1/crates/traj-dist-rs/{version}/download"
+              data = download_crate(url)
+              actual_checksum = hashlib.sha256(data).hexdigest()
+              if actual_checksum != checksum:
+                  fail(
+                      f"Downloaded traj-dist-rs {version} crate checksum {actual_checksum} "
+                      f"does not match crates.io API checksum {checksum}; refusing to skip"
+                  )
+              with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+                  members = archive.getmembers()
+                  cargo_members = [
+                      member for member in members
+                      if member.isfile()
+                      and member.name.count("/") == 1
+                      and member.name.endswith("/Cargo.toml")
+                  ]
+                  vcs_members = [
+                      member for member in members
+                      if member.isfile()
+                      and member.name.count("/") == 1
+                      and member.name.endswith("/.cargo_vcs_info.json")
+                  ]
+                  if len(cargo_members) != 1:
+                      fail(f"Published crate for {version} does not contain exactly one Cargo.toml")
+                  if len(vcs_members) != 1:
+                      fail(
+                          f"Published crate for {version} has no .cargo_vcs_info.json; "
+                          "cannot verify its source commit, so maintainer confirmation is required"
+                      )
+                  cargo_data = archive.extractfile(cargo_members[0]).read()
+                  vcs_data = archive.extractfile(vcs_members[0]).read()
+              package = tomllib.loads(cargo_data.decode("utf-8")).get("package", {})
+              if package.get("name") != "traj-dist-rs" or package.get("version") != version:
+                  fail(
+                      f"Published crate package identity mismatch: "
+                      f"name={package.get('name')!r} version={package.get('version')!r}, "
+                      f"expected traj-dist-rs {version}"
+                  )
+              try:
+                  vcs = json.loads(vcs_data.decode("utf-8"))
+              except json.JSONDecodeError as exc:
+                  fail(f"Published crate VCS metadata is not valid JSON: {exc}")
+              git = vcs.get("git", {}) if isinstance(vcs, dict) else {}
+              if not isinstance(git, dict):
+                  fail("Published crate VCS metadata has an invalid git section")
+              if vcs.get("dirty") is True or git.get("dirty") not in (None, False):
+                  fail(f"Published crate for {version} records a dirty source tree; refusing to skip")
+              published_sha = git.get("sha1")
+              if not isinstance(published_sha, str) or not re.fullmatch(r"[0-9a-fA-F]{40}", published_sha):
+                  fail(f"Published crate for {version} is missing a valid git.sha1")
+              if published_sha.lower() != expected_sha.lower():
+                  fail(
+                      f"Published crate for {version} records commit {published_sha}, "
+                      f"but validated release commit is {expected_sha}; refusing to skip"
+                  )
+              path_in_vcs = vcs.get("path_in_vcs")
+              if path_in_vcs != "":
+                  fail(
+                      f"Published crate for {version} has path_in_vcs={path_in_vcs!r}; "
+                      "expected an explicit empty root path"
+                  )
+              print(
+                  f"Published crate {version} verified: registry checksum matches downloaded "
+                  f"artifact and .cargo_vcs_info.json points to commit {published_sha}"
+              )
+
+          existing = fetch_crate_version(expected)
+          if existing is None:
+              print(f"crates.io has no existing traj-dist-rs {expected}; dry-run passed")
+          else:
+              verify_published_crate(expected, existing, os.environ["EXPECTED_SHA"])
+              print(
+                  f"crates.io already has traj-dist-rs {expected}; registry checksum and "
+                  "VCS commit match the validated release, so publish can be skipped"
+              )
+          PY
 
   publish-pypi:
     name: Publish to PyPI
-    needs: build-wheels-reusable
+    needs: [validate-release, verify-distributions]
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -29,8 +684,10 @@ jobs:
       # Needed by actions/checkout; an explicit permissions block zeroes the rest
       contents: read
     steps:
-      - name: Checkout code
+      - name: Checkout release commit
         uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.validate-release.outputs.sha }}
 
       - name: Download wheels
         uses: actions/download-artifact@v4
@@ -45,6 +702,173 @@ jobs:
           name: sdist
           path: wheelhouse/
 
+      - name: Re-verify wheel/sdist metadata and existing PyPI identities
+        env:
+          EXPECTED_VERSION: ${{ needs.validate-release.outputs.python_version }}
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import re
+          import sys
+          import tarfile
+          import time
+          import urllib.error
+          import urllib.request
+          import zipfile
+          from email.parser import BytesParser
+          from pathlib import Path
+
+          PROJECT = "traj-dist-rs"
+          WHEEL_PROJECT = "traj_dist_rs"
+          expected = os.environ["EXPECTED_VERSION"]
+
+          def fail(message):
+              raise SystemExit(message)
+
+          def normalize_name(value):
+              return re.sub(r"[-_.]+", "-", value).lower()
+
+          def parse_metadata(data, label):
+              message = BytesParser().parsebytes(data)
+              name = message.get("Name")
+              version = message.get("Version")
+              if name is None or version is None:
+                  fail(f"{label} is missing Name or Version metadata")
+              return name.strip(), version.strip()
+
+          files = sorted(p for p in Path("wheelhouse").rglob("*") if p.is_file())
+          if not files:
+              fail("No wheel or sdist artifacts downloaded")
+          wheels = [p for p in files if p.suffix == ".whl"]
+          sdists = [p for p in files if p.name.endswith(".tar.gz")]
+          if not wheels:
+              fail("No wheels found in candidate artifact set")
+          if len(sdists) != 1:
+              fail(f"Expected exactly one sdist, found {len(sdists)}")
+          if len(wheels) + len(sdists) != len(files):
+              fail("Unexpected artifact type in candidate artifact set")
+          sdist = sdists[0]
+          if sdist.name != f"{WHEEL_PROJECT}-{expected}.tar.gz":
+              fail(f"sdist filename {sdist.name!r} does not match expected version {expected!r}")
+
+          with tarfile.open(sdist, "r:gz") as archive:
+              members = [
+                  m for m in archive.getmembers()
+                  if m.isfile() and m.name.count("/") == 1 and m.name.endswith("/PKG-INFO")
+              ]
+              if len(members) != 1:
+                  fail(f"{sdist.name} must contain exactly one top-level PKG-INFO")
+              extracted = archive.extractfile(members[0])
+              if extracted is None:
+                  fail(f"Could not read PKG-INFO from {sdist.name}")
+              name, version = parse_metadata(extracted.read(), sdist.name)
+          if normalize_name(name) != PROJECT or version != expected:
+              fail(f"{sdist.name} metadata mismatch: name={name!r} version={version!r}")
+
+          sys.path.insert(0, "scripts")
+          from release_validation import (
+              classify_platform,
+              parse_wheel_filename,
+              validate_wheel_coverage,
+          )
+
+          observed = []
+          for wheel in wheels:
+              try:
+                  python_tag, abi_tag, platform_tag = parse_wheel_filename(
+                      wheel.name, expected
+                  )
+                  platform_label = classify_platform(platform_tag, wheel.name)
+              except ValueError as exc:
+                  fail(str(exc))
+              observed.append((platform_label, python_tag, abi_tag))
+              with zipfile.ZipFile(wheel) as archive:
+                  metadata_names = [
+                      n for n in archive.namelist()
+                      if n.count("/") == 1 and n.endswith(".dist-info/METADATA")
+                  ]
+                  if len(metadata_names) != 1:
+                      fail(f"{wheel.name} must contain exactly one METADATA file")
+                  name, version = parse_metadata(archive.read(metadata_names[0]), wheel.name)
+              if normalize_name(name) != PROJECT or version != expected:
+                  fail(f"{wheel.name} metadata mismatch: name={name!r} version={version!r}")
+          try:
+              validate_wheel_coverage(observed)
+          except ValueError as exc:
+              fail(str(exc))
+
+          def fetch_json(url, headers, attempts=5):
+              last_error = None
+              for attempt in range(attempts):
+                  try:
+                      request = urllib.request.Request(url, headers=headers)
+                      with urllib.request.urlopen(request, timeout=30) as response:
+                          return json.loads(response.read())
+                  except urllib.error.HTTPError as exc:
+                      if exc.code == 404:
+                          return None
+                      last_error = f"HTTP {exc.code}"
+                      if exc.code == 429 or 500 <= exc.code < 600:
+                          retry_after = exc.headers.get("Retry-After")
+                          try:
+                              delay = float(retry_after) if retry_after else min(2 ** attempt, 30)
+                          except ValueError:
+                              delay = min(2 ** attempt, 30)
+                          delay = min(max(delay, 1.0), 60.0)
+                          if attempt + 1 < attempts:
+                              time.sleep(delay)
+                              continue
+                          break
+                      fail(f"PyPI API {url} returned HTTP {exc.code}; refusing to publish")
+                  except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+                      last_error = f"{type(exc).__name__}: {exc}"
+                      if attempt + 1 < attempts:
+                          time.sleep(min(2 ** attempt, 30))
+                          continue
+                      break
+              fail(f"PyPI API request {url} failed after {attempts} attempts: {last_error}")
+
+          local = {
+              path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+              for path in files
+          }
+          url = f"https://pypi.org/pypi/{PROJECT}/{expected}/json"
+          data = fetch_json(
+              url,
+              {"User-Agent": "traj-dist-rs-release-workflow", "Accept": "application/json"},
+          )
+          if data is not None:
+              info = data.get("info", {})
+              if normalize_name(str(info.get("name", ""))) != PROJECT or info.get("version") != expected:
+                  fail(f"PyPI API returned unexpected project metadata: {info!r}")
+              existing = {}
+              for entry in data.get("urls", []):
+                  filename = entry.get("filename")
+                  digest = (entry.get("digests") or {}).get("sha256")
+                  if not filename or not digest:
+                      fail(f"PyPI API entry is missing filename or digest: {entry!r}")
+                  existing[filename] = digest
+              for name, digest in local.items():
+                  if name in existing and existing[name] != digest:
+                      fail(
+                          f"Existing PyPI artifact {name} differs from local digest "
+                          f"({existing[name]} != {digest}); refusing to publish"
+                      )
+              extra = sorted(set(existing) - set(local))
+              if extra:
+                  fail(
+                      f"Existing PyPI version {expected} contains artifacts not present locally: {extra}; "
+                      "refusing to publish"
+                  )
+              print(
+                  f"Existing PyPI artifacts for {expected} match local digests; skip-existing is safe"
+              )
+          else:
+              print(f"PyPI has no existing artifacts for {expected}")
+          PY
+
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
@@ -53,7 +877,7 @@ jobs:
 
   publish-crates:
     name: Publish to crates.io
-    needs: build-wheels-reusable
+    needs: [validate-release, verify-distributions]
     runs-on: ubuntu-latest
     environment:
       name: crates
@@ -64,45 +888,250 @@ jobs:
       # Needed by actions/checkout; an explicit permissions block zeroes the rest
       contents: read
     steps:
-      - name: Checkout code
+      - name: Checkout release commit
         uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.validate-release.outputs.sha }}
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
       - name: Authenticate to crates.io (OIDC)
         id: auth
         uses: rust-lang/crates-io-auth-action@v1.0.6
-      - name: Publish to crates.io
+      - name: Verify crates.io state and publish if needed
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+          EXPECTED_VERSION: ${{ needs.validate-release.outputs.cargo_version }}
+          EXPECTED_SHA: ${{ needs.validate-release.outputs.sha }}
         run: |
-          version=$(cargo metadata --format-version 1 --no-deps \
-            | jq -r '.packages[] | select(.name == "traj-dist-rs") | .version')
+          python3 - <<'PY'
+          import hashlib
+          import io
+          import json
+          import os
+          import re
+          import subprocess
+          import tarfile
+          import time
+          import tomllib
+          import urllib.error
+          import urllib.request
+          from pathlib import Path
 
-          # crates.io versions are immutable, so without this guard a re-run after
-          # a partial failure (e.g. PyPI blipped but crates.io succeeded) would
-          # abort here forever and the GitHub Release could never be created.
-          if curl -fsS -H "User-Agent: traj-dist-rs-release-workflow" \
-               "https://crates.io/api/v1/crates/traj-dist-rs/$version" > /dev/null; then
-            echo "traj-dist-rs $version is already published on crates.io; skipping."
-          else
-            cargo publish
-          fi
+          expected = os.environ["EXPECTED_VERSION"]
+
+          def fail(message):
+              raise SystemExit(message)
+
+          def fetch_crate_version(version, attempts=6):
+              url = f"https://crates.io/api/v1/crates/traj-dist-rs/{version}"
+              headers = {
+                  "User-Agent": "traj-dist-rs-release-workflow (https://github.com/Davidham3/traj-dist-rs)",
+                  "Accept": "application/json",
+              }
+              last_error = None
+              for attempt in range(attempts):
+                  try:
+                      request = urllib.request.Request(url, headers=headers)
+                      with urllib.request.urlopen(request, timeout=30) as response:
+                          payload = json.loads(response.read())
+                      version_info = payload.get("version")
+                      if not isinstance(version_info, dict) or version_info.get("num") != version:
+                          fail(f"Unexpected crates.io API payload for {version}: {payload!r}")
+                      checksum = version_info.get("checksum")
+                      if not isinstance(checksum, str) or not re.fullmatch(r"[0-9a-f]{64}", checksum):
+                          fail(f"crates.io API returned invalid checksum for {version}: {checksum!r}")
+                      return version_info
+                  except urllib.error.HTTPError as exc:
+                      if exc.code == 404:
+                          return None
+                      last_error = f"HTTP {exc.code}"
+                      if exc.code == 429 or 500 <= exc.code < 600:
+                          retry_after = exc.headers.get("Retry-After")
+                          try:
+                              delay = float(retry_after) if retry_after else min(2 ** attempt, 30)
+                          except ValueError:
+                              delay = min(2 ** attempt, 30)
+                          delay = min(max(delay, 1.0), 60.0)
+                          if attempt + 1 < attempts:
+                              print(
+                                  f"crates.io API returned {last_error}; retrying in {delay:.1f}s",
+                                  flush=True,
+                              )
+                              time.sleep(delay)
+                              continue
+                          break
+                      fail(f"crates.io API returned HTTP {exc.code} for {url}; refusing to publish")
+                  except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+                      last_error = f"{type(exc).__name__}: {exc}"
+                      if attempt + 1 < attempts:
+                          delay = min(2 ** attempt, 30)
+                          print(
+                              f"crates.io API request failed ({last_error}); retrying in {delay}s",
+                              flush=True,
+                          )
+                          time.sleep(delay)
+                          continue
+                      break
+              fail(f"crates.io API request {url} failed after {attempts} attempts: {last_error}")
+
+          package_meta = subprocess.check_output(
+              ["cargo", "metadata", "--format-version", "1", "--no-deps", "--locked"],
+              text=True,
+          )
+          packages = [
+              p for p in json.loads(package_meta).get("packages", [])
+              if p.get("name") == "traj-dist-rs"
+          ]
+          if len(packages) != 1 or packages[0].get("version") != expected:
+              fail(
+                  f"cargo metadata version does not match validated tag version {expected}: {packages!r}"
+              )
+
+
+          def download_crate(url, attempts=6):
+              headers = {
+                  "User-Agent": "traj-dist-rs-release-workflow (https://github.com/Davidham3/traj-dist-rs)",
+                  "Accept": "application/octet-stream",
+              }
+              last_error = None
+              for attempt in range(attempts):
+                  try:
+                      request = urllib.request.Request(url, headers=headers)
+                      with urllib.request.urlopen(request, timeout=60) as response:
+                          return response.read()
+                  except urllib.error.HTTPError as exc:
+                      last_error = f"HTTP {exc.code}"
+                      if exc.code == 429 or 500 <= exc.code < 600:
+                          retry_after = exc.headers.get("Retry-After")
+                          try:
+                              delay = float(retry_after) if retry_after else min(2 ** attempt, 30)
+                          except ValueError:
+                              delay = min(2 ** attempt, 30)
+                          delay = min(max(delay, 1.0), 60.0)
+                          if attempt + 1 < attempts:
+                              print(
+                                  f"crates.io download returned {last_error}; retrying in {delay:.1f}s",
+                                  flush=True,
+                              )
+                              time.sleep(delay)
+                              continue
+                          break
+                      fail(f"crates.io download returned HTTP {exc.code} for {url}; refusing to skip")
+                  except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                      last_error = f"{type(exc).__name__}: {exc}"
+                      if attempt + 1 < attempts:
+                          delay = min(2 ** attempt, 30)
+                          print(
+                              f"crates.io download failed ({last_error}); retrying in {delay}s",
+                              flush=True,
+                          )
+                          time.sleep(delay)
+                          continue
+                      break
+              fail(f"crates.io download {url} failed after {attempts} attempts: {last_error}")
+
+          def verify_published_crate(version, version_info, expected_sha):
+              checksum = version_info["checksum"]
+              url = f"https://crates.io/api/v1/crates/traj-dist-rs/{version}/download"
+              data = download_crate(url)
+              actual_checksum = hashlib.sha256(data).hexdigest()
+              if actual_checksum != checksum:
+                  fail(
+                      f"Downloaded traj-dist-rs {version} crate checksum {actual_checksum} "
+                      f"does not match crates.io API checksum {checksum}; refusing to skip"
+                  )
+              with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+                  members = archive.getmembers()
+                  cargo_members = [
+                      member for member in members
+                      if member.isfile()
+                      and member.name.count("/") == 1
+                      and member.name.endswith("/Cargo.toml")
+                  ]
+                  vcs_members = [
+                      member for member in members
+                      if member.isfile()
+                      and member.name.count("/") == 1
+                      and member.name.endswith("/.cargo_vcs_info.json")
+                  ]
+                  if len(cargo_members) != 1:
+                      fail(f"Published crate for {version} does not contain exactly one Cargo.toml")
+                  if len(vcs_members) != 1:
+                      fail(
+                          f"Published crate for {version} has no .cargo_vcs_info.json; "
+                          "cannot verify its source commit, so maintainer confirmation is required"
+                      )
+                  cargo_data = archive.extractfile(cargo_members[0]).read()
+                  vcs_data = archive.extractfile(vcs_members[0]).read()
+              package = tomllib.loads(cargo_data.decode("utf-8")).get("package", {})
+              if package.get("name") != "traj-dist-rs" or package.get("version") != version:
+                  fail(
+                      f"Published crate package identity mismatch: "
+                      f"name={package.get('name')!r} version={package.get('version')!r}, "
+                      f"expected traj-dist-rs {version}"
+                  )
+              try:
+                  vcs = json.loads(vcs_data.decode("utf-8"))
+              except json.JSONDecodeError as exc:
+                  fail(f"Published crate VCS metadata is not valid JSON: {exc}")
+              git = vcs.get("git", {}) if isinstance(vcs, dict) else {}
+              if not isinstance(git, dict):
+                  fail("Published crate VCS metadata has an invalid git section")
+              if vcs.get("dirty") is True or git.get("dirty") not in (None, False):
+                  fail(f"Published crate for {version} records a dirty source tree; refusing to skip")
+              published_sha = git.get("sha1")
+              if not isinstance(published_sha, str) or not re.fullmatch(r"[0-9a-fA-F]{40}", published_sha):
+                  fail(f"Published crate for {version} is missing a valid git.sha1")
+              if published_sha.lower() != expected_sha.lower():
+                  fail(
+                      f"Published crate for {version} records commit {published_sha}, "
+                      f"but validated release commit is {expected_sha}; refusing to skip"
+                  )
+              path_in_vcs = vcs.get("path_in_vcs")
+              if path_in_vcs != "":
+                  fail(
+                      f"Published crate for {version} has path_in_vcs={path_in_vcs!r}; "
+                      "expected an explicit empty root path"
+                  )
+              print(
+                  f"Published crate {version} verified: registry checksum matches downloaded "
+                  f"artifact and .cargo_vcs_info.json points to commit {published_sha}"
+              )
+
+          existing = fetch_crate_version(expected)
+          if existing is not None:
+              verify_published_crate(expected, existing, os.environ["EXPECTED_SHA"])
+              print(
+                  f"traj-dist-rs {expected} is already published on crates.io with matching "
+                  "registry checksum and VCS commit; skipping."
+              )
+          else:
+              print(f"traj-dist-rs {expected} is not published on crates.io; running cargo publish --locked")
+              subprocess.run(["cargo", "publish", "--locked"], check=True)
+          PY
 
   create-release:
     name: Create GitHub Release
-    needs: [build-wheels-reusable, publish-pypi, publish-crates]
+    needs: [validate-release, build-wheels-reusable, verify-distributions, publish-pypi, publish-crates]
     # No `if:` on purpose: the default is success(), so the release is only
     # recorded once every artifact actually reached its registry. A release that
     # advertises wheels for a version PyPI/crates.io never accepted is worse than
     # no release at all. Re-running after a transient failure is safe: PyPI uses
-    # skip-existing and the crates.io step below skips versions already published.
+    # skip-existing after digest verification, and the crates.io steps verify the
+    # published checksum and crate VCS commit before skipping an existing version.
     runs-on: ubuntu-latest
     permissions:
       contents: write
 
     steps:
-      - name: Checkout code
+      - name: Checkout release commit
         uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.validate-release.outputs.sha }}
 
       - name: Download wheels
         uses: actions/download-artifact@v4
@@ -117,36 +1146,47 @@ jobs:
           name: sdist
           path: wheelhouse/
 
-      - name: Parse Version and Type
+      - name: Resolve release metadata
         id: meta
+        env:
+          VERSION: ${{ needs.validate-release.outputs.tag }}
+          PYVERSION: ${{ needs.validate-release.outputs.python_version }}
+          CARGO_VERSION: ${{ needs.validate-release.outputs.cargo_version }}
+          IS_PRERELEASE: ${{ needs.validate-release.outputs.is_prerelease }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            VERSION="${{ github.event.inputs.tag }}"
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            RELEASE_TYPE="Pre-release"
+          elif [ "$IS_PRERELEASE" = "false" ]; then
+            RELEASE_TYPE="Release"
           else
-            VERSION="${GITHUB_REF#refs/tags/}"
-          fi
-
-          # Git tags carry a "v" prefix; neither registry does.
-          PYVERSION="${VERSION#v}"
-
-          if [[ "$VERSION" == *-* ]]; then
-            IS_PRERELEASE=true
-            RELEASE_TYPE=Pre-release
-          else
-            IS_PRERELEASE=false
-            RELEASE_TYPE=Release
+            echo "Invalid is_prerelease value: $IS_PRERELEASE" >&2
+            exit 1
           fi
 
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "pyversion=$PYVERSION" >> "$GITHUB_OUTPUT"
+          echo "cargo_version=$CARGO_VERSION" >> "$GITHUB_OUTPUT"
           echo "is_prerelease=$IS_PRERELEASE" >> "$GITHUB_OUTPUT"
           echo "release_type=$RELEASE_TYPE" >> "$GITHUB_OUTPUT"
 
           echo "Final Decision:"
           echo "  Version:       $VERSION"
           echo "  PyPI version:  $PYVERSION"
+          echo "  Cargo version: $CARGO_VERSION"
           echo "  Is Prerelease: $IS_PRERELEASE"
           echo "  Release Type:  $RELEASE_TYPE"
+
+      - name: Re-verify remote release tag still points to validated commit
+        env:
+          TAG: ${{ needs.validate-release.outputs.tag }}
+          EXPECTED_SHA: ${{ needs.validate-release.outputs.sha }}
+        run: |
+          git fetch --force --tags origin
+          tag_commit=$(git rev-parse --verify "refs/tags/${TAG}^{commit}")
+          if [ "$tag_commit" != "$EXPECTED_SHA" ]; then
+            echo "Remote tag $TAG now points to $tag_commit, expected $EXPECTED_SHA" >&2
+            exit 1
+          fi
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -162,7 +1202,7 @@ jobs:
 
             ```bash
             pip install traj-dist-rs==${{ steps.meta.outputs.pyversion }}
-            cargo add traj-dist-rs@${{ steps.meta.outputs.pyversion }}
+            cargo add traj-dist-rs@${{ steps.meta.outputs.cargo_version }}
             ```
 
             ### What's Changed
