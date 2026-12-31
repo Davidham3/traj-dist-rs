@@ -5,6 +5,34 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [2.1.0] - 2026-12-31
+
+### Added
+
+- Rust and Python `rowwise` compute one finite distance per aligned pair in input order. The two collections must have the same nonzero length; there is no broadcasting, null mode, or partial result. Rust exposes `RowwiseOptions`; Python exposes keyword-only execution options. `chunk_size` optionally caps the number of rows per parallel output slice.
+- `SowdLatticeScope` and Rust `Metric::sowd`, plus Python `Metric.sowd(precision=7, *, lattice_scope="auto")`, select global shared or per-pair SOWD lattices. Standalone `sowd` keeps its signature and pair-local lattice semantics, and the default `pdist`/`cdist` behavior remains a shared lattice. SOWD lattice scope may be revisited in 3.0; GeoPolars SOWD is not currently supported.
+- Rust `TrajDistError::RowwiseFailure` with `RowwiseSide`, and Python `RowwiseError` with read-only `row`, `side`, and `category` properties. Python conversion errors retain the original exception as `__cause__`.
+- Rust/Python rowwise parity, scope, error and concurrency coverage; a native rowwise benchmark, ignored SOWD phase diagnostic and separate external Python comparison pipeline. The guides cover aligned batches, error handling, lattice comparability and benchmark reproduction.
+
+### Fixed
+
+- Python `rowwise` now propagates `KeyboardInterrupt`, `SystemExit`, `GeneratorExit` and `MemoryError` raised during coordinate conversion unchanged instead of wrapping them in `RowwiseError`. Python-side collection, list/point conversion, trajectory arena rows and native view tables use fallible reservation and report `MemoryError` on capacity failure; pathological list lengths and iterable growth are covered as well. Core batch-output and SOWD cell-path reservations return checked library errors (`TrajDistError` or indexed `RowwiseError`). Algorithm-specific scratch buffers are not universally protected against allocation failure.
+- SOWD rasterization now traverses directly from the start cell to the endpoint cell under half-open cell ownership: a vertex exactly on an internal grid line belongs to the lower cell, zero-length segments are skipped, grid-aligned segments stay on their row or column, shared-line collinear vertices do not add cells, and corner crossings use a robust orientation predicate with a reversible deterministic tie rule. This is a deliberate correction to the upstream port; the existing shared-lattice golden corpus is unchanged.
+- EDwP tie-breaking for equal-length trajectories now uses the same deterministic trajectory order (length, then coordinate sequence) in full-matrix, rolling and scratch paths; deliberately constructed exact row/column score ties no longer make `distance(a, b)` differ from `distance(b, a)` or `pdist` depend on input order. The tie rule itself selects the same candidate as before whenever scores are unequal; results affected by exact ties may differ from 2.0 and the bundled Python reference, and the separate numerical fixes below can also change extreme or boundary inputs.
+- Euclidean point distances, point-to-segment residuals and projection interpolation preserve tiny nonzero separations and avoid overflow in squared lengths and endpoint differences, while preferring finite raw differences so huge common coordinates do not erase segment direction; EDwP no longer treats a nonzero tiny segment as zero length after squaring underflows. Spherical Haversine handles physically identical `±180°`/pole coordinates as zero, preserves adjacent `f64` longitude differences on cached paths, applies periodic reduction when finite longitude subtraction overflows, treats zero-length arcs as points in point-to-path queries, and uses a `hypot` fallback when representable half-angle components would lose precision after squaring. SSPD uses an overflow-safe incremental mean when an intermediate sum overflows.
+- `owd_grid` stops scanning target cells once it finds an exact zero distance, without changing scores. Non-TTY progress thread creation failure degrades gracefully instead of panicking, and progress-bar stderr write failures are ignored.
+- 64-bit DP-matrix byte limits and Python preflight arithmetic are overflow-safe, and the bincode pickle decode allocation limit is selected for 32-bit targets rather than using the 64-bit constant.
+- Rowwise benchmark validation checks implementation identity, required kernel module identities and digests, exact workload length summaries, full/parallel publication captures (while labeling reduced verification captures as custom), positive-time diagnostics, and output paths that alias raw input or source evidence. Reports are written atomically and existing report permissions are preserved. Synthetic validation fixtures run in CI and `scripts/pre_build.sh`; real upstream measurement remains an optional integration test.
+- Release workflows bind the initiating event commit, tag and package versions through one strict parser (normalizing prerelease versions per ecosystem), verify wheel/sdist metadata, the exact 30-wheel platform/interpreter matrix (including `cp314-cp314t`) and existing PyPI digests plus crates.io package identity and published VCS commit before any registry publish, serialize same-tag release runs and re-check the remote tag before creating a draft release, reject reused TestPyPI versions, and only promote stable docs from strict stable versions not older than the current stable alias (or explicit maintainer override). CI checks generated stub drift, runs binding-feature Rust library tests, adds an MSRV 1.85 check, and excludes the timing-only free-threaded test from PR CI.
+
+### Changed
+
+- Single-pair, batch and rowwise stubs use `Sequence[Sequence[float]] | ndarray` as a documented approximation of Python inputs and `Literal` for `lattice_scope`, `RowwiseError.side` and `RowwiseError.category`; at runtime a trajectory must still be a Python list of point sequences or a supported NumPy array. Package docs correct the `Discrete Fréchet` spelling and clarify that continuous Fréchet and SOWD are single-model.
+- Removed unused `thiserror` and `num_cpus` dependencies and the `indicatif` `rayon` feature; `parallel` now enables only `rayon`, while an empty `num_cpus` Cargo feature remains for 2.0 feature-forwarding compatibility.
+- Documented exception propagation during conversion, generator buffer stability, the distinction between fallibly reserved binding buffers and algorithm scratch allocations, rolling DP rows versus total auxiliary space, and the numerical boundary behavior in README and MkDocs sources. `pre_build.sh` runs the standalone rowwise examples; CI runs the test suites and rowwise benchmark validation tests.
+
 ## [2.0.0] - 2026-12-28
 
 ### Breaking changes
@@ -2130,7 +2158,8 @@ print(f"DTW distance: {result.distance}")
 
 ---
 
-[Unreleased]: https://github.com/Davidham3/traj-dist-rs/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/Davidham3/traj-dist-rs/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/Davidham3/traj-dist-rs/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/Davidham3/traj-dist-rs/compare/v1.3.0...v2.0.0
 [1.3.0]: https://github.com/Davidham3/traj-dist-rs/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/Davidham3/traj-dist-rs/compare/v1.2.0...v1.2.1
