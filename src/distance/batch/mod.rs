@@ -7,7 +7,7 @@ mod pdist;
 mod progress;
 
 pub use cdist::cdist;
-pub use metric::{DistanceAlgorithm, Metric};
+pub use metric::{DistanceAlgorithm, Metric, SowdLatticeScope};
 pub use pdist::pdist;
 
 #[cfg(feature = "python-binding")]

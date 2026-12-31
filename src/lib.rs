@@ -103,7 +103,7 @@ pub use distance::api::{
     erp_compat_traj_dist, erp_compat_traj_dist_from_cost_matrix, erp_from_cost_matrix, frechet,
     hausdorff, is_frechet_distance_at_most, lcss, lcss_from_cost_matrix, sowd, sspd,
 };
-pub use distance::batch::{BatchOptions, DistanceAlgorithm, Metric, cdist, pdist};
+pub use distance::batch::{BatchOptions, DistanceAlgorithm, Metric, SowdLatticeScope, cdist, pdist};
 pub use distance::distance_type::DistanceType;
 pub use distance::scratch::Scratch;
 pub use distance::{DpOutput, DpResult};

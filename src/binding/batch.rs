@@ -169,18 +169,48 @@ impl PyMetric {
     /// `precision` is the geohash precision (1..=12); distances are in
     /// cell-index units, not metres. SOWD grids spherical lon/lat coordinates onto the lattice.
     ///
-    /// With `pdist`/`cdist` the whole batch is rasterized onto one shared
-    /// lattice, so matrix entries stay comparable across the batch.
+    /// For `pdist`, `cdist`, and `rowwise`, `lattice_scope="auto"` (the
+    /// default) or `"shared"` uses one lattice across the whole batch.
+    /// `"per_pair"` uses a separate lattice for each pair, matching the
+    /// standalone `sowd` for each result.
     #[staticmethod]
-    #[pyo3(signature = (precision = 7))]
-    fn sowd(precision: i64) -> PyResult<Self> {
+    #[pyo3(signature = (precision = 7, *, lattice_scope = "auto"))]
+    fn sowd(
+        precision: i64,
+        #[gen_stub(override_type(type_repr = "typing.Literal['auto', 'shared', 'per_pair']", imports = ("typing",)))]
+        #[pyo3(from_py_with = extract_lattice_scope)]
+        lattice_scope: &str,
+    ) -> PyResult<Self> {
+        use crate::SowdLatticeScope;
+
         let precision = crate::binding::parse_precision(precision)?;
-        let algorithm = DistanceAlgorithm::Sowd { precision };
-        let distance_type = DistanceType::Spherical;
+        let scope = match lattice_scope {
+            "auto" => SowdLatticeScope::Auto,
+            "shared" => SowdLatticeScope::Shared,
+            "per_pair" => SowdLatticeScope::PerPair,
+            _ => {
+                return Err(TrajDistError::new_err(format!(
+                    "Invalid lattice_scope '{lattice_scope}'. Expected 'auto', 'shared', or 'per_pair'"
+                )));
+            }
+        };
         Ok(Self {
-            inner: Metric::new(algorithm, distance_type)?,
+            inner: Metric::sowd(precision, scope)?,
         })
     }
+}
+
+// Check the Python type before decoding: a str with an unpaired surrogate
+// is still a string, so it must follow the unsupported-scope error contract.
+fn extract_lattice_scope<'a>(value: &'a Bound<'_, PyAny>) -> PyResult<&'a str> {
+    value
+        .cast::<pyo3::types::PyString>()?
+        .to_str()
+        .map_err(|_| {
+            TrajDistError::new_err(
+                "Invalid lattice_scope. Expected 'auto', 'shared', or 'per_pair'",
+            )
+        })
 }
 
 // Helper function to keep factory method code clean
@@ -482,3 +512,34 @@ pub fn cdist<'py>(
 }
 
 define_stub_info_gatherer!(stub_info);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pyo3::{exceptions::PyTypeError, ffi::c_str, types::PyDict};
+
+    #[test]
+    fn sowd_scope_rejects_unsupported_strings_and_non_strings() {
+        Python::initialize();
+        Python::attach(|py| {
+            let factory = py.get_type::<PyMetric>().getattr("sowd").unwrap();
+            let kwargs = PyDict::new(py);
+            for source in [c_str!(r"'\ud800'"), c_str!("'unknown'")] {
+                kwargs
+                    .set_item("lattice_scope", py.eval(source, None, None).unwrap())
+                    .unwrap();
+                let error = factory.call((), Some(&kwargs)).unwrap_err();
+                assert!(
+                    error.get_type(py).is(py.get_type::<TrajDistError>()),
+                    "{error}"
+                );
+            }
+            kwargs.set_item("lattice_scope", py.None()).unwrap();
+            let error = factory.call((), Some(&kwargs)).unwrap_err();
+            assert!(
+                error.get_type(py).is(py.get_type::<PyTypeError>()),
+                "{error}"
+            );
+        });
+    }
+}

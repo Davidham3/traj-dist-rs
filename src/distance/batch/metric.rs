@@ -88,6 +88,18 @@ impl std::fmt::Display for DistanceAlgorithm {
     }
 }
 
+/// Controls which trajectories define the geohash lattice for SOWD.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum SowdLatticeScope {
+    /// Use a shared lattice in a batch and a pair-local lattice for a single pair.
+    Auto,
+    /// Use one lattice defined by all trajectories in the call.
+    Shared,
+    /// Build a separate lattice for each pair.
+    PerPair,
+}
+
 /// Metric configuration for distance calculations
 ///
 /// This struct wraps a `DistanceAlgorithm` and `DistanceType` to provide
@@ -116,10 +128,15 @@ impl std::fmt::Display for DistanceAlgorithm {
 pub struct Metric {
     algorithm: DistanceAlgorithm,
     distance_type: DistanceType,
+    sowd_lattice_scope: Option<SowdLatticeScope>,
 }
 
 impl Metric {
-    /// Create a new metric
+    /// Create a new metric.
+    ///
+    /// For SOWD this defaults to [`SowdLatticeScope::Auto`], even when rebuilding
+    /// from [`Self::algorithm`] and [`Self::distance_type`]. Use [`Self::sowd`]
+    /// to set an explicit scope.
     ///
     /// # Arguments
     /// - `algorithm`: The distance algorithm to use
@@ -138,7 +155,32 @@ impl Metric {
         Ok(Self {
             algorithm,
             distance_type,
+            sowd_lattice_scope: matches!(algorithm, DistanceAlgorithm::Sowd { .. })
+                .then_some(SowdLatticeScope::Auto),
         })
+    }
+
+    /// Create a spherical SOWD metric with the specified lattice scope.
+    ///
+    /// All scopes are equivalent when computing a single pair.
+    ///
+    /// # Errors
+    /// Returns [`TrajDistError::InvalidParams`] if `precision` is not in `1..=12`.
+    pub fn sowd(precision: usize, lattice_scope: SowdLatticeScope) -> Result<Self, TrajDistError> {
+        let mut metric = Self::new(
+            DistanceAlgorithm::Sowd { precision },
+            DistanceType::Spherical,
+        )?;
+        metric.sowd_lattice_scope = Some(lattice_scope);
+        Ok(metric)
+    }
+
+    /// Return the configured SOWD lattice scope, or `None` for non-SOWD metrics.
+    ///
+    /// Rebuilding via [`Self::new`] from [`Self::algorithm`] and
+    /// [`Self::distance_type`] resets a SOWD metric to [`SowdLatticeScope::Auto`].
+    pub fn sowd_lattice_scope(&self) -> Option<SowdLatticeScope> {
+        self.sowd_lattice_scope
     }
 
     /// Get the algorithm

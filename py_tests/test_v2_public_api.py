@@ -66,7 +66,7 @@ def test_single_model_calls_have_no_selector():
     assert_signature(td.is_frechet_distance_at_most, (*pair, ("eps", REQUIRED)))
     assert_signature(td.sowd, (*pair, ("precision", 7)))
     assert_signature(td.Metric.frechet, ())
-    assert_signature(td.Metric.sowd, (("precision", 7),))
+    assert_signature(td.Metric.sowd, (("precision", 7),), (("lattice_scope", "auto"),))
     for fn, args in (
         (td.frechet, (T, T)),
         (td.sowd, (T, T)),
